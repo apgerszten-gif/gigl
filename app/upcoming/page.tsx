@@ -290,11 +290,10 @@ export default function UpcomingPage() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-label text-ink-muted mr-0.5">When</span>
+            <div className="flex flex-nowrap items-center gap-1">
               {RANGES.map(r => (
                 <button key={r.id} type="button" aria-pressed={range === r.id} onClick={() => setRange(r.id)}>
-                  <Chip active={range === r.id}>{r.label}</Chip>
+                  <Chip active={range === r.id} compact>{r.label}</Chip>
                 </button>
               ))}
             </div>
