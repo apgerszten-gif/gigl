@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CalendarDays, ImagePlus, Plus, Search, X } from 'lucide-react'
+import { ImagePlus, Plus, Search } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { formatLongDate, localTodayIso } from '@/lib/dates'
+import { localTodayIso } from '@/lib/dates'
 import { useNearby } from '@/lib/useNearby'
 import { useSearchCity } from '@/lib/useSearchCity'
 import { useShowSaving } from '@/lib/useShowSaving'
@@ -32,10 +32,10 @@ const TEXT_OPT_IN_KEY = 'gigl.text-reminders.v1'
 
 type View = 'past' | 'upcoming'
 
-// "When was it?" on Been to: any time, one year, or one date. The year chips
-// reach back as far as setlist.fm's five years; the catalogue only keeps one,
-// so an older year is answered by "More shows" alone.
-type When = { kind: 'any' } | { kind: 'year'; year: string } | { kind: 'date'; date: string }
+// "When was it?" on Been to: any time, or one year. The year chips reach back
+// as far as setlist.fm's five years; the catalogue only keeps one, so an
+// older year is answered by "More shows" alone.
+type When = { kind: 'any' } | { kind: 'year'; year: string }
 const YEAR_CHIPS = 4
 
 function yearChoices(): string[] {
@@ -46,7 +46,7 @@ function yearChoices(): string[] {
 function inWhen(isoDate: string | null, when: When): boolean {
   if (when.kind === 'any') return true
   if (!isoDate) return false
-  return when.kind === 'year' ? isoDate.startsWith(when.year) : isoDate === when.date
+  return isoDate.startsWith(when.year)
 }
 
 // Two decimal places is about 1km, which is a fraction of even the tightest
@@ -70,9 +70,8 @@ export default function SelectShowPage() {
   const [view, setView]   = useState<View>('past')
   const nearby = useNearby()
 
-  const [when, setWhen]           = useState<When>({ kind: 'any' })
-  const [pickingDate, setPickingDate] = useState(false)
-  const whenKey = when.kind === 'any' ? 'any' : when.kind === 'year' ? `y${when.year}` : `d${when.date}`
+  const [when, setWhen] = useState<When>({ kind: 'any' })
+  const whenKey = when.kind === 'any' ? 'any' : `y${when.year}`
 
   // Shows you've already logged, so their rows say so (and open the log to
   // update it) instead of offering "+ Log" again. A log's artist_id is the
@@ -159,7 +158,6 @@ export default function SelectShowPage() {
         params.set('today', localTodayIso())
         if (view === 'upcoming') params.set('when', 'upcoming')
         else if (when.kind === 'year') params.set('year', when.year)
-        else if (when.kind === 'date') params.set('date', when.date)
         if (nearbyLat && nearbyLng) {
           params.set('lat', nearbyLat)
           params.set('lng', nearbyLng)
@@ -298,7 +296,7 @@ export default function SelectShowPage() {
   // announced dates with older shows still to come.
   const showPast = view === 'past' && trimmedQuery.length >= PAST_MIN_QUERY && (pastLoading || pastShown.length > 0 || pastNext != null)
 
-  const whenLabel = when.kind === 'year' ? when.year : when.kind === 'date' ? formatLongDate(when.date) : null
+  const whenLabel = when.kind === 'year' ? when.year : null
 
   return (
     <div className="min-h-screen bg-paper text-ink pb-28">
@@ -344,13 +342,13 @@ export default function SelectShowPage() {
           <PlaceFilter nearby={nearby} searchCity={searchCity} />
         </div>
 
-        {/* "When was it?": past shows only. A year, or one night picked
-            from a calendar, for the show you remember the date of but not
-            the name. */}
+        {/* "When was it?": past shows only. Any time, or one year. */}
         {view === 'past' && (
           <div className="pt-2.5">
-            <div role="group" aria-label="When was it?" className="flex flex-wrap items-center gap-1.5">
-              <button type="button" aria-pressed={when.kind === 'any'} onClick={() => { setWhen({ kind: 'any' }); setPickingDate(false) }}>
+            {/* One line: on a phone too narrow for every chip it scrolls
+                sideways rather than wrapping. */}
+            <div role="group" aria-label="When was it?" className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              <button type="button" className="flex-shrink-0" aria-pressed={when.kind === 'any'} onClick={() => setWhen({ kind: 'any' })}>
                 <Chip active={when.kind === 'any'}>Any time</Chip>
               </button>
               {yearChoices().map(year => {
@@ -359,46 +357,15 @@ export default function SelectShowPage() {
                   <button
                     key={year}
                     type="button"
+                    className="flex-shrink-0"
                     aria-pressed={on}
-                    onClick={() => { setWhen(on ? { kind: 'any' } : { kind: 'year', year }); setPickingDate(false) }}
+                    onClick={() => setWhen(on ? { kind: 'any' } : { kind: 'year', year })}
                   >
                     <Chip active={on}>{year}</Chip>
                   </button>
                 )
               })}
-              <button
-                type="button"
-                aria-pressed={when.kind === 'date'}
-                onClick={() => {
-                  if (when.kind === 'date') { setWhen({ kind: 'any' }); return }
-                  setPickingDate(open => !open)
-                }}
-              >
-                <Chip active={when.kind === 'date' || pickingDate}>
-                  <span className="inline-flex items-center gap-1">
-                    <CalendarDays className="w-3 h-3" strokeWidth={2.5} />
-                    {when.kind === 'date' ? formatLongDate(when.date) : 'Pick a date'}
-                    {when.kind === 'date' && <X className="w-3 h-3" strokeWidth={2.5} />}
-                  </span>
-                </Chip>
-              </button>
             </div>
-            {pickingDate && when.kind !== 'date' && (
-              <label className={`${inputBox} mt-2 flex items-center gap-2 px-3 py-2`}>
-                <CalendarDays className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
-                <span className="sr-only">Date of the show</span>
-                <input
-                  type="date"
-                  max={localTodayIso()}
-                  onChange={e => {
-                    if (!e.target.value) return
-                    setWhen({ kind: 'date', date: e.target.value })
-                    setPickingDate(false)
-                  }}
-                  className="flex-1 min-w-0 bg-transparent text-base text-ink focus:outline-none"
-                />
-              </label>
-            )}
           </div>
         )}
 
@@ -426,7 +393,7 @@ export default function SelectShowPage() {
           : view === 'upcoming'
           ? (area ? `Coming up ${area}` : 'Coming up')
           : whenLabel
-          ? `${when.kind === 'date' ? 'Shows on' : 'Shows from'} ${whenLabel}${area ? ` ${area}` : ''} · newest first`
+          ? `Shows from ${whenLabel}${area ? ` ${area}` : ''} · newest first`
           : area ? `This past week ${area}` : 'This past week'}
       </Label>
 
@@ -457,8 +424,8 @@ export default function SelectShowPage() {
                 : `No upcoming shows ${area ?? 'to show right now'}.`)
               : whenLabel
               ? (trimmedQuery
-                ? <>Nothing on Gigl matched &ldquo;{trimmedQuery}&rdquo; {when.kind === 'date' ? 'on' : 'in'} {whenLabel}{area ? ` ${area}` : ''}. Type at least 3 letters to look further back, or try Any time.</>
-                : <>Gigl&apos;s list of shows {when.kind === 'date' ? `on ${whenLabel}` : `from ${whenLabel}`} is empty{area ? ` ${area}` : ''}. Type an artist or venue to search older shows.</>)
+                ? <>Nothing on Gigl matched &ldquo;{trimmedQuery}&rdquo; in {whenLabel}{area ? ` ${area}` : ''}. Type at least 3 letters to look further back, or try Any time.</>
+                : <>Gigl&apos;s list of shows from {whenLabel} is empty{area ? ` ${area}` : ''}. Type an artist or venue to search older shows.</>)
               : trimmedQuery
               ? <>Nothing from the past year matched &ldquo;{trimmedQuery}&rdquo;{area ? ` ${area}` : ''}.</>
               : area
@@ -503,7 +470,7 @@ export default function SelectShowPage() {
               ? <ShimmerRows count={2} />
               : pastShown.length > 0
               ? <PastShowRows shows={pastShown} onLog={select} loggedIds={loggedIds} withYear />
-              : <p className="text-[12px] text-ink-muted">Nothing {when.kind === 'date' ? 'on that date' : `from ${whenLabel}`} in what&apos;s loaded yet.</p>}
+              : <p className="text-[12px] text-ink-muted">Nothing from {whenLabel} in what&apos;s loaded yet.</p>}
             {!pastLoading && pastNext && (
               <button
                 type="button"
