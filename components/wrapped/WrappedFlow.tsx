@@ -13,7 +13,8 @@ import { fetchSavedShowIds, saveShow, unsaveShow, type SavableShow } from '@/lib
 import { followName } from '@/lib/followedNames'
 import { flushPendingLogs, type GuestDraft } from '@/lib/pendingLogs'
 import { prepareScreenshot, type PreparedImage } from '@/lib/wrapped/image'
-import { fetchWrappedPopup, markPopupSeen, popupIsLive, popupSeen } from '@/lib/wrapped/settings'
+import { fetchWrappedPopup, markPopupDone, markShownThisVisit, popupDone, popupIsLive, shownThisVisit } from '@/lib/wrapped/settings'
+import type { WrappedPopupSetting } from '@/lib/wrapped/popup'
 import { markStashDone, queueLog, readStash, stashFollows, stashLog, stashSave, stashUnsave } from '@/lib/wrapped/stash'
 import type { MatchResult, ReadResult, WrappedName, WrappedShow } from '@/lib/wrapped/types'
 import { WrappedPopup } from './WrappedPopup'
@@ -27,8 +28,9 @@ import { btnPrimary } from '@/components/ui'
 //
 //   popup -> add screenshots -> check the artists -> results -> Done
 //
-// It opens once per person while it's switched on in /admin (lib/wrapped/
-// settings.ts), for members and for people without an account. Someone
+// While it's switched on in /admin it opens on every visit and after every
+// sign-in until the person finishes it (lib/wrapped/settings.ts), for members
+// and for people without an account. Someone
 // without one goes all the way through: what they save, follow and log is
 // kept on the phone (lib/wrapped/stash.ts), and Done takes them to phone
 // sign-up, which writes it to the new account. A member's choices are
@@ -41,7 +43,7 @@ type Stage = 'closed' | 'popup' | 'upload' | 'check' | 'results'
 
 export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const signedIn = !!user
 
   const [stage, setStage] = useState<Stage>('closed')
@@ -65,21 +67,31 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const [following, setFollowing] = useState(false)
   const [logging, setLogging] = useState<WrappedShow | null>(null)
 
-  // Open once, if it's live and this phone hasn't seen it this season.
+  // Open while it's live, once a visit and again after each sign-in, until
+  // they've finished it this season (lib/wrapped/settings.ts). Waits for the
+  // session, since a member's finish is kept on their account.
+  const [setting, setSetting] = useState<WrappedPopupSetting | null>(null)
+  const userId = user?.id ?? null
   useEffect(() => {
+    if (authLoading) return
     if (new URLSearchParams(window.location.search).get('wrapped') === '1') {
-      setStage('popup')
+      fetchWrappedPopup().then(setSetting)
+      setStage(s => (s === 'closed' ? 'popup' : s))
       return
     }
     let live = true
-    fetchWrappedPopup().then(setting => {
-      if (!live || !popupIsLive(setting) || popupSeen(setting)) return
-      markPopupSeen(setting)
+    fetchWrappedPopup().then(next => {
+      if (!live) return
+      setSetting(next)
+      if (!popupIsLive(next) || popupDone(next, user) || shownThisVisit(next, user)) return
+      markShownThisVisit(next, user)
       recordWrappedStep('seen')
-      setStage('popup')
+      setStage(s => (s === 'closed' ? 'popup' : s))
     })
     return () => { live = false }
-  }, [])
+  // Once per sign-in state, not on every change to the user object.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, userId])
 
   // Nothing behind the flow scrolls while it's open.
   useEffect(() => {
@@ -373,6 +385,9 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   }
 
   function done() {
+    // Finished: it stops coming back this season (on this phone, and on the
+    // account for a member; a guest's is copied on after sign-up).
+    if (setting) markPopupDone(setting, user)
     if (user) { close(); return }
     markStashDone()
     setStage('closed')
