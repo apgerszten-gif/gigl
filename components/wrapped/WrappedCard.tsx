@@ -27,15 +27,35 @@ function byArtist(logged: string, artist: string): boolean {
   return l === a || l.startsWith(`${a} `)
 }
 
-export function WrappedCard({ logs }: {
-  // Your logs, as You already has them.
-  logs: { artist_name: string }[]
+export function WrappedCard({ logs, invite = false }: {
+  // Your logs, as You already has them. Left out (the Feed), they're read here.
+  logs?: { artist_name: string }[]
+  // With no list yet (or signed out), show the short "add your Wrapped"
+  // version that opens the popup, rather than nothing. The Feed does; You
+  // doesn't.
+  invite?: boolean
 }) {
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
   const [saved, setSaved]       = useState<SavedWrapped | null>(null)
+  const [checked, setChecked]   = useState(false)
   const [upcoming, setUpcoming] = useState<SavedShow[]>([])
   // null until known; stays null if follows can't be read.
   const [followed, setFollowed] = useState<Set<string> | null>(null)
+  const [ownLogs, setOwnLogs]   = useState<{ artist_name: string }[]>([])
+
+  useEffect(() => {
+    if (loading) return
+    if (!user) { setSaved(readWrappedArtists(null)); setChecked(true) }
+  }, [loading, user])
+
+  // Only when the page didn't hand them over.
+  useEffect(() => {
+    if (logs || !user || !saved) return
+    let live = true
+    createClient().from('logged_shows').select('artist_name').eq('user_id', user.id)
+      .then(({ data }) => { if (live && data) setOwnLogs(data) })
+    return () => { live = false }
+  }, [logs, user, saved])
 
   // The session's copy of the account can be an hour old, so a list added to
   // the account since (by scripts/backfill-wrapped-artists.mjs, or on another
@@ -44,6 +64,7 @@ export function WrappedCard({ logs }: {
     if (!user) return
     let live = true
     setSaved(readWrappedArtists(user))
+    setChecked(true)
     createClient().auth.getUser()
       .then(({ data }) => { if (live && data.user) setSaved(readWrappedArtists(data.user)) })
       .catch(() => { /* keep the session's copy */ })
@@ -62,8 +83,36 @@ export function WrappedCard({ logs }: {
     return () => { live = false }
   }, [user, saved])
 
-  if (!saved || saved.artists.length === 0) return null
-  return <WrappedCardView saved={saved} logs={logs} upcoming={upcoming} followed={followed} />
+  if (!checked) return null
+  if (!user || !saved || saved.artists.length === 0) return invite ? <WrappedInvite /> : null
+  return <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} />
+}
+
+// Before someone has a list: the card's header, and a way to add one. A full
+// page load to /feed?wrapped=1, which opens the popup wherever it's tapped.
+export function WrappedInvite() {
+  const season = String(new Date().getFullYear())
+  return (
+    <a href="/feed?wrapped=1" className="block" aria-label="Add your Wrapped">
+      <Card className="p-3.5 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-accent-light">
+            <SpotifyMark className="w-3.5 h-3.5" />
+            <span className="font-mono text-[11px] font-bold uppercase tracking-label">Your {season} Wrapped</span>
+          </span>
+          <span className="flex items-center gap-0.5 text-[11px] font-semibold text-ink-muted">
+            Add <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
+          </span>
+        </div>
+        <p className="font-display text-[17px] font-bold leading-tight tracking-tight">
+          Which of your top artists have you seen live<span className="text-accent">?</span>
+        </p>
+        <p className="text-[12px] leading-snug text-ink-muted">
+          Add your Spotify Wrapped or Apple Music Replay, and see who&apos;s playing near you.
+        </p>
+      </Card>
+    </a>
+  )
 }
 
 // The card itself, without loading anything, so the style guide (/design)
