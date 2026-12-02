@@ -54,6 +54,7 @@ export default function AdminPage() {
   const [venueSaving, setVenueSaving] = useState(false)
   const [venueRunning, setVenueRunning] = useState(false)
   const [wrappedSaving, setWrappedSaving] = useState(false)
+  const [battleSaving, setBattleSaving] = useState(false)
 
   const call = useCallback(async (path: string, init?: RequestInit) => {
     const { data: { session } } = await supabase.auth.getSession()
@@ -145,6 +146,22 @@ export default function AdminPage() {
     if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
     setError(null)
     load()
+  }
+
+  async function switchBattle(next: 'off' | 'on') {
+    if (!stats || battleSaving || (next === 'on') === stats.battleMode) return
+    const question = next === 'on'
+      ? 'Switch Battle Mode on? Its card, win-loss badges and battles come back for everyone within seconds.'
+      : 'Switch Battle Mode off? It disappears for everyone. Nothing is deleted.'
+    if (!window.confirm(question)) return
+
+    setBattleSaving(true)
+    const res = await call('/api/admin/settings', { method: 'POST', body: JSON.stringify({ battleMode: next === 'on' }) })
+    const data = await res.json().catch(() => ({}))
+    setBattleSaving(false)
+    if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
+    setError(null)
+    setStats(s => s && { ...s, battleMode: data.battleMode })
   }
 
   async function switchVenueSync(next: VenueSyncMode) {
@@ -332,6 +349,20 @@ export default function AdminPage() {
               ? 'Everyone sees the light, tan look. Dark is the same design in a brown-black palette.'
               : 'Everyone sees the dark, brown-black look. Switch back to Light any time.'}
             {' '}It takes effect on each person&apos;s next visit, with no deploy.
+          </p>
+        </Card>
+
+        <Card className="p-4 space-y-3">
+          <Label>Battle Mode</Label>
+          <Segmented<'off' | 'on'>
+            options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+            value={stats.battleMode ? 'on' : 'off'}
+            onChange={switchBattle}
+          />
+          <p className="text-[12px] leading-snug text-ink-muted">
+            {battleSaving ? 'Saving…' : stats.battleMode
+              ? 'On. People who have logged 10 shows get the Battle Mode card on Feed and Rankings, and win-loss records show on Rankings and You.'
+              : 'Off. Nobody sees Battle Mode: no card, no win-loss records, and /battle goes back to the Feed. Past battles are kept, so switching it on brings everything back.'}
           </p>
         </Card>
 

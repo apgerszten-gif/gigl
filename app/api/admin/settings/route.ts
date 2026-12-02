@@ -17,12 +17,28 @@ import { parseWrappedPopup } from '@/lib/wrapped/popup'
 //                                        each load (lib/theme-setting.ts)
 //   { wrappedPopup: true | false }       the Wrapped popup on the Feed
 //                                        (lib/wrapped/popup.ts)
+//   { battleMode: true | false }         Battle Mode everywhere: its card,
+//                                        badges and /battle (lib/battleMode.ts)
 
 export async function POST(req: NextRequest) {
   const refused = await refuseUnlessAdmin(req)
   if (refused) return refused
 
   const body = await req.json().catch(() => null)
+
+  if (body?.battleMode !== undefined) {
+    if (typeof body.battleMode !== 'boolean') {
+      return NextResponse.json({ error: 'battleMode must be true or false.' }, { status: 400 })
+    }
+    const { error } = await supabaseAdmin()
+      .from('app_settings')
+      .upsert({ key: 'battle_mode', value: body.battleMode, updated_at: new Date().toISOString() })
+    if (error) {
+      console.error('[admin/settings] saving the Battle Mode switch failed:', error)
+      return NextResponse.json({ error: "Couldn't save the switch." }, { status: 500 })
+    }
+    return NextResponse.json({ battleMode: body.battleMode })
+  }
 
   if (body?.wrappedPopup !== undefined) {
     if (typeof body.wrappedPopup !== 'boolean') {

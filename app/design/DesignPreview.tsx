@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, Plus, Search, Share2 } from 'lucide-react'
 import { BattleModeCard } from '@/components/BattleModeCard'
+import { useBattleMode } from '@/lib/battleMode'
 import { DockBar } from '@/components/BottomNav'
 import { NotificationsView } from '@/components/NotificationsSection'
 import type { Notification } from '@/lib/notifications'
@@ -102,6 +103,7 @@ const REVIEWS = [
 
 function FeedScreen({ onProfile }: { onProfile: () => void }) {
   const [filter, setFilter] = useState<string>('all')
+  const battleMode = useBattleMode()
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
@@ -128,8 +130,9 @@ function FeedScreen({ onProfile }: { onProfile: () => void }) {
       </div>
 
       <main className="px-5 pt-4 space-y-4">
-        {/* Shown once someone has logged 10 shows, until they put it away. */}
-        <BattleModeCard onDismiss={() => {}} onEnter={() => {}} />
+        {/* Shown once someone has logged 10 shows, until they put it away,
+            and only while Battle Mode is switched on in /admin. */}
+        {battleMode.on && <BattleModeCard onDismiss={() => {}} onEnter={() => {}} />}
 
         {REVIEWS.map(review => (
           <Card key={review.handle} className="overflow-hidden">

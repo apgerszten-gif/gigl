@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Check } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { recordBattleResult } from '@/lib/battleRecords'
+import { useBattleMode } from '@/lib/battleMode'
 import { Logo } from '@/components/Logo'
 import { ArtistPhoto, BackHeader, Label, Place } from '@/components/ui'
 import { useArtistImages } from '@/lib/useArtistImages'
@@ -36,7 +37,15 @@ function BattleInner() {
   const usedPairKeys = useRef<Set<string>>(new Set())
   const userIdRef = useRef<string | null>(null)
 
-  useEffect(() => { init() }, [])
+  // Battle Mode is behind the /admin switch (lib/battleMode.ts): while it's
+  // off, an old link or bookmark here goes back to the Feed.
+  const battleMode = useBattleMode()
+  useEffect(() => {
+    if (!battleMode.known) return
+    if (!battleMode.on) { router.replace('/feed'); return }
+    init()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [battleMode.known, battleMode.on])
 
   async function init() {
     const { data: { user } } = await supabase.auth.getUser()
