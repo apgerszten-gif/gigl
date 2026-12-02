@@ -349,8 +349,7 @@ export default function SelectShowPage() {
             the name. */}
         {view === 'past' && (
           <div className="pt-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-label text-ink-muted mr-0.5">When</span>
+            <div role="group" aria-label="When was it?" className="flex flex-wrap items-center gap-1.5">
               <button type="button" aria-pressed={when.kind === 'any'} onClick={() => { setWhen({ kind: 'any' }); setPickingDate(false) }}>
                 <Chip active={when.kind === 'any'}>Any time</Chip>
               </button>
