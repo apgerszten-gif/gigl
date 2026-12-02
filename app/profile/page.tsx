@@ -13,6 +13,7 @@ import { SavedShowsSection } from '@/components/SavedShowsSection'
 import { NotificationsSection } from '@/components/NotificationsSection'
 import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
+import { editLogHref } from '@/lib/editLog'
 import { useBattleMode } from '@/lib/battleMode'
 import { VideoPlayer } from '@/components/VideoPlayer'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
@@ -415,6 +416,7 @@ export default function ProfilePage() {
                 mediaOf={show => resolveMediaUrls(show).map(u => resolvePhotoUrl(u)!)}
                 peopleOf={show => withPeople[show.id] ?? []}
                 hrefOf={show => `/artist/${encodeURIComponent(show.artist_id)}`}
+                editHrefOf={show => editLogHref(show, '/profile')}
                 onTop={year => { history.setYear(year); history.setView('ranked') }}
               />
             ) : (
@@ -551,17 +553,7 @@ export default function ProfilePage() {
                           >{editSaving ? 'Saving...' : 'Save'}</button>
                         </div>
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => {
-                            const params = new URLSearchParams({
-                              artistId:   show.artist_id,
-                              artistName: show.artist_name,
-                              ...(show.stage ? { stage: show.stage } : {}),
-                              ...(show.day ? { day: show.day } : {}),
-                              ...(show.venue ? { venue: show.venue } : {}),
-                              ...(show.show_date ? { showDate: show.show_date } : {}),
-                            })
-                            router.push(`/log-show?${params.toString()}`)
-                          }} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>↺ Update ratings</button>
+                          <button type="button" onClick={() => router.push(editLogHref(show, '/profile'))} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>↺ Update ratings</button>
                           {confirmDeleteId === show.id ? (
                             <>
                               <button type="button" onClick={() => setConfirmDeleteId(null)} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Keep it</button>

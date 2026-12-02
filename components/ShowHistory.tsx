@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, Play, X } from 'lucide-react'
+import { ChevronDown, Pencil, Play, X } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
 import { showScore } from '@/lib/rating'
 import { formatLongDate } from '@/lib/dates'
@@ -308,7 +308,7 @@ function plural(n: number, word: string) {
 // then a card per show, newest first. Each card has the full date (always
 // with the year), the artist and place, the stars, the review, the photos
 // and videos attached to the log, and who it was with.
-export function TimelineList<T extends HistoryLog>({ groups, artistImage, mediaOf, peopleOf, hrefOf, onTop }: {
+export function TimelineList<T extends HistoryLog>({ groups, artistImage, mediaOf, peopleOf, hrefOf, editHrefOf, onTop }: {
   groups:      TimelineGroup<T>[]
   artistImage: (name: string) => string | null
   // The log's photos and videos, already resolved to full URLs.
@@ -316,6 +316,9 @@ export function TimelineList<T extends HistoryLog>({ groups, artistImage, mediaO
   peopleOf:    (log: T) => HistoryPerson[]
   // Where tapping the card goes (the show's page of reviews), if anywhere.
   hrefOf?:     (log: T) => string | null
+  // Your own timeline only (You): where each card's Edit button goes
+  // (lib/editLog.ts). Left out on someone else's profile.
+  editHrefOf?: (log: T) => string
   // "Top 5": that year, ranked.
   onTop?:      (year: string) => void
 }) {
@@ -349,6 +352,7 @@ export function TimelineList<T extends HistoryLog>({ groups, artistImage, mediaO
                 media={mediaOf(log)}
                 people={peopleOf(log)}
                 href={hrefOf?.(log) ?? null}
+                editHref={editHrefOf?.(log) ?? null}
               />
             ))}
           </div>
@@ -358,8 +362,8 @@ export function TimelineList<T extends HistoryLog>({ groups, artistImage, mediaO
   )
 }
 
-function TimelineEntry({ log, photo, media, people, href }: {
-  log: HistoryLog; photo: string | null; media: string[]; people: HistoryPerson[]; href: string | null
+function TimelineEntry({ log, photo, media, people, href, editHref }: {
+  log: HistoryLog; photo: string | null; media: string[]; people: HistoryPerson[]; href: string | null; editHref: string | null
 }) {
   const hasScore = log.performance_rating != null && log.venue_rating != null
   const place = placeOf(log)
@@ -380,7 +384,18 @@ function TimelineEntry({ log, photo, media, people, href }: {
 
   return (
     <Card className="p-3 space-y-2.5">
-      {href ? <Link href={href} className="block">{head}</Link> : head}
+      <div className="flex items-start gap-2">
+        <div className="flex-1 min-w-0">{href ? <Link href={href} className="block">{head}</Link> : head}</div>
+        {editHref && (
+          <Link
+            href={editHref}
+            aria-label={`Edit your log of ${log.artist_name}`}
+            className="flex-shrink-0 w-8 h-8 -mr-1 -mt-1 rounded-full flex items-center justify-center text-ink-faint hover:text-accent"
+          >
+            <Pencil className="w-4 h-4" strokeWidth={2} />
+          </Link>
+        )}
+      </div>
       {log.review && <PullQuote compact>{log.review}</PullQuote>}
       {media.length > 0 && <MediaStrip urls={media} />}
       {(people.length > 0 || (log.tags && log.tags.length > 0)) && (

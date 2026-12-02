@@ -110,10 +110,13 @@ function LogShowInner() {
   const venueParam     = searchParams.get('venue') ?? ''
   const showDateParam  = searchParams.get('showDate') ?? ''
   // Where to go once saved: a shared review this person came from ("Were
-  // you there? Rate it"), which then shows both ratings side by side. Only
-  // a path on this site is followed.
+  // you there? Rate it"), which then shows both ratings side by side, or
+  // the Feed or You, after Edit on one of their own logs (lib/editLog.ts).
+  // Only these paths on this site are followed.
   const returnToParam  = searchParams.get('returnTo')
-  const returnTo       = returnToParam && returnToParam.startsWith('/r/') ? returnToParam : null
+  const returnTo       = returnToParam && (returnToParam.startsWith('/r/') || returnToParam === '/feed' || returnToParam === '/profile')
+    ? returnToParam
+    : null
   // Ticketmaster's photo for a show picked in search; otherwise the artist's
   // photo from artist_images, if there is one.
   const imageParam     = searchParams.get('image')

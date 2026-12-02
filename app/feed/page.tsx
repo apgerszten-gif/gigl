@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Plus, Share2 } from 'lucide-react'
+import { Pencil, Plus, Share2 } from 'lucide-react'
+import { editLogHref } from '@/lib/editLog'
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore } from '@/lib/rating'
 import { resolveMediaUrls } from '@/lib/media'
@@ -447,6 +448,16 @@ function FeedInner() {
                       >
                         <Share2 className="w-3.5 h-3.5" strokeWidth={2} />
                       </button>
+                    )}
+                    {/* Your own log: edit it here, as on You (lib/editLog.ts). */}
+                    {isMe && (
+                      <Link
+                        href={editLogHref({ ...item, artist_name: name }, '/feed')}
+                        aria-label={`Edit your log of ${name}`}
+                        className="p-1 -m-1 text-ink-faint hover:text-accent"
+                      >
+                        <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
+                      </Link>
                     )}
                     <ContentMenu kind="log" targetId={item.id} ownerId={item.user_id} ownerName={item.username} onBlocked={hidePerson} />
                   </div>
