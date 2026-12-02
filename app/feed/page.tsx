@@ -51,8 +51,6 @@ interface Interactions {
   commentCount: number
 }
 
-const EMPTY_INTERACTIONS: Interactions = { likeCount: 0, likedByMe: false, commentCount: 0 }
-
 interface GlobalLog {
   id:                 string
   artist_id:          string
@@ -78,6 +76,11 @@ interface GlobalLog {
   // Everyone tagged on it (show_tags). Missing on feed caches written
   // before tagging came back.
   tagged?:     { username: string; avatar_url: string | null }[]
+  // Who has liked it and how many comments it has, read in the same query
+  // as the log and cached with it, so a card never shows up without them.
+  // Missing on feed caches written before they were.
+  like_user_ids?: string[]
+  comment_count?: number
 }
 
 function FeedInner() {
@@ -100,7 +103,12 @@ function FeedInner() {
     searchParams.get('filter') === 'following' ? 'following' : 'all',
   )
   const [followingIds, setFollowingIds]   = useState<Set<string>>(new Set())
-  const [interactions, setInteractions]   = useState<Record<string, Interactions>>({})
+  // What this person did on the Feed this visit, laid over each card's
+  // counts. A like stands from the tap (it's what they asked for), and
+  // only a failed save takes it back; a re-read of the Feed can't undo it.
+  // Comment changes are kept until a read that started after them.
+  const [myLikes, setMyLikes]             = useState<Record<string, boolean>>({})
+  const [commentDeltas, setCommentDeltas] = useState<Record<string, { delta: number; at: number }>>({})
   const [activeComments, setActiveComments] = useState<string | null>(null)
   // Your own review, being sent to friends (components/ShareReviewSheet.tsx).
   const [sharing, setSharing]             = useState<SharedReview | null>(null)
@@ -153,7 +161,10 @@ function FeedInner() {
 
     const logsQuery = supabase
       .from('logged_shows')
-      .select('id, artist_id, artist_name, performance_rating, venue_rating, created_at, user_id, stage, day, venue, show_date, lat, lng, photo_url, media_urls, review, tags, show_tags(tagged_user_id)')
+      // Likes and the comment count come with each log, one query, rather
+      // than a third round trip after it: a single list of every like on
+      // 200 logs also ran into the 1,000-row cap on a Supabase response.
+      .select('id, artist_id, artist_name, performance_rating, venue_rating, created_at, user_id, stage, day, venue, show_date, lat, lng, photo_url, media_urls, review, tags, show_tags(tagged_user_id), show_likes(user_id), show_comments(count)')
       .order('created_at', { ascending: false })
       .limit(200)
 
@@ -210,70 +221,62 @@ function FeedInner() {
     const profileMap: Record<string, { username: string; avatar_url: string | null }> = {}
     profiles?.forEach(p => { profileMap[p.id] = p })
 
-    const withUsernames: GlobalLog[] = logs.map(({ show_tags, ...l }) => ({
+    const withUsernames: GlobalLog[] = logs.map(({ show_tags, show_likes, show_comments, ...l }) => ({
       ...l,
       username:   profileMap[l.user_id]?.username ?? null,
       avatar_url: profileMap[l.user_id]?.avatar_url ?? null,
       tagged:     taggedIdsOf({ show_tags }).flatMap(id => profileMap[id] ? [profileMap[id]] : []),
+      like_user_ids: (show_likes ?? []).map((r: { user_id: string }) => r.user_id),
+      comment_count: (show_comments as { count: number }[] | null)?.[0]?.count ?? 0,
     }))
     setGlobalFeed(withUsernames)
     writeCache(FEED_CACHE_KEY, withUsernames)
+    // Comment changes made before this read began are in it now.
+    setCommentDeltas(prev => Object.fromEntries(Object.entries(prev).filter(([, d]) => d.at > loadStart)))
     setLoading(false)
     timeMark(`feed:load total (${logs.length} logs)`, loadStart)
-
-    const interactionMap = await loadInteractions(logs.map(l => l.id), userId)
-    setInteractions(interactionMap)
   }
 
-  async function loadInteractions(showIds: string[], userId: string | null): Promise<Record<string, Interactions>> {
-    if (showIds.length === 0) return {}
-
-    const [{ data: likeRows }, { data: commentRows }] = await Promise.all([
-      timeQuery('feed:show_likes', supabase.from('show_likes').select('logged_show_id, user_id').in('logged_show_id', showIds)),
-      timeQuery('feed:show_comments-count', supabase.from('show_comments').select('logged_show_id').in('logged_show_id', showIds)),
-    ])
-
-    const map: Record<string, Interactions> = {}
-    const ensure = (id: string) => (map[id] ??= { likeCount: 0, likedByMe: false, commentCount: 0 })
-
-    likeRows?.forEach(r => {
-      const entry = ensure(r.logged_show_id)
-      entry.likeCount++
-      if (r.user_id === userId) entry.likedByMe = true
-    })
-    commentRows?.forEach(r => { ensure(r.logged_show_id).commentCount++ })
-
-    return map
+  // A card's heart and counts: what the last read said, with this visit's own
+  // taps laid on top.
+  function interactionsOf(item: GlobalLog): Interactions {
+    const likers = item.like_user_ids ?? []
+    const likedBefore = !!user && likers.includes(user.id)
+    const mine = myLikes[item.id]
+    const likedByMe = mine ?? likedBefore
+    return {
+      likeCount:    likers.length + (likedByMe === likedBefore ? 0 : likedByMe ? 1 : -1),
+      likedByMe,
+      commentCount: Math.max(0, (item.comment_count ?? 0) + (commentDeltas[item.id]?.delta ?? 0)),
+    }
   }
 
-  async function toggleLike(showId: string) {
+  async function toggleLike(item: GlobalLog) {
     if (!user) { setSignUpMode('signup'); return }
-    const current = interactions[showId] ?? EMPTY_INTERACTIONS
-    const next = !current.likedByMe
+    const showId = item.id
+    const next = !interactionsOf(item).likedByMe
+    setMyLikes(prev => ({ ...prev, [showId]: next }))
 
-    setInteractions(prev => {
-      const entry = prev[showId] ?? EMPTY_INTERACTIONS
-      return { ...prev, [showId]: { ...entry, likedByMe: next, likeCount: entry.likeCount + (next ? 1 : -1) } }
-    })
-
+    // upsert and an exact delete, so a double tap or a retried request can't
+    // trip over the one-like-per-person rule.
     const { error } = next
-      ? await supabase.from('show_likes').insert({ logged_show_id: showId, user_id: user.id })
+      ? await supabase.from('show_likes').upsert({ logged_show_id: showId, user_id: user.id }, { onConflict: 'logged_show_id,user_id', ignoreDuplicates: true })
       : await supabase.from('show_likes').delete().eq('logged_show_id', showId).eq('user_id', user.id)
 
     if (error) {
       console.error('show_likes toggle failed:', error.message)
-      setInteractions(prev => {
-        const entry = prev[showId] ?? EMPTY_INTERACTIONS
-        return { ...prev, [showId]: { ...entry, likedByMe: !next, likeCount: entry.likeCount + (next ? -1 : 1) } }
+      // Back to what it was, unless they've tapped again since.
+      setMyLikes(prev => {
+        if (prev[showId] !== next) return prev
+        const rest = { ...prev }
+        delete rest[showId]
+        return rest
       })
     }
   }
 
   function bumpCommentCount(showId: string, delta: number) {
-    setInteractions(prev => {
-      const entry = prev[showId] ?? EMPTY_INTERACTIONS
-      return { ...prev, [showId]: { ...entry, commentCount: entry.commentCount + delta } }
-    })
+    setCommentDeltas(prev => ({ ...prev, [showId]: { delta: (prev[showId]?.delta ?? 0) + delta, at: Date.now() } }))
   }
 
   // After a block, their logs go now rather than on the next load (which
@@ -422,7 +425,7 @@ function FeedInner() {
           const mediaUrls = resolveMediaUrls(item).map(resolvePhotoUrl)
           const place     = placeOf(item)
 
-          const itemInteractions = interactions[item.id] ?? EMPTY_INTERACTIONS
+          const itemInteractions = interactionsOf(item)
 
           return (
             <Card key={item.id || `${item.user_id}-${item.artist_id}-${i}`} className="overflow-hidden">
@@ -506,7 +509,7 @@ function FeedInner() {
                 likeCount={itemInteractions.likeCount}
                 likedByMe={itemInteractions.likedByMe}
                 commentCount={itemInteractions.commentCount}
-                onToggleLike={() => toggleLike(item.id)}
+                onToggleLike={() => toggleLike(item)}
                 onOpenComments={() => setActiveComments(item.id)}
               />
             </Card>

@@ -35,6 +35,7 @@ import { TaggedInList } from '@/components/TagDisplay'
 import { ShareReviewSheet, type SharedReview } from '@/components/ShareReviewSheet'
 import { HistoryControls, NoHistoryMatches, TimelineList, useShowHistory, type HistoryPerson } from '@/components/ShowHistory'
 import { loadTagsForLogs, loadTaggedIn, type TaggedInLog } from '@/lib/tags'
+import { readCache, writeCache } from '@/lib/staleCache'
 
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
 const TAGS = ['transcendent', 'intimate', 'chaotic', 'nostalgic', 'epic', 'euphoric', 'sleeper hit', 'top 3', 'made me cry', 'peak performance']
@@ -84,6 +85,18 @@ interface Profile {
   battle_mode_unlocked: boolean
 }
 
+// Last visit's You, per account, shown instantly on the next one
+// (lib/staleCache.ts) while the fresh read runs.
+const PROFILE_CACHE_KEY = 'gigl_profile_cache'
+interface ProfileCache {
+  profile:    Profile
+  shows:      Show[]
+  followers:  number
+  following:  number
+  taggedIn:   TaggedInLog[]
+  withPeople: Record<string, HistoryPerson[]>
+}
+
 export default function ProfilePage() {
   const router = useRouter()
   const supabase = createClient()
@@ -131,41 +144,70 @@ export default function ProfilePage() {
     if (authLoading) return
     if (!user) { router.push('/auth'); return }
 
+    let live = true
+    const cacheKey = `${PROFILE_CACHE_KEY}:${user.id}`
+
+    // What this phone saw last time, straight away, while the fresh read
+    // below is in flight (the Feed does the same, lib/staleCache.ts).
+    const cached = readCache<ProfileCache>(cacheKey)
+    if (cached) {
+      setProfile(cached.profile)
+      setShows(cached.shows)
+      setFollowerCount(cached.followers)
+      setFollowingCount(cached.following)
+      setTaggedIn(cached.taggedIn)
+      setWithPeople(cached.withPeople)
+      setLoading(false)
+    }
+
     async function load(userId: string) {
       const loadStart = Date.now()
-      console.log(`[perf] profile:load start userId=${userId}`)
 
-      const [{ data: prof }, { data: showData }] = await Promise.all([
-        timeQuery('profile:profiles', supabase.from('profiles').select('username, display_name, avatar_url, battle_mode_unlocked').eq('id', userId).single()),
-        timeQuery('profile:logged_shows', supabase.from('logged_shows').select('*').eq('user_id', userId)),
-      ])
-      setProfile(prof)
-      setShows((showData || []).slice().sort((a, b) => showScore(b) - showScore(a)))
-
+      // Everything at once rather than one after another: this used to be
+      // eight round trips back to back, and the page waited for all of them.
+      const profileQ = timeQuery('profile:profiles', supabase.from('profiles').select('username, display_name, avatar_url, battle_mode_unlocked').eq('id', userId).single())
+      const showsQ = timeQuery('profile:logged_shows', supabase.from('logged_shows').select('*').eq('user_id', userId))
+      const followersQ = timeQuery('profile:followers', supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', userId))
+      const followingQ = timeQuery('profile:following', supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId))
+      const taggedQ = loadTaggedIn(supabase, userId).catch(() => [] as TaggedInLog[])
+      // Who you went with needs the log ids, so it starts as soon as the logs
+      // arrive, alongside everything else.
+      const peopleQ = showsQ.then(({ data }) => loadWithPeople((data || []).map(s => s.id))).catch(() => ({}))
       // This viewer's own battle record per artist - never another user's,
       // and never blended into performance_rating/venue_rating/crowd_rating.
-      const { data: battleRows } = await timeQuery('profile:battle_records', supabase
-        .from('battle_records')
-        .select('artist_id, wins, losses')
-        .eq('user_id', userId))
+      const battleQ = timeQuery('profile:battle_records', supabase.from('battle_records').select('artist_id, wins, losses').eq('user_id', userId))
+
+      // The page shows as soon as the profile and the logs are in; the rest
+      // fills in behind it.
+      const [{ data: prof }, { data: showData }] = await Promise.all([profileQ, showsQ])
+      if (!live) return
+      const sorted = (showData || []).slice().sort((a, b) => showScore(b) - showScore(a))
+      setProfile(prof)
+      setShows(sorted)
+      setLoading(false)
+      timeMark(`profile:first paint (${sorted.length} shows)`, loadStart)
+
+      const [{ count: followers }, { count: following }, tagged, people, { data: battleRows }] =
+        await Promise.all([followersQ, followingQ, taggedQ, peopleQ, battleQ])
+      if (!live) return
       const map: Record<string, { wins: number; losses: number }> = {}
       battleRows?.forEach(r => { map[r.artist_id] = { wins: r.wins, losses: r.losses } })
       setBattleMap(map)
-
-      const [{ count: followers }, { count: following }] = await Promise.all([
-        timeQuery('profile:followers', supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', userId)),
-        timeQuery('profile:following', supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId)),
-      ])
       setFollowerCount(followers ?? 0)
       setFollowingCount(following ?? 0)
+      setTaggedIn(tagged)
+      setWithPeople(people)
+      timeMark(`profile:load total (${sorted.length} shows)`, loadStart)
 
-      setTaggedIn(await loadTaggedIn(supabase, userId))
-      setWithPeople(await loadWithPeople((showData || []).map(s => s.id)))
-
-      setLoading(false)
-      timeMark(`profile:load total (${(showData || []).length} shows)`, loadStart)
+      if (prof) {
+        writeCache<ProfileCache>(cacheKey, {
+          profile: prof, shows: sorted, followers: followers ?? 0, following: following ?? 0,
+          taggedIn: tagged, withPeople: people,
+        })
+      }
     }
     load(user.id)
+    return () => { live = false }
   }, [authLoading, user, router])
 
   // The people tagged on each of your logs, with their handles and photos.
