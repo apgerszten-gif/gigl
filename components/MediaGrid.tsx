@@ -1,36 +1,52 @@
 'use client'
 
+import { useCallback, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Image from 'next/image'
 import { isVideoUrl } from '@/lib/media'
 import { VideoPlayer } from './VideoPlayer'
+import { MediaViewer } from './MediaViewer'
 
+// A log's photos and videos on a card, cropped to fit. Tapping a photo opens
+// them all full screen and uncropped (MediaViewer); a video plays in place,
+// where a tap still mutes and unmutes it.
 export function MediaGrid({ urls, maxHeight = 220 }: { urls: string[]; maxHeight?: number }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const close = useCallback(() => setOpen(null), [])
   if (urls.length === 0) return null
 
-  if (urls.length === 1) {
-    const url = urls[0]
-    return isVideoUrl(url)
-      ? <VideoPlayer src={url} style={{ maxHeight, objectFit: 'cover' }} />
-      : (
-        <div style={{ position: 'relative', width: '100%', height: maxHeight }}>
-          <Image src={url} alt="" fill sizes="430px" style={{ objectFit: 'cover' }} />
-        </div>
-      )
-  }
+  const photo = (url: string, i: number, sizes: string) => (
+    <button
+      type="button"
+      aria-label={urls.length > 1 ? `Open photo ${i + 1} of ${urls.length}` : 'Open photo'}
+      onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(i) }}
+      className="relative block w-full cursor-zoom-in"
+      style={{ height: maxHeight }}
+    >
+      <Image src={url} alt="" fill sizes={sizes} style={{ objectFit: 'cover' }} />
+    </button>
+  )
 
   return (
-    <div style={{ display: 'flex', gap: 2, overflowX: 'auto' }}>
-      {urls.map((url, i) => (
-        <div key={i} style={{ flexShrink: 0, width: '78%', maxWidth: 280 }}>
-          {isVideoUrl(url)
-            ? <VideoPlayer src={url} style={{ height: maxHeight, objectFit: 'cover' }} />
-            : (
-              <div style={{ position: 'relative', width: '100%', height: maxHeight }}>
-                <Image src={url} alt="" fill sizes="280px" style={{ objectFit: 'cover' }} />
-              </div>
-            )}
+    <>
+      {urls.length === 1 ? (
+        isVideoUrl(urls[0])
+          ? <VideoPlayer src={urls[0]} style={{ maxHeight, objectFit: 'cover' }} />
+          : photo(urls[0], 0, '430px')
+      ) : (
+        <div style={{ display: 'flex', gap: 2, overflowX: 'auto' }}>
+          {urls.map((url, i) => (
+            <div key={i} style={{ flexShrink: 0, width: '78%', maxWidth: 280 }}>
+              {isVideoUrl(url)
+                ? <VideoPlayer src={url} style={{ height: maxHeight, objectFit: 'cover' }} />
+                : photo(url, i, '280px')}
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+      {/* At the top of the page, so a card's overflow or animation can't
+          trap the full-screen view inside it. */}
+      {open !== null && createPortal(<MediaViewer urls={urls} start={open} onClose={close} />, document.body)}
+    </>
   )
 }
