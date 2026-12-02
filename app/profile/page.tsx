@@ -443,7 +443,7 @@ export default function ProfilePage() {
               )}
               {!editingName && (
                 <button type="button" onClick={startEditingName} className="mt-0.5 block text-[11px] text-ink-faint underline underline-offset-[3px]">
-                  Edit name &amp; username
+                  Edit username
                 </button>
               )}
             </div>
