@@ -62,7 +62,7 @@ songs: every song AND every album ranked on a songs or albums list, in order. Fo
 - kind: "song" or "album";
 - title exactly as printed (a title may be printed without spaces or cut off with "...");
 - artists_printed: the artist or artists printed next to or under that title, if any. Split collaborators into separate entries: a comma or "&" between two acts separates them ("Chris Lorenzo, Kah-Lo" and "Rhye & Adam Ten" are two artists each), but not when it's part of one act's name ("Simon & Garfunkel" and "Earth, Wind & Fire" are one each, as is "Allman Brothers Band"). Empty when no artist is shown, which is the case on Spotify's summary card;
-- artist_guess: when none is printed, the artist you believe made it, or null if you aren't sure.
+- artist_guess: when none is printed, the artist you believe made it. Many titles are shared by several songs, so use the rest of the card as context: the Top Artists and the other songs say what this person listens to, and the version by an artist in that world is the likely one. Give your best guess whenever one version is clearly the likeliest; null only when you have no real idea. The person checks every artist afterwards, so a reasonable guess beats leaving it out.
 
 Write artist names as they are properly written, with capitals, accents and punctuation. Leave out numbers, minutes, genres, play counts and anything that isn't an artist or a song or album title. Set is_wrapped to false only if the picture isn't a Spotify Wrapped or Apple Music Replay screen at all, and then leave every list empty.`
 
