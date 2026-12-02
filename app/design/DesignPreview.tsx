@@ -522,6 +522,7 @@ const SAMPLE_NOTIFICATIONS: Notification[] = [
 ]
 
 function ProfileScreen() {
+  const [notificationsHidden, setNotificationsHidden] = useState(false)
   return (
     <div className="pb-28">
       <header className={headerClass}>
@@ -577,6 +578,8 @@ function ProfileScreen() {
           followed={{}}
           onFollowBack={() => {}}
           onOpenComments={() => {}}
+          hidden={notificationsHidden}
+          onToggleHidden={() => setNotificationsHidden(h => !h)}
         />
 
         <div className="grid grid-cols-2 gap-2">

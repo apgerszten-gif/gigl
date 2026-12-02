@@ -14,7 +14,10 @@ import { artistHref } from '@/lib/showLinks'
 
 // Notifications on You (lib/notifications.ts works out the list). New ones
 // carry a sienna dot for this visit; showing the list marks them seen, which
-// clears the count on the dock's You tab.
+// clears the count on the dock's You tab. "Hide" next to the heading puts the
+// whole list away on this phone, so the rest of You moves up; the heading and
+// its "N new" stay, nothing is marked seen while it's hidden, and "Show"
+// brings it back.
 
 // Rows shown before "Show all".
 const PREVIEW = 5
@@ -44,6 +47,18 @@ function Handle({ person }: { person: NotificationPerson }) {
   return <b className="font-semibold text-ink">@{person.username}</b>
 }
 
+// Whether this phone has the list put away ("Hide"), so the rest of You sits
+// right under the heading. Remembered until they tap Show.
+const HIDDEN_KEY = 'gigl_notifications_hidden'
+
+function readHidden(): boolean {
+  try {
+    return localStorage.getItem(HIDDEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 export function NotificationsSection({ username }: { username: string | null }) {
   const { user } = useAuth()
   const [items, setItems]       = useState<Notification[] | null>(null)
@@ -52,6 +67,9 @@ export function NotificationsSection({ username }: { username: string | null }) 
   const [comments, setComments] = useState<string | null>(null)
   // Follow back, keyed by person: true once followed from here.
   const [followed, setFollowed] = useState<Record<string, boolean>>({})
+  const [hidden, setHidden]     = useState(false)
+
+  useEffect(() => { setHidden(readHidden()) }, [])
 
   useEffect(() => {
     if (!user) return
@@ -60,7 +78,6 @@ export function NotificationsSection({ username }: { username: string | null }) 
       .then(list => {
         if (!live) return
         setItems(list)
-        markNotificationsSeen(user.id)
       })
       .catch(err => {
         console.error('notifications failed:', err)
@@ -68,6 +85,25 @@ export function NotificationsSection({ username }: { username: string | null }) 
       })
     return () => { live = false }
   }, [user?.id])
+
+  // Seen once the list is actually shown. While it's hidden nothing is
+  // marked, so the dock's count on You still says something new came in.
+  useEffect(() => {
+    if (user && items && !hidden) markNotificationsSeen(user.id)
+  }, [user?.id, items, hidden])
+
+  function toggleHidden() {
+    setHidden(prev => {
+      const next = !prev
+      try {
+        if (next) localStorage.setItem(HIDDEN_KEY, '1')
+        else localStorage.removeItem(HIDDEN_KEY)
+      } catch {
+        // not remembered past this visit
+      }
+      return next
+    })
+  }
 
   async function followBack(person: NotificationPerson) {
     if (!user) return
@@ -91,6 +127,8 @@ export function NotificationsSection({ username }: { username: string | null }) 
         followed={followed}
         onFollowBack={followBack}
         onOpenComments={setComments}
+        hidden={hidden}
+        onToggleHidden={toggleHidden}
       />
       {comments && (
         <CommentsModal loggedShowId={comments} onClose={() => setComments(null)} onCountChange={() => {}} />
@@ -101,12 +139,15 @@ export function NotificationsSection({ username }: { username: string | null }) 
 
 // The section itself, without loading anything, so the style guide
 // (/design) can show it with sample rows.
-export function NotificationsView({ items, username, followed, onFollowBack, onOpenComments }: {
+export function NotificationsView({ items, username, followed, onFollowBack, onOpenComments, hidden = false, onToggleHidden }: {
   items:          Notification[]
   username:       string | null
   followed:       Record<string, boolean>
   onFollowBack:   (person: NotificationPerson) => void
   onOpenComments: (loggedShowId: string) => void
+  // The list put away: only the heading (and its "N new") stays, with Show.
+  hidden?:        boolean
+  onToggleHidden?: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showOlder, setShowOlder] = useState(false)
@@ -121,12 +162,24 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
 
   return (
     <section className="space-y-3">
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-baseline justify-between gap-3">
         <Label>Notifications</Label>
-        {newCount > 0 && <Label tone="accent">{newCount} new</Label>}
+        <div className="flex items-baseline gap-3">
+          {newCount > 0 && <Label tone="accent">{newCount} new</Label>}
+          {onToggleHidden && items.length > 0 && (
+            <button
+              type="button"
+              onClick={onToggleHidden}
+              aria-expanded={!hidden}
+              className="text-[12px] font-semibold text-ink-muted underline underline-offset-[3px]"
+            >
+              {hidden ? 'Show' : 'Hide'}
+            </button>
+          )}
+        </div>
       </div>
 
-      {items.length === 0 ? (
+      {hidden ? null : items.length === 0 ? (
         <p className="text-[13px] leading-snug text-ink-faint">
           Nothing yet. New followers, likes and comments on your logs, and reminders for shows you&apos;ve saved will show up here.
         </p>
@@ -140,7 +193,7 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
         />
       )}
 
-      {recent.length > PREVIEW && (
+      {!hidden && recent.length > PREVIEW && (
         <button
           type="button"
           onClick={() => setExpanded(open => !open)}
@@ -150,7 +203,7 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
         </button>
       )}
 
-      {older.length > 0 && (
+      {!hidden && older.length > 0 && (
         <>
           <button
             type="button"
