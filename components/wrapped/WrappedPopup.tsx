@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { X } from 'lucide-react'
-import { Label, btnPrimary } from '@/components/ui'
+import { btnPrimary } from '@/components/ui'
 import { Logo } from '@/components/Logo'
 
 // The Wrapped popup over the Feed (components/wrapped/WrappedFlow.tsx): shown
@@ -34,8 +34,7 @@ export function WrappedPopup({ signedIn, onStart, onDismiss }: {
         <Lockup />
         <WrappedToShows />
 
-        <Label tone="accent" className="mt-5">Spotify Wrapped is out</Label>
-        <h2 className="mt-1 font-display text-[26px] font-bold tracking-tight leading-[1.05]">
+        <h2 className="mt-5 font-display text-[26px] font-bold tracking-tight leading-[1.05]">
           Your top artists, <span className="text-accent">live.</span>
         </h2>
         <p className="mt-2 text-[13px] leading-snug text-ink-muted">

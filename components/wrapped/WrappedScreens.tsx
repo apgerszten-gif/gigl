@@ -263,10 +263,7 @@ export function WrappedResults({
 
           {artistCount > 0 && (
             <Card className="p-3.5 flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <p className="font-display text-[15px] font-bold leading-tight">Follow all {artistCount}</p>
-                <p className="mt-0.5 text-[12px] leading-snug text-ink-muted">Their new dates show up in Upcoming → Following.</p>
-              </div>
+              <p className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Follow all {artistCount}</p>
               {following ? (
                 <span className={`${btnQuiet} px-3 py-2 text-[11px]`}><Check className="w-3.5 h-3.5" strokeWidth={2.5} />Following</span>
               ) : (
