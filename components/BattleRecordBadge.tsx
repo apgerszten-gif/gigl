@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trophy } from 'lucide-react'
+import { useBattleMode } from '@/lib/battleMode'
 
 // Small inline W-L indicator shown next to a show's star rating. Purely a
 // display of battle_records data - never reads or writes performance_rating/
@@ -20,8 +21,11 @@ export function BattleRecordBadge({
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  // Never shown while Battle Mode is switched off in /admin (lib/battleMode.ts),
+  // wherever the badge is used: no "15-8" next to anyone.
+  const battleMode = useBattleMode()
 
-  if (wins + losses === 0) return null
+  if (!battleMode.on || wins + losses === 0) return null
 
   return (
     <span className="relative inline-block">
