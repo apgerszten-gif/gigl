@@ -10,6 +10,7 @@ import { resolveMediaUrls } from '@/lib/media'
 import { MediaGrid } from '@/components/MediaGrid'
 import { ReviewReminders } from '@/components/ReviewReminders'
 import { BattleModeCard } from '@/components/BattleModeCard'
+import { useBattleMode } from '@/lib/battleMode'
 import { ReactionBar } from '@/components/ReactionBar'
 import { CommentsModal } from '@/components/CommentsModal'
 import { ContentMenu } from '@/components/ContentMenu'
@@ -86,6 +87,8 @@ function FeedInner() {
   const [showLogTip, setShowLogTip]       = useState(false)
   const [battleModeUnlocked, setBattleModeUnlocked]   = useState(false)
   const [battleCardDismissed, setBattleCardDismissed] = useState(false)
+  // The /admin switch (lib/battleMode.ts): off hides the card for everyone.
+  const battleMode = useBattleMode()
   // Carried in the URL only when arriving from Rankings, which is a route
   // rather than state - see components/FeedTabs.tsx. Read once on mount;
   // every other change to this comes from the control itself.
@@ -390,7 +393,7 @@ function FeedInner() {
       {searching ? <FeedSearchResults query={searchQuery} /> : <main className="px-5 pt-4 space-y-4">
         {loading && <LoadingLabel />}
 
-        {battleModeUnlocked && !battleCardDismissed && (
+        {battleMode.on && battleModeUnlocked && !battleCardDismissed && (
           <BattleModeCard onDismiss={dismissBattleCard} onEnter={() => router.push('/battle')} />
         )}
 
