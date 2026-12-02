@@ -39,10 +39,17 @@ async function musicBrainzGate() {
   if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait))
 }
 
-// Folds case, accents and punctuation, so "All I Need" and "All I Need!" and
-// "Leaveyourlove" compare equal to their credits.
+// Folds case, accents, punctuation and a leading "The", so "All I Need" and
+// "All I Need!" and "Leaveyourlove" compare equal to their credits, and
+// Claude's "Allman Brothers Band" to MusicBrainz's "The Allman Brothers Band".
 function plain(text: string): string {
-  return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^\s*the\s+/, '').replace(/[^a-z0-9]+/g, '')
+}
+
+// MusicBrainz writes names with typographic hyphens and apostrophes
+// ("Kah‐Lo", "Guns N’ Roses"); the catalogue and people type plain ones.
+function tidy(name: string): string {
+  return name.replace(/[‐-―−]/g, '-').replace(/[‘’ʼ]/g, "'").trim()
 }
 
 interface Candidate { artists: string[] }
@@ -159,7 +166,8 @@ export async function resolveSongs(songs: SongRead[], topArtists: string[]): Pro
     // MusicBrainz had nothing usable: Claude's own guess, if it had one.
     if (!picked && song.guess) picked = [song.guess]
 
-    for (const name of picked ?? []) {
+    for (const raw of picked ?? []) {
+      const name = tidy(raw)
       if (have.has(plain(name))) continue
       have.add(plain(name))
       found.push(name)
