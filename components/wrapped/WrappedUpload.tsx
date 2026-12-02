@@ -56,7 +56,6 @@ export function WrappedUpload({ image, another = false, reading, error, onPick, 
 
         <p className="rounded-card border-1.5 border-dashed border-ink/25 px-3 py-2.5 text-[12px] leading-snug text-ink-muted">
           Best option is adding your summary card with top artists and top songs.
-          <span className="mt-1.5 block font-semibold text-accent">Team Apple? Your Replay works too.</span>
         </p>
 
         {image ? (
