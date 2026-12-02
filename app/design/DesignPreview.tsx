@@ -10,6 +10,10 @@ import type { Notification } from '@/lib/notifications'
 import { UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SuggestField } from '@/components/SuggestField'
 import { Logo } from '@/components/Logo'
+import { WrappedCardView } from '@/components/wrapped/WrappedCard'
+import type { SavedWrapped } from '@/lib/wrapped/artists'
+import type { SavedShow } from '@/lib/savedShows'
+import { nameKey } from '@/lib/nameKey'
 import {
   ArtistPhoto, Card, Chip, DateTag, Field, HeaderPhoto, Label, PersonPhoto, Place, PullQuote, Segmented, Stars, Stat, TopBar,
   btnPrimary, btnSecondary, fieldInput, headerClass, iconBtn, inputBox,
@@ -521,6 +525,16 @@ const SAMPLE_NOTIFICATIONS: Notification[] = [
     log: { id: 'l3', artistId: 'a3', artistName: 'Khruangbin' } },
 ]
 
+const SAMPLE_WRAPPED: SavedWrapped = {
+  season: '2026',
+  artists: ['Gracie Abrams', 'Noah Kahan', 'Mt. Joy', 'Kacey Musgraves', 'Goose', 'Zach Bryan', 'Dom Dolla', 'Khruangbin']
+    .map((name, i) => ({ name, from: i < 5 ? 'artists' as const : 'songs' as const })),
+}
+const SAMPLE_WRAPPED_SAVED: SavedShow[] = [
+  { id: 's1', show_id: 'tm-1', artist: 'Gracie Abrams', venue: 'Kia Forum', city: 'Inglewood', state: 'CA', show_date: '2026-12-14', image_url: null },
+  { id: 's2', show_id: 'tm-2', artist: 'Zach Bryan', venue: 'SoFi Stadium', city: 'Inglewood', state: 'CA', show_date: '2027-07-20', image_url: null },
+]
+
 function ProfileScreen() {
   const [notificationsHidden, setNotificationsHidden] = useState(false)
   return (
@@ -580,6 +594,14 @@ function ProfileScreen() {
           onOpenComments={() => {}}
           hidden={notificationsHidden}
           onToggleHidden={() => setNotificationsHidden(h => !h)}
+        />
+
+        {/* Shown once someone has been through the Wrapped flow. */}
+        <WrappedCardView
+          saved={SAMPLE_WRAPPED}
+          logs={[{ artist_name: 'Kacey Musgraves' }, { artist_name: 'Goose' }, { artist_name: 'Mt. Joy' }]}
+          upcoming={SAMPLE_WRAPPED_SAVED}
+          followed={new Set(SAMPLE_WRAPPED.artists.map(a => nameKey(a.name)))}
         />
 
         <div className="grid grid-cols-2 gap-2">

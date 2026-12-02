@@ -35,7 +35,8 @@ const DONE_KEY  = 'gigl_wrapped_done'
 const SHOWN_KEY = 'gigl_wrapped_shown'
 const META_KEY  = 'wrapped_done'
 
-function seasonOf(setting: WrappedPopupSetting): string {
+// The Wrapped year a setting belongs to, as "2026".
+export function seasonOf(setting: WrappedPopupSetting): string {
   return String((setting.since ? new Date(setting.since) : new Date()).getFullYear())
 }
 

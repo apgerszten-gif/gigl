@@ -11,6 +11,7 @@ import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
 import { NotificationsSection } from '@/components/NotificationsSection'
+import { WrappedCard } from '@/components/wrapped/WrappedCard'
 import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
 import { editLogHref } from '@/lib/editLog'
@@ -395,6 +396,8 @@ export default function ProfilePage() {
         <WrappedWelcome />
 
         <NotificationsSection username={profile?.username ?? null} />
+
+        <WrappedCard logs={shows} />
 
         <SavedShowsSection />
 
