@@ -7,6 +7,7 @@ import { Pencil, Plus, Share2 } from 'lucide-react'
 import { editLogHref } from '@/lib/editLog'
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore } from '@/lib/rating'
+import { ScoreStars } from '@/components/ScoreStars'
 import { resolveMediaUrls } from '@/lib/media'
 import { MediaGrid } from '@/components/MediaGrid'
 import { ReviewReminders } from '@/components/ReviewReminders'
@@ -441,7 +442,8 @@ function FeedInner() {
                     </div>
                   </Link>
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    {score !== null && <Stars score={score} size={13} />}
+                    {/* Tap for Performance and Venue: the stars are their average. */}
+                    {hasScore && <ScoreStars performance={item.performance_rating!} venue={item.venue_rating!} size={13} />}
                     {isMe && item.username && (
                       <button
                         type="button"
