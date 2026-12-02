@@ -63,6 +63,9 @@ export interface AdminStats {
   wrapped: WrappedSummary
   // The Battle Mode switch (lib/battleMode.ts); off when never set.
   battleMode: boolean
+  // Set when the account list couldn't be read; sign-up and texting numbers
+  // are then missing, not zero.
+  usersError: string | null
 }
 
 // The Wrapped popup's switch (lib/wrapped/settings.ts) and how far people get

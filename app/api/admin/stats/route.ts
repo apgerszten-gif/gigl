@@ -23,6 +23,7 @@ const PRELUDE_EUR_PER_CODE = 0.0363
 
 const LATEST = 25
 const PAGE = 1000 // PostgREST's row cap per request
+const USERS_PAGE = 200 // auth's list is slower per row; smaller pages fail less when the database is struggling
 
 const dayOf = (at: string | Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date(at))
 
@@ -36,11 +37,11 @@ function startOfToday(): Date {
 
 async function allUsers(): Promise<User[]> {
   const users: User[] = []
-  for (let page = 1; page <= 50; page++) {
-    const { data, error } = await supabaseAdmin().auth.admin.listUsers({ page, perPage: PAGE })
+  for (let page = 1; page <= 250; page++) {
+    const { data, error } = await supabaseAdmin().auth.admin.listUsers({ page, perPage: USERS_PAGE })
     if (error) throw error
     users.push(...data.users)
-    if (data.users.length < PAGE) break
+    if (data.users.length < USERS_PAGE) break
   }
   return users
 }
@@ -192,10 +193,13 @@ export async function GET(req: NextRequest) {
 
   const since = startOfToday().toISOString()
   const today = dayOf(new Date())
+  let usersError: string | null = null
 
   try {
     const [users, events, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped, theme, battle] = await Promise.all([
-      step('allUsers', allUsers()),
+      // The account list is the heaviest read here. If it fails the rest of
+      // the page still loads, and says so.
+      step('allUsers', allUsers()).catch((err: Error) => { usersError = err.message; return [] as User[] }),
       step('eventsSince', eventsSince(since)),
       step('countLogs(today)', countLogs(since)),
       step('countLogs(all)', countLogs()),
@@ -276,6 +280,7 @@ export async function GET(req: NextRequest) {
       },
       wrapped,
       battleMode: battle,
+      usersError,
     }
     return NextResponse.json(stats)
   } catch (err) {
