@@ -173,6 +173,19 @@ async function wrappedSummary(): Promise<WrappedSummary> {
   return { ...summary, seen: phones('seen'), added: phones('added'), logged: phones('logged'), signedUp: phones('signed_up') }
 }
 
+// Runs one of the page's reads and, if it fails, says which one: supabase-js
+// auth errors often have no readable message ("{}"), which says nothing.
+async function step<T>(name: string, run: Promise<T>): Promise<T> {
+  try {
+    return await run
+  } catch (err) {
+    const e = err as { name?: string; status?: number; code?: string; message?: string }
+    const bits = [e?.name, e?.status, e?.code].filter(Boolean).join(' ')
+    const message = e?.message && e.message !== '{}' ? e.message : ''
+    throw new Error([name, bits, message].filter(Boolean).join(': '))
+  }
+}
+
 export async function GET(req: NextRequest) {
   const refused = await refuseUnlessAdmin(req)
   if (refused) return refused
@@ -182,17 +195,17 @@ export async function GET(req: NextRequest) {
 
   try {
     const [users, events, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped, theme, battle] = await Promise.all([
-      allUsers(),
-      eventsSince(since),
-      countLogs(since),
-      countLogs(),
-      latestLogs(),
-      signupMethod(),
-      readVenueSyncMode(),
-      readVenueSyncReport(),
-      wrappedSummary(),
-      themeSetting(),
-      battleMode(),
+      step('allUsers', allUsers()),
+      step('eventsSince', eventsSince(since)),
+      step('countLogs(today)', countLogs(since)),
+      step('countLogs(all)', countLogs()),
+      step('latestLogs', latestLogs()),
+      step('signupMethod', signupMethod()),
+      step('readVenueSyncMode', readVenueSyncMode()),
+      step('readVenueSyncReport', readVenueSyncReport()),
+      step('wrappedSummary', wrappedSummary()),
+      step('themeSetting', themeSetting()),
+      step('battleMode', battleMode()),
     ])
 
     // A phone account exists from the moment its code is requested; it only
