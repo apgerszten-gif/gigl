@@ -360,7 +360,7 @@ export default function ProfilePage() {
   const name = profile?.display_name || profile?.username || ''
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-28">
+    <div className="min-h-full bg-paper text-ink pb-6">
       {/* Your own profile, so the header carries an invite button rather than your photo. */}
       <AppHeader showProfile={false}>
         <Logo href="/feed" />

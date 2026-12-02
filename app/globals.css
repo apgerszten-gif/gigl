@@ -66,6 +66,22 @@
 }
 
 
+/* The page does not scroll; the body does. iPhone Safari draws its address
+   bar over the bottom of the page, so a document that scrolls shows the feed
+   through the gap under the dock. With the body fixed to the screen, ending
+   at the dock (--dock-h, set by DockBar), nothing can scroll below it: that
+   strip is only the dock's own colour. */
+html { height: 100%; overflow: hidden; background: rgb(var(--c-paper)); }
+body {
+  position: fixed;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+}
+html.has-dock body { bottom: var(--dock-h, 0px); }
+
 body {
   background: rgb(var(--c-paper));
   color: rgb(var(--c-ink));

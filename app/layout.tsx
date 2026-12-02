@@ -56,7 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             (lib/theme-setting.ts). */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="bg-paper min-h-screen font-sans antialiased">
+      <body className="bg-paper font-sans antialiased">
         <AuthProvider>
           <FestivalThemeProvider>
             <ThemeSync />
@@ -64,7 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <PendingLogsSync />
             <WrappedStashSync />
             <VisitTracker />
-            <div className="max-w-md mx-auto min-h-screen">
+            <div className="max-w-md mx-auto min-h-full">
               {children}
             </div>
           </FestivalThemeProvider>

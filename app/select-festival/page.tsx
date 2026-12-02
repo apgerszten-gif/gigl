@@ -299,7 +299,7 @@ export default function SelectShowPage() {
   const whenLabel = when.kind === 'year' ? when.year : null
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-28">
+    <div className="min-h-full bg-paper text-ink pb-6">
       <AppHeader>
         <div className="min-w-0">
           <Label>{view === 'past' ? 'Log a show' : 'Save a show'}</Label>

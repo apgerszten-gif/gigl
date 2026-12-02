@@ -253,7 +253,7 @@ export default function UpcomingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-28">
+    <div className="min-h-full bg-paper text-ink pb-6">
       <AppHeader>
         <div className="min-w-0">
           <Label>{where}</Label>

@@ -204,7 +204,7 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
   const ratingCount = listed.reduce((sum, row) => sum + row.count, 0)
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-28">
+    <div className="min-h-full bg-paper text-ink pb-6">
       {/* The Feed's header, logo and photo: Rankings is its own dock tab now,
           but the bars below already say which ranking is showing. */}
       <AppHeader>

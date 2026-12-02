@@ -1,11 +1,14 @@
 'use client'
 
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, CircleUser, ListOrdered, Newspaper, Plus, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { useNotificationCount } from '@/lib/notifications'
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export type DockTab = 'feed' | 'upcoming' | 'log' | 'rankings' | 'profile'
 
@@ -75,18 +78,30 @@ export function DockBar({
   logButtonStyle?: React.CSSProperties
 }) {
   const tab = { mode, onSelect }
+  const navRef = useRef<HTMLElement>(null)
+
+  // The page body ends where the dock starts (see html.has-dock in
+  // globals.css), so the dock's height is published as --dock-h and kept
+  // current as the safe-area padding or font size changes it.
+  useIsoLayoutEffect(() => {
+    if (contained) return
+    const nav = navRef.current
+    if (!nav) return
+    const root = document.documentElement
+    const update = () => root.style.setProperty('--dock-h', `${nav.offsetHeight}px`)
+    update()
+    root.classList.add('has-dock')
+    const ro = new ResizeObserver(update)
+    ro.observe(nav)
+    return () => {
+      ro.disconnect()
+      root.classList.remove('has-dock')
+      root.style.removeProperty('--dock-h')
+    }
+  }, [contained])
 
   return (
-    <nav className={`${contained ? 'absolute' : 'fixed'} bottom-0 inset-x-0 z-40`}>
-      {/* iPhone Safari floats its address bar over the bottom of the page and
-          puts a fixed bottom bar just above it, so the feed scrolled past in
-          the strip underneath and the dock looked like it was hovering. This
-          paints the dock's colour from its bottom edge on down, behind
-          Safari's bar, so the dock reads as reaching the bottom of the
-          screen. Off-screen everywhere else. */}
-      {!contained && (
-        <div aria-hidden="true" className="absolute inset-x-0 top-full h-[200px] bg-paper" />
-      )}
+    <nav ref={navRef} className={`${contained ? 'absolute' : 'fixed'} bottom-0 inset-x-0 z-40 bg-paper`}>
       <div className="relative max-w-md mx-auto bg-paper border-t border-ink flex safe-bottom">
         {TABS.map(({ id, label, href, Icon, nudge }) => {
           const isActive = active === id
