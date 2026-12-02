@@ -9,8 +9,8 @@ import type { VenueSyncMode } from '@/lib/venues/report'
 import { applyTheme, type Theme } from '@/lib/theme-setting'
 import { AdminReports } from '@/components/AdminReports'
 import {
-  BackHeader, Card, Chip, EmptyState, ErrorNote, Label, LoadingLabel, Place, Segmented, Stars, Stat,
-  btnPrimary, btnQuiet, btnSecondary, placeOf,
+  BackHeader, Card, Chip, EmptyState, ErrorNote, Field, Label, LoadingLabel, Place, Segmented, Stars, Stat,
+  btnPrimary, btnQuiet, btnSecondary, fieldInput, placeOf,
 } from '@/components/ui'
 
 // The owner's control room: reports waiting on a decision, today's QR
@@ -65,6 +65,14 @@ export default function AdminPage() {
     })
   }, [supabase])
 
+  // Sign-in on this page itself, so a phone whose texted codes aren't
+  // arriving can still get in with the owner's email account, and lands back
+  // here rather than on the Feed.
+  const [email, setEmail]       = useState('')
+  const [password, setPassword] = useState('')
+  const [signingIn, setSigningIn] = useState(false)
+  const [signInError, setSignInError] = useState<string | null>(null)
+
   const load = useCallback(async () => {
     setRefreshing(true)
     try {
@@ -99,6 +107,22 @@ export default function AdminPage() {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [load])
+
+  async function signIn(e: React.FormEvent) {
+    e.preventDefault()
+    if (signingIn) return
+    setSigningIn(true)
+    setSignInError(null)
+    const { error: signInErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    if (signInErr) {
+      setSignInError(signInErr.message)
+      setSigningIn(false)
+      return
+    }
+    setStatus('loading')
+    await load()
+    setSigningIn(false)
+  }
 
   async function switchSignup(next: Method) {
     if (!stats || saving || next === stats.signupMethod) return
@@ -241,12 +265,23 @@ export default function AdminPage() {
         <div className="px-4 pt-6 max-w-md mx-auto">
           {status === 'loading' && <LoadingLabel />}
           {status === 'signed-out' && (
-            <EmptyState>
-              Sign in with an admin account to see this page, then come back to /admin.
-              <div className="mt-4">
-                <Link href="/auth" className={`${btnPrimary} px-4 py-2.5 text-[11px]`}>Sign in</Link>
-              </div>
-            </EmptyState>
+            <Card className="p-3.5">
+              <form onSubmit={signIn} className="flex flex-col gap-2.5">
+                <p className="text-[12px] leading-snug text-ink-muted">Sign in with an admin account.</p>
+                <Field label="Email">
+                  <input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
+                    placeholder="your@email.com" className={fieldInput} />
+                </Field>
+                <Field label="Password">
+                  <input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
+                    placeholder="••••••••" className={fieldInput} />
+                </Field>
+                {signInError && <ErrorNote>{signInError}</ErrorNote>}
+                <button type="submit" disabled={signingIn} className={`${btnPrimary} w-full mt-1 py-4 text-xs`}>
+                  {signingIn ? 'Please wait…' : 'Sign in'}
+                </button>
+              </form>
+            </Card>
           )}
           {status === 'not-admin' && <EmptyState>This page is only for Gigl&apos;s admin accounts.</EmptyState>}
           {status === 'error' && <ErrorNote>{error}</ErrorNote>}
