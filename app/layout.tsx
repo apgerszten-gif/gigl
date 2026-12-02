@@ -14,6 +14,13 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://www.gigl.space'),
   title: 'Gigl — be the critic.',
   description: "Log, rate and rank the live shows you've been to",
+  // The title on the link card iMessage and others draw when the link is shared.
+  openGraph: {
+    title: 'Upload your Wrapped',
+    description: "Log, rate and rank the live shows you've been to",
+    siteName: 'Gigl',
+    type: 'website',
+  },
   manifest: '/manifest.json',
 }
 
