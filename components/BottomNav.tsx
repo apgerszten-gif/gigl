@@ -78,7 +78,16 @@ export function DockBar({
 
   return (
     <nav className={`${contained ? 'absolute' : 'fixed'} bottom-0 inset-x-0 z-40`}>
-      <div className="max-w-md mx-auto bg-paper border-t border-ink flex safe-bottom">
+      {/* iPhone Safari floats its address bar over the bottom of the page and
+          puts a fixed bottom bar just above it, so the feed scrolled past in
+          the strip underneath and the dock looked like it was hovering. This
+          paints the dock's colour from its bottom edge on down, behind
+          Safari's bar, so the dock reads as reaching the bottom of the
+          screen. Off-screen everywhere else. */}
+      {!contained && (
+        <div aria-hidden="true" className="absolute inset-x-0 top-full h-[200px] bg-paper" />
+      )}
+      <div className="relative max-w-md mx-auto bg-paper border-t border-ink flex safe-bottom">
         {TABS.map(({ id, label, href, Icon, nudge }) => {
           const isActive = active === id
           // 10px rather than 11 with five tabs, so "Upcoming" and "Rankings"
