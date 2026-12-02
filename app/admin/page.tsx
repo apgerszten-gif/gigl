@@ -135,7 +135,7 @@ export default function AdminPage() {
   async function switchWrapped(next: 'off' | 'on') {
     if (!stats || wrappedSaving) return
     const question = next === 'on'
-      ? 'Switch the Wrapped popup on? Everyone sees it once on the Feed, until the end of December.'
+      ? 'Switch the Wrapped popup on? It opens on the Feed every visit until each person finishes it, until the end of December.'
       : 'Switch the Wrapped popup off? Nobody else will see it.'
     if (!window.confirm(question)) return
 
@@ -324,8 +324,8 @@ export default function AdminPage() {
           />
           <p className="text-[12px] leading-snug text-ink-muted">
             {wrappedSaving ? 'Saving…' : stats.wrapped.on && !wrappedOver
-              ? `On since ${shortDate(stats.wrapped.since)}. Everyone sees it once on the Feed, new visitors and members. It turns itself off after ${shortDate(stats.wrapped.endsAt)}.`
-              : 'Switch it on the day Spotify releases Wrapped. Everyone then sees it once on the Feed until the end of December. Add ?wrapped=1 to the Feed’s address to try it any time.'}
+              ? `On since ${shortDate(stats.wrapped.since)}. It opens on the Feed every visit and after every sign-in until each person finishes it, new visitors and members. It turns itself off after ${shortDate(stats.wrapped.endsAt)}.`
+              : 'Switch it on the day Spotify releases Wrapped. It then opens on the Feed every visit until each person finishes it, until the end of December. Add ?wrapped=1 to the Feed’s address to try it any time.'}
           </p>
           {stats.wrapped.since && (
             <div className="flex">
