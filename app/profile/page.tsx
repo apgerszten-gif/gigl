@@ -24,9 +24,10 @@ import BottomNav from '@/components/BottomNav'
 import { Logo } from '@/components/Logo'
 import {
   ArtistPhoto, Card, Chip, DateTag, EmptyState, ErrorNote, Label, PersonPhoto, Place, PullQuote, Stars, Stat, placeOf,
-  btnPrimary, btnQuiet, btnSecondary, inputBox,
+  btnPrimary, btnQuiet, btnSecondary, fieldInput, inputBox,
 } from '@/components/ui'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
+import { USERNAME_RULES_TEXT, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
 import { uploadAvatar, removeAvatar } from '@/lib/avatar'
 import { updateMyProfile } from '@/lib/useMyProfile'
 import { useArtistImages } from '@/lib/useArtistImages'
@@ -124,6 +125,12 @@ export default function ProfilePage() {
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [avatarBusy, setAvatarBusy]         = useState(false)
   const [avatarError, setAvatarError]       = useState<string | null>(null)
+  // The name and username editor under the photo.
+  const [editingName, setEditingName]       = useState(false)
+  const [nameDraft, setNameDraft]           = useState('')
+  const [handleDraft, setHandleDraft]       = useState('')
+  const [nameError, setNameError]           = useState<string | null>(null)
+  const [nameBusy, setNameBusy]             = useState(false)
   const [taggedIn, setTaggedIn]             = useState<TaggedInLog[]>([])
   // Who you went with, per log, for the Timeline's "with" line.
   const [withPeople, setWithPeople]         = useState<Record<string, HistoryPerson[]>>({})
@@ -333,6 +340,36 @@ export default function ProfilePage() {
     }
   }
 
+  function startEditingName() {
+    setNameDraft(profile?.display_name ?? '')
+    setHandleDraft(profile?.username ?? '')
+    setNameError(null)
+    setEditingName(true)
+  }
+
+  async function saveName() {
+    if (!user || !profile) return
+    const display = normalizeFullName(nameDraft)
+    const handle = normalizeUsername(handleDraft)
+    if (!display) { setNameError('Add your name so friends can find you.'); return }
+    if (!handle) { setNameError('Pick a username.'); return }
+    if (!isValidUsername(handle)) { setNameError(USERNAME_RULES_TEXT); return }
+    setNameBusy(true)
+    setNameError(null)
+    const { error } = await supabase
+      .from('profiles')
+      .update({ display_name: display, username: handle, username_set: true })
+      .eq('id', user.id)
+    setNameBusy(false)
+    if (error) {
+      setNameError(error.code === '23505' ? 'That username is taken. Try another.' : "Couldn't save that. Try again.")
+      return
+    }
+    setProfile(p => p ? { ...p, display_name: display, username: handle } : p)
+    updateMyProfile(user.id, { display_name: display, username: handle })
+    setEditingName(false)
+  }
+
   async function clearAvatar() {
     if (!user || !profile) return
     setAvatarBusy(true)
@@ -404,6 +441,11 @@ export default function ProfilePage() {
                   + Add a photo
                 </button>
               )}
+              {!editingName && (
+                <button type="button" onClick={startEditingName} className="mt-0.5 block text-[11px] text-ink-faint underline underline-offset-[3px]">
+                  Edit name &amp; username
+                </button>
+              )}
             </div>
             {/* Your own numbers, to the right of the photo and name. */}
             <div className="flex flex-shrink-0 items-center">
@@ -420,6 +462,33 @@ export default function ProfilePage() {
           </div>
 
           {avatarError && <ErrorNote>{avatarError}</ErrorNote>}
+
+          {editingName && (
+            <form onSubmit={e => { e.preventDefault(); void saveName() }} className="space-y-2">
+              <label className={`${inputBox} block px-4 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
+                <span className="block mb-1 font-mono text-[11.5px] font-bold uppercase text-ink-muted">Full name</span>
+                <input value={nameDraft} onChange={e => setNameDraft(e.target.value)} maxLength={60} autoComplete="name" className={fieldInput} />
+              </label>
+              <label className={`${inputBox} block px-4 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
+                <span className="block mb-1 font-mono text-[11.5px] font-bold uppercase text-ink-muted">Username</span>
+                <input
+                  value={handleDraft}
+                  onChange={e => setHandleDraft(e.target.value)}
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username"
+                  className={fieldInput}
+                />
+              </label>
+              {nameError && <ErrorNote>{nameError}</ErrorNote>}
+              <div className="flex items-center gap-4">
+                <button type="submit" disabled={nameBusy} className={`${btnPrimary} px-5 py-2.5 text-[11px]`}>
+                  {nameBusy ? 'Saving…' : 'Save'}
+                </button>
+                <button type="button" onClick={() => setEditingName(false)} disabled={nameBusy} className="text-[12px] font-semibold text-ink-muted">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
 
           <UserSearch
             trailing={
