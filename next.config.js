@@ -39,6 +39,14 @@ const nextConfig = {
       beforeFiles: [{ source: '/', has: onOldHost, destination: '/qr' }],
     }
   },
+  // The link-preview fonts are read from disk when a preview is drawn
+  // (lib/ogCard.tsx), so the og routes' functions need them shipped.
+  experimental: {
+    outputFileTracingIncludes: {
+      '/api/og/review': ['./lib/og-fonts/*.ttf'],
+      '/api/og/invite': ['./lib/og-fonts/*.ttf'],
+    },
+  },
   images: {
     remotePatterns: [
       {
