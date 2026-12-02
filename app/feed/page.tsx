@@ -19,6 +19,7 @@ import { ContentMenu } from '@/components/ContentMenu'
 import { ReviewText, WithLine } from '@/components/TagDisplay'
 import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
+import { REFRESH_EVENT, type RefreshDetail } from '@/components/PullToRefresh'
 import { FeedTabs } from '@/components/FeedTabs'
 import { Logo } from '@/components/Logo'
 import { SignUpSheet } from '@/components/SignUpSheet'
@@ -150,6 +151,17 @@ function FeedInner() {
   useEffect(() => {
     if (authLoading) return
     fetchFeed(user?.id ?? null)
+  }, [authLoading, user])
+
+  // Pull down from the top to reload the list (components/PullToRefresh.tsx).
+  useEffect(() => {
+    if (authLoading) return
+    const onRefresh = (e: Event) => {
+      (e as CustomEvent<RefreshDetail>).detail.waits.push(fetchFeed(user?.id ?? null))
+    }
+    window.addEventListener(REFRESH_EVENT, onRefresh)
+    return () => window.removeEventListener(REFRESH_EVENT, onRefresh)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user])
 
   // `userId` is null for someone who hasn't signed up: the logs, names and
