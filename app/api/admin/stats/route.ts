@@ -267,6 +267,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(stats)
   } catch (err) {
     console.error('[admin/stats] failed:', err)
-    return NextResponse.json({ error: "Couldn't load the numbers." }, { status: 500 })
+    // Admin accounts only reach this far, so the cause is safe to show.
+    const cause = err instanceof Error ? err.message : typeof err === 'object' && err && 'message' in err ? String((err as { message: unknown }).message) : ''
+    return NextResponse.json({ error: cause ? `Couldn't load the numbers: ${cause}` : "Couldn't load the numbers." }, { status: 500 })
   }
 }
