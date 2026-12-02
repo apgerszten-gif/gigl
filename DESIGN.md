@@ -52,11 +52,11 @@ Use opacity modifiers for tints: `bg-accent/10`, `border-accent/30`, `border-ink
 - **Bottom dock**: Five tabs with Log in the centre, using `lucide-react` icons at stroke 1.75:
   1. **Feed** (`Newspaper`)
   2. **Upcoming** (`CalendarDays`), what's on near you (`/upcoming`)
-  3. **Log** (`Plus`), shown as a raised sienna circle with an ink border and a riso shadow
+  3. **Log** (`Plus`), shown as a sienna pill sitting in the bar, level with the other tabs
   4. **Rankings** (`ListOrdered`)
   5. **You** (`CircleUser`), the profile
 
-  The dock is cream with a 1.5px ink top border. Icons are 24px, labels 10px uppercase (10 rather than 11 so "Upcoming" and "Rankings" fit a fifth of a small phone); the active tab is sienna and inactive tabs are `ink-faint`. Log is a 56px circle whose negative top margin is always (circle height − 34px), so its label stays level with the others — change the circle and that number moves with it. When there are new notifications, You's icon carries an 18px sienna circle with the count in 10px bold cream and an ink border, on its top-right corner; past nine it reads "9+". Signed out, or at zero, there's no badge.
+  The dock is cream with a 1.5px ink top border, pinned flush to the bottom edge of the screen: on an iPhone its background runs under the home indicator and the tabs sit just above it (`viewportFit: 'cover'` in `app/layout.tsx`, `.safe-bottom`). Icons are 24px, labels 10px uppercase (10 rather than 11 so "Upcoming" and "Rankings" fit a fifth of a small phone); the active tab is sienna and inactive tabs are `ink-faint`. Log is a 44×24px sienna pill with a 20px cream `Plus`, inside the bar rather than raised above it, so its label lines up with the others; it's the same height as the other tabs' icons, so changing one means changing both. When there are new notifications, You's icon carries an 18px sienna circle with the count in 10px bold cream and an ink border, on its top-right corner; past nine it reads "9+". Signed out, or at zero, there's no badge.
 
   It has been three and five before. **Search** was removed because it opened the same screen as Log, and **Rankings** became a view on Feed. Then user interviews found the job Gigl wasn't doing — working out what to see next — and **Upcoming** joined the dock as a real destination, not a spacer. With it, Rankings came back as a tab so Log keeps the middle, and Feed went back to being only the stream.
 

@@ -21,10 +21,17 @@ export const metadata: Metadata = {
 // viewport tag, and a hand-written one ends up first and is overridden by it.
 // maximumScale stops iOS zooming in when a field under 16px is focused (pinch
 // zoom still works there); every input is text-base regardless.
+//
+// viewportFit 'cover' lets the page reach the very bottom of an iPhone's
+// screen, under the home indicator. Without it the page stops above that
+// strip, so the dock sat a little way up with the feed scrolling past
+// underneath it, and env(safe-area-inset-*) always read 0. The dock and the
+// other bottom bars pad themselves by the inset instead (`.safe-bottom`).
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: 'cover',
 }
 
 const THEME_SCRIPT = `try{var t=localStorage.getItem('gigl-theme');if(t==='dark'||t==='light'){var d=document.documentElement;d.dataset.theme=t;document.querySelector('meta[name="theme-color"]').setAttribute('content',t==='dark'?'#1B1612':'#EDE3D0');document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute('content',t==='dark'?'black':'default')}}catch(e){}`
