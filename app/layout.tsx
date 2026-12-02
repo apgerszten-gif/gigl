@@ -19,10 +19,17 @@ export const metadata: Metadata = {
 // viewport tag, and a hand-written one ends up first and is overridden by it.
 // maximumScale stops iOS zooming in when a field under 16px is focused (pinch
 // zoom still works there); every input is text-base regardless.
+//
+// viewportFit 'cover' lets the page reach the very bottom of an iPhone's
+// screen, under the home indicator. Without it the page stops above that
+// strip, so the dock sat a little way up with the feed scrolling past
+// underneath it, and env(safe-area-inset-*) always read 0. The dock and the
+// other bottom bars pad themselves by the inset instead (`.safe-bottom`).
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: 'cover',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
