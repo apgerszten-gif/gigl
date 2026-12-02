@@ -1124,3 +1124,76 @@ update public.shows
  where support is not null and support_text is null;
 
 create index if not exists shows_support_text_trgm_idx on public.shows using gin (support_text gin_trgm_ops);
+
+-- Retiring email accounts after the move to phone sign-up.
+--
+-- An old email account keeps its profile, and so its username. Someone who
+-- comes back and signs up by phone is a brand-new auth user, picks the same
+-- name at "Who's at the show?", and hits "That username is taken" because the
+-- old profile still holds it. This retires those accounts so the person
+-- starts fresh: the profile (and, by cascade, their logs, saved shows,
+-- follows and the rest) is deleted, which frees the username. The auth.users
+-- row stays, so their email is still in Supabase for you, and it is banned so
+-- the old email login can't be used by mistake.
+--
+-- Before anything is deleted, the profile and every log are copied to
+-- retired_profiles / retired_logged_shows (no RLS policies, so only the
+-- dashboard and service role can read them). Nothing else is snapshotted.
+--
+-- Run it by hand, dry first:
+--   select * from public.retire_email_accounts('2026-11-11', true);   -- lists who
+--   select * from public.retire_email_accounts('2026-11-11', false);  -- does it
+-- The date is the day phone sign-up went live: only email accounts created
+-- BEFORE it are touched, so anyone who signed up by email through the /admin
+-- "email" fallback since then is left alone. Accounts with a phone number
+-- are never touched. One person can be retired by passing their email as the
+-- third argument.
+create table if not exists public.retired_profiles (
+  like public.profiles including defaults,
+  email text,
+  retired_at timestamptz not null default now()
+);
+create table if not exists public.retired_logged_shows (
+  like public.logged_shows including defaults,
+  retired_at timestamptz not null default now()
+);
+alter table public.retired_profiles enable row level security;
+alter table public.retired_logged_shows enable row level security;
+
+create or replace function public.retire_email_accounts(
+  created_before date,
+  dry_run boolean default true,
+  only_email text default null
+)
+returns table (user_id uuid, email text, username text, logs bigint, action text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  create temporary table _targets on commit drop as
+    select u.id, u.email::text as email, p.username,
+           (select count(*) from public.logged_shows l where l.user_id = u.id) as logs
+      from auth.users u
+      join public.profiles p on p.id = u.id
+     where u.email is not null and u.email <> ''
+       and coalesce(u.phone, '') = ''
+       and u.created_at < created_before
+       and (only_email is null or lower(u.email) = lower(only_email));
+
+  if not dry_run then
+    insert into public.retired_profiles
+      select p.*, t.email, now() from public.profiles p join _targets t on t.id = p.id;
+    insert into public.retired_logged_shows
+      select l.*, now() from public.logged_shows l join _targets t on t.id = l.user_id;
+    update auth.users set banned_until = 'infinity' where id in (select id from _targets);
+    delete from public.profiles where id in (select id from _targets);
+  end if;
+
+  return query
+    select t.id, t.email, t.username, t.logs,
+           case when dry_run then 'would retire' else 'retired' end
+      from _targets t order by t.email;
+end;
+$$;
+revoke all on function public.retire_email_accounts(date, boolean, text) from public, anon, authenticated;
