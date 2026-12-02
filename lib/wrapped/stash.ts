@@ -5,6 +5,7 @@ import { saveShow, type SavableShow } from '@/lib/savedShows'
 import { followName } from '@/lib/followedNames'
 import { computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { recordWrappedStep } from '@/lib/visitor'
+import { rememberFromStash } from './artists'
 
 // What someone without an account does in the Wrapped flow, kept on this
 // phone until they sign up: the upcoming shows they saved, the artists they
@@ -149,6 +150,13 @@ export function flushStash(userId: string): Promise<void> {
 async function doFlush(userId: string): Promise<void> {
   const stash = readStash()
   if (!hasStash()) return
+
+  // A run from before the flow remembered artists: what they kept becomes
+  // their Your Wrapped list (lib/wrapped/artists.ts), if they have none.
+  rememberFromStash(
+    [...stash.follows, ...stash.saves.map(s => s.artist), ...stash.logs.map(l => l.artist_name)],
+    String(new Date().getFullYear()),
+  )
 
   for (const log of stash.logs) queueLog(userId, log)
   writeStash({ ...readStash(), logs: [] })

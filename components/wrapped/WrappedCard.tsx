@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { ArtistPhoto, Card, Chip, DateTag, Place } from '@/components/ui'
 import { useArtistImages } from '@/lib/useArtistImages'
+import { createClient } from '@/lib/supabase/client'
 import { nameKey } from '@/lib/nameKey'
 import { loadSavedShows, type SavedShow } from '@/lib/savedShows'
 import { fetchFollowedNames } from '@/lib/followedNames'
@@ -36,9 +37,17 @@ export function WrappedCard({ logs }: {
   // null until known; stays null if follows can't be read.
   const [followed, setFollowed] = useState<Set<string> | null>(null)
 
+  // The session's copy of the account can be an hour old, so a list added to
+  // the account since (by scripts/backfill-wrapped-artists.mjs, or on another
+  // phone) is read fresh from the server.
   useEffect(() => {
     if (!user) return
+    let live = true
     setSaved(readWrappedArtists(user))
+    createClient().auth.getUser()
+      .then(({ data }) => { if (live && data.user) setSaved(readWrappedArtists(data.user)) })
+      .catch(() => { /* keep the session's copy */ })
+    return () => { live = false }
   }, [user])
 
   useEffect(() => {
