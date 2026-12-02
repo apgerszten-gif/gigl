@@ -303,6 +303,9 @@ export default function AdminPage() {
       {header}
       <main className="px-4 pt-4 max-w-md mx-auto space-y-4">
         {error && <ErrorNote>{error}</ErrorNote>}
+        {stats.usersError && (
+          <ErrorNote>Couldn&apos;t read the account list ({stats.usersError}), so sign-up and texting numbers below are missing, not zero.</ErrorNote>
+        )}
 
         <AdminReports call={call} now={now} refreshKey={stats.generatedAt} />
 
