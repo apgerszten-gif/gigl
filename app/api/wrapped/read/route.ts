@@ -50,13 +50,19 @@ const INSTRUCTIONS = `This is a screenshot from someone's year-end music recap: 
 - an Apple Music Replay Top Artists, Top Songs or Top Albums screen.
 It may be cropped, partial, scrolled, or show more or fewer than five rows. Read whatever is visible, and don't make up rows that aren't there.
 
+How Spotify Wrapped 2026 lays these out:
+- "My Top Songs": five numbered rows, each with album art, the song title in bold and the artist or artists under it in lighter text, e.g. title "Dirty Work", artist "Steely Dan"; title "In This Bih'", artists "Chris Lorenzo, Kah-Lo". Every song here has its artist printed.
+- "My Top Artists": stylized trading cards (a round photo, the artist's name in a condensed font, "TOP FAN %", "GLOBAL FAN #", "1ST TOP ARTIST" and a small number on a coloured strip), with a plain numbered list of the same five artists underneath. Read the names from the numbered list; the cards overlap and can cut a name short (a card showing "eese" is Geese). The fan percentages, fan numbers and card numbers are not artists or ranks.
+- The summary card: a large photo of the top artist, then "Top Artists" and "Top Songs" side by side (the songs column is titles only, with no artist), then "Minutes Listened" and "Top Genre". The genre (e.g. "Tech House") is not an artist; leave it out.
+- Every card ends with "SPOTIFY.COM/WRAPPED" and the Spotify logo; that isn't an artist either.
+
 top_artists: every artist ranked on an artists list, in the order shown, most played first. A name ending in "..." was cut off to fit; give the full name if you know who it is, otherwise what is printed without the dots.
 
 songs: every song AND every album ranked on a songs or albums list, in order. For each one give:
 - kind: "song" or "album";
 - title exactly as printed (a title may be printed without spaces or cut off with "...");
-- artists_printed: the artist or artists printed next to or under that title, if any. Split collaborators into separate entries ("Rhye & Adam Ten" is two artists, "Simon & Garfunkel" is one). Empty when no artist is shown, which is the case on Spotify's summary card;
-- artist_guess: when none is printed, the artist you believe made it, or null if you aren't sure.
+- artists_printed: the artist or artists printed next to or under that title, if any. Split collaborators into separate entries: a comma or "&" between two acts separates them ("Chris Lorenzo, Kah-Lo" and "Rhye & Adam Ten" are two artists each), but not when it's part of one act's name ("Simon & Garfunkel" and "Earth, Wind & Fire" are one each, as is "Allman Brothers Band"). Empty when no artist is shown, which is the case on Spotify's summary card;
+- artist_guess: when none is printed, the artist you believe made it. Many titles are shared by several songs, so use the rest of the card as context: the Top Artists and the other songs say what this person listens to, and the version by an artist in that world is the likely one. Give your best guess whenever one version is clearly the likeliest; null only when you have no real idea. The person checks every artist afterwards, so a reasonable guess beats leaving it out.
 
 Write artist names as they are properly written, with capitals, accents and punctuation. Leave out numbers, minutes, genres, play counts and anything that isn't an artist or a song or album title. Set is_wrapped to false only if the picture isn't a Spotify Wrapped or Apple Music Replay screen at all, and then leave every list empty.`
 
