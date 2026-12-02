@@ -89,15 +89,15 @@ export function DockBar({
             return (
               <div key={id} className="relative flex-1 flex flex-col items-center">
                 {logTip ?? (showLogTip && <LogTip onDismiss={onDismissLogTip} />)}
-                <Tab {...tab} id={id} href={href} className="flex flex-col items-center gap-1 pb-1">
-                  {/* The lift keeps this label level with the other tabs'.
-                      It is (circle height - 34px), so it has to move whenever
-                      the circle or the icon size does. */}
+                <Tab {...tab} id={id} href={href} className="flex flex-col items-center gap-1 pt-2.5 pb-1">
+                  {/* Sits in the bar like the other tabs, not raised above
+                      it: a sienna pill the height of their icons (24px), so
+                      every label lines up. */}
                   <span
                     style={logButtonStyle}
-                    className="relative -mt-[22px] w-14 h-14 rounded-full bg-accent text-cream shadow-[0_0_0_4px_#1B1612,0_0_0_5px_rgba(237,228,209,0.22)] flex items-center justify-center"
+                    className="relative w-11 h-6 rounded-full bg-accent text-cream flex items-center justify-center"
                   >
-                    <Icon className="w-7 h-7" strokeWidth={2.5} />
+                    <Icon className="w-5 h-5" strokeWidth={2.75} />
                     {logExtras}
                   </span>
                   <span className={labelClass}>{label}</span>
@@ -142,7 +142,7 @@ function Tab({ mode, onSelect, id, href, className, children }: {
 // Speech-bubble card above the Log button.
 export function LogTip({ onDismiss, style }: { onDismiss?: () => void; style?: React.CSSProperties }) {
   return (
-    <div style={style} className="absolute bottom-full left-1/2 -translate-x-1/2 mb-7 w-[min(300px,calc(100vw-32px))] z-10">
+    <div style={style} className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-[min(300px,calc(100vw-32px))] z-10">
       <div className="relative rounded-card border border-ink/30 bg-cream shadow-riso-lg pl-4 pr-9 py-3.5">
         <p className="text-[15px] leading-snug">
           <strong className="font-display">Welcome to Gigl.</strong> Log and rate your first show here.
