@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { useAuth } from '@/components/AuthProvider'
 import { flushStash, hasStash, takeNextAfterSignIn } from '@/lib/wrapped/stash'
-import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
+import { normalizeUsername, isValidUsername, normalizeFullName, FULL_NAME_MAX, USERNAME_RULES_TEXT } from '@/lib/username'
 import { Logo } from '@/components/Logo'
 import {
   ArtistPhoto, Card, ErrorNote, Field, Label, PersonPhoto, Place, Stars, btnPrimary, fieldInput,
@@ -17,24 +17,36 @@ export default function ChooseUsernamePage() {
   const supabase = createClient()
   const { user, loading: authLoading } = useAuth()
 
+  const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
   const [error, setError]       = useState<string | null>(null)
   const [loading, setLoading]   = useState(false)
   const [checking, setChecking] = useState(true)
+  // Someone who picked a username already and is only here for their name
+  // (lib/afterSignIn.ts sends accounts with no name here).
+  const [hadUsername, setHadUsername] = useState(false)
 
   useEffect(() => {
     if (authLoading) return
     if (!user) { router.replace('/'); return }
-    // Suggest the placeholder made from an email address. A phone sign-up's
-    // placeholder (user_1a2b3c4d) isn't worth suggesting.
-    supabase.from('profiles').select('username').eq('id', user.id).single().then(({ data }) => {
-      if (data?.username && user.email) setUsername(data.username)
+    supabase.from('profiles').select('username, username_set, display_name').eq('id', user.id).single().then(({ data }) => {
+      // Suggest a username they already chose, or the placeholder made from
+      // an email address. A phone sign-up's placeholder (user_1a2b3c4d)
+      // isn't worth suggesting.
+      if (data?.username && (data.username_set || user.email)) setUsername(data.username)
+      setHadUsername(!!data?.username_set)
+      // An email sign-up starts with the part before the @ as its name,
+      // which isn't one; anything else they typed themselves.
+      const emailPart = user.email?.split('@')[0]
+      if (data?.display_name && data.display_name !== emailPart) setFullName(data.display_name)
       setChecking(false)
     })
   }, [authLoading, user, router])
 
   async function handleSubmit() {
     setError(null)
+    const name = normalizeFullName(fullName)
+    if (!name) { setError('Add your name so friends can find you.'); return }
     const cleaned = normalizeUsername(username)
     if (!cleaned) { setError('Pick a username to continue.'); return }
     if (!isValidUsername(cleaned)) { setError(USERNAME_RULES_TEXT); return }
@@ -44,9 +56,14 @@ export default function ChooseUsernamePage() {
     const { error: upsertError } = await supabase.from('profiles').upsert({
       id:           user.id,
       username:     cleaned,
+      display_name: name,
       username_set: true,
     })
-    if (upsertError) { setError(upsertError.message); setLoading(false); return }
+    if (upsertError) {
+      setError(upsertError.code === '23505' ? 'That username is taken. Try another.' : upsertError.message)
+      setLoading(false)
+      return
+    }
 
     // Fresh from the Wrapped popup's Done: their shows go onto the account
     // now that it has a profile, and they finish on You to see them.
@@ -69,6 +86,7 @@ export default function ChooseUsernamePage() {
   if (checking) return null
 
   const handle = normalizeUsername(username) || 'yourname'
+  const shownName = normalizeFullName(fullName) || 'Your Name'
 
   return (
     <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col">
@@ -81,10 +99,10 @@ export default function ChooseUsernamePage() {
       <Card className="mt-6 mb-5 -rotate-1 p-3.5 space-y-2.5" aria-hidden>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <PersonPhoto name={handle} className="w-8 h-8 text-sm border border-ink/15" />
+            <PersonPhoto name={shownName} className="w-8 h-8 text-sm border border-ink/15" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold truncate text-accent">@{handle}</p>
-              <p className="text-[10px] text-ink-muted">just now</p>
+              <p className="text-sm font-semibold truncate">{shownName}</p>
+              <p className="text-[10px] text-ink-muted truncate"><span className="text-accent">@{handle}</span> · just now</p>
             </div>
           </div>
           <Stars score={5} size={13} />
@@ -98,17 +116,33 @@ export default function ChooseUsernamePage() {
         </div>
       </Card>
 
-      <Label tone="accent" className="mb-1.5">Pick a username</Label>
-      <h1 className="font-display text-[32px] font-bold tracking-tight leading-[1.05] mb-4">
-        What&apos;s your<br />stage name<span className="text-accent">?</span>
+      <Label tone="accent" className="mb-1.5">{hadUsername ? 'Add your name' : 'Your name and username'}</Label>
+      <h1 className="font-display text-[32px] font-bold tracking-tight leading-[1.05] mb-1.5">
+        Who&apos;s at<br />the show<span className="text-accent">?</span>
       </h1>
+      <p className="mb-4 text-[13px] leading-snug text-ink-muted">
+        Your full name is how friends find you on Gigl. Your username is your link.
+      </p>
 
       <Card className="p-3.5 flex flex-col gap-2.5">
+        <Field label="Full name">
+          <input
+            value={fullName}
+            onChange={e => setFullName(e.target.value)}
+            placeholder="First and last name"
+            autoComplete="name"
+            autoCapitalize="words"
+            maxLength={FULL_NAME_MAX}
+            className={fieldInput}
+          />
+        </Field>
         <Field label="Username">
           <input
             value={username}
             onChange={e => setUsername(e.target.value)}
             placeholder="how you'll appear in the feed"
+            autoCapitalize="none"
+            autoCorrect="off"
             className={fieldInput}
           />
         </Field>

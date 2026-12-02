@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
+import { normalizeUsername, isValidUsername, normalizeFullName, FULL_NAME_MAX, USERNAME_RULES_TEXT } from '@/lib/username'
 import { PhoneCodeForm } from '@/components/PhoneCodeForm'
 import { EmailSignUpSheet } from '@/components/EmailSignUpSheet'
 import { useSignupMethod } from '@/lib/signupMethod'
@@ -57,6 +57,7 @@ function PhoneSignUpSheet({
   }, [])
 
   const [step, setStep]         = useState<Step>('phone')
+  const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
@@ -72,14 +73,17 @@ function PhoneSignUpSheet({
 
   // A new account, from either door, has no username yet: ask for one before
   // handing back, so whatever they were posting goes up under a real name.
+  // An account with a username but no name yet adds its name on the same
+  // step, with its username filled in.
   async function finishSignIn(id: string) {
     const { data: profile } = await supabase
       .from('profiles')
-      .select('username_set')
+      .select('username, username_set, display_name')
       .eq('id', id)
       .maybeSingle()
 
-    if (!profile || profile.username_set === false) {
+    if (!profile || profile.username_set === false || !profile.display_name?.trim()) {
+      if (profile?.username_set && profile.username) setUsername(profile.username)
       setUserId(id)
       switchStep('username')
       return
@@ -101,6 +105,8 @@ function PhoneSignUpSheet({
 
   async function finishUsername() {
     if (!userId) return
+    const name = normalizeFullName(fullName)
+    if (!name) { setError('Add your name so friends can find you.'); return }
     const cleaned = normalizeUsername(username)
     if (!cleaned) { setError('Pick a username.'); return }
     if (!isValidUsername(cleaned)) { setError(USERNAME_RULES_TEXT); return }
@@ -115,7 +121,7 @@ function PhoneSignUpSheet({
       setLoading(false)
       return
     }
-    const { error: upsertError } = await supabase.from('profiles').upsert({ id: userId, username: cleaned, username_set: true })
+    const { error: upsertError } = await supabase.from('profiles').upsert({ id: userId, username: cleaned, display_name: name, username_set: true })
     setLoading(false)
     if (upsertError) {
       setError(upsertError.code === '23505' ? 'That username was just taken. Try another.' : upsertError.message)
@@ -171,7 +177,18 @@ function PhoneSignUpSheet({
           <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-2.5">
             {step === 'username' ? (
               <>
-                <Label tone="ink">One more thing: pick your username</Label>
+                <Label tone="ink">One more thing: your name and username</Label>
+                <Field label="Full name">
+                  <input
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
+                    placeholder="so friends can find you"
+                    autoComplete="name"
+                    autoCapitalize="words"
+                    maxLength={FULL_NAME_MAX}
+                    className={fieldInput}
+                  />
+                </Field>
                 <Field label="Username">
                   <input
                     value={username}
