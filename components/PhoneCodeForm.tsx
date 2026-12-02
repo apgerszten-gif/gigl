@@ -22,7 +22,12 @@ const RESEND_SECONDS = 60
 const SHOW_ERROR_DETAILS = process.env.NEXT_PUBLIC_VERCEL_ENV !== 'production'
 
 function withDetails(text: string, error: AuthError | null): string {
-  return SHOW_ERROR_DETAILS && error ? `${text} (${error.message})` : text
+  if (!error) return text
+  if (SHOW_ERROR_DETAILS) return `${text} (${error.message})`
+  // In production only the status and code, which say what failed (a hook
+  // error, a rate limit) without the longer message.
+  const short = [error.status, error.code].filter(Boolean).join(' ')
+  return short ? `${text} (${short})` : text
 }
 
 const codeInput =
