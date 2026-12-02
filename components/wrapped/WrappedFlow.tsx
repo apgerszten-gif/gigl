@@ -13,7 +13,8 @@ import { fetchSavedShowIds, saveShow, unsaveShow, type SavableShow } from '@/lib
 import { followName } from '@/lib/followedNames'
 import { flushPendingLogs, type GuestDraft } from '@/lib/pendingLogs'
 import { prepareScreenshot, type PreparedImage } from '@/lib/wrapped/image'
-import { fetchWrappedPopup, markPopupDone, markShownThisVisit, popupDone, popupIsLive, shownThisVisit } from '@/lib/wrapped/settings'
+import { fetchWrappedPopup, markPopupDone, markShownThisVisit, popupDone, popupIsLive, seasonOf, shownThisVisit } from '@/lib/wrapped/settings'
+import { readWrappedArtists, saveWrappedArtists } from '@/lib/wrapped/artists'
 import type { WrappedPopupSetting } from '@/lib/wrapped/popup'
 import { markStashDone, queueLog, readStash, stashFollows, stashLog, stashSave, stashUnsave } from '@/lib/wrapped/stash'
 import type { MatchResult, ReadResult, WrappedName, WrappedShow } from '@/lib/wrapped/types'
@@ -74,9 +75,17 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const userId = user?.id ?? null
   useEffect(() => {
     if (authLoading) return
-    if (new URLSearchParams(window.location.search).get('wrapped') === '1') {
+    const param = new URLSearchParams(window.location.search).get('wrapped')
+    if (param === '1') {
       fetchWrappedPopup().then(setSetting)
       setStage(s => (s === 'closed' ? 'popup' : s))
+      return
+    }
+    // "Open" on the Your Wrapped card (You): straight back to the lists made
+    // from the artists they kept, with no new screenshot.
+    if (param === 'open') {
+      fetchWrappedPopup().then(setSetting)
+      void reopen()
       return
     }
     let live = true
@@ -280,6 +289,42 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const upcoming = useMemo(() => (match?.upcoming ?? []).filter(s => ticked.has(s.wrappedArtist) && inPlace(s)), [match, ticked, inPlace])
   const past = useMemo(() => (match?.past ?? []).filter(s => ticked.has(s.wrappedArtist) && inPlace(s)), [match, ticked, inPlace])
   const tickedArtists = useMemo(() => (match?.artists ?? []).filter(a => a.matched && ticked.has(a.name)), [match, ticked])
+
+  // The artists they kept, remembered whenever the lists are showing, for the
+  // Your Wrapped card on You (lib/wrapped/artists.ts).
+  useEffect(() => {
+    if (stage !== 'results' || tickedArtists.length === 0) return
+    const season = setting ? seasonOf(setting) : String(new Date().getFullYear())
+    saveWrappedArtists({ season, artists: tickedArtists.map(a => ({ name: a.name, from: a.from })) }, user)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, tickedArtists, setting, userId])
+
+  // Back to the lists from the artists they kept last time, from "Open" on
+  // the Your Wrapped card. With nothing kept on this phone or account, it's
+  // the popup, to add a Wrapped.
+  async function reopen() {
+    window.history.replaceState(null, '', '/feed')
+    const saved = readWrappedArtists(user)
+    if (!saved) { setStage('popup'); return }
+    const list: WrappedName[] = saved.artists.map(a => ({ name: a.name, from: a.from }))
+    setStage('upload')
+    setReading(true)
+    setError(null)
+    try {
+      const result = await postMatch(list, origin)
+      setMatch(result)
+      setMatchedFor(originKey)
+      setNames(list)
+      setTicked(new Set(result.artists.filter(a => a.matched).map(a => a.name)))
+      setPlace(origin ? 'near' : 'anywhere')
+      setTab('upcoming')
+      setStage('results')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't open your Wrapped. Try again.")
+    } finally {
+      setReading(false)
+    }
+  }
 
   const photo = useArtistImages(useMemo(() => [
     ...(match?.artists ?? []).map(a => a.name),
