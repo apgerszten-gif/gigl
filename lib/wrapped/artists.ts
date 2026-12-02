@@ -62,6 +62,22 @@ export function saveWrappedArtists(saved: SavedWrapped, user: User | null): void
   if (user) writeAccount(saved)
 }
 
+// For someone who went through the flow before it remembered artists, signing
+// up afterwards: the artists behind what they kept on the phone (follows,
+// saves, logs; lib/wrapped/stash.ts) become their list, unless there's one
+// already. Called by the stash's flush, which runs with the new session.
+export function rememberFromStash(names: string[], season: string): void {
+  const unique = Array.from(new Map(names.map(n => [n.trim().toLowerCase(), n.trim()])).values()).filter(Boolean)
+  if (unique.length === 0 || readLocal()) return
+  const saved: SavedWrapped = { season, artists: unique.map(name => ({ name, from: 'artists' })) }
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(saved))
+  } catch {
+    // the account still gets it
+  }
+  writeAccount(saved)
+}
+
 // The account's list first, then this phone's (copied up to the account if
 // the account has none). The newer season wins when both exist.
 export function readWrappedArtists(user: User | null): SavedWrapped | null {
