@@ -59,6 +59,8 @@ export interface AdminStats {
   latestSignups: AdminSignup[]
   venueSync: VenueSyncSummary
   wrapped: WrappedSummary
+  // The Battle Mode switch (lib/battleMode.ts); off when never set.
+  battleMode: boolean
 }
 
 // The Wrapped popup's switch (lib/wrapped/settings.ts) and how far people get

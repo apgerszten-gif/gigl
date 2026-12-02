@@ -6,6 +6,7 @@ import { Building2, ChevronRight, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { BattleModeCard } from '@/components/BattleModeCard'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
+import { useBattleMode } from '@/lib/battleMode'
 import { AppHeader } from '@/components/AppHeader'
 import { Logo } from '@/components/Logo'
 import { RankingDetailSheet } from '@/components/RankingDetailSheet'
@@ -85,6 +86,10 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
   const [battleModeUnlocked, setBattleModeUnlocked]   = useState(false)
   const [battleCardDismissed, setBattleCardDismissed] = useState(false)
   const [battleAggMap, setBattleAggMap] = useState<Record<string, { wins: number; losses: number }>>({})
+  // The /admin switch (lib/battleMode.ts): off hides the card and the
+  // win-loss badges for everyone, and the records aren't read.
+  const battleMode = useBattleMode()
+  const showBattle = battleMode.on && battleModeUnlocked
 
   useEffect(() => {
     window.history.replaceState(null, '', rankingsUrl(view, metric, following ? 'following' : 'all'))
@@ -162,7 +167,7 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
   // Mode: to a new account a "3-1" trophy explains nothing, and tapping it
   // used to answer with a gate ("unlocks once you've logged 10 shows").
   useEffect(() => {
-    if (!battleModeUnlocked) return
+    if (!showBattle) return
     const artistOf = new Map<string, string>()
     rankings.artists.forEach(a => a.showIds.forEach(id => artistOf.set(id, a.key)))
     const showIds = Array.from(artistOf.keys())
@@ -178,7 +183,7 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
         })
         setBattleAggMap(map)
       })
-  }, [rankings.artists, battleModeUnlocked])
+  }, [rankings.artists, showBattle])
 
   // Ranks are taken before the search narrows the list, so a search shows
   // where something actually stands ("#12"), not its place among matches.
@@ -259,7 +264,7 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
       </div>
 
       <main className="px-5 pt-4 space-y-3">
-        {battleModeUnlocked && !battleCardDismissed && (
+        {showBattle && !battleCardDismissed && (
           <BattleModeCard onDismiss={dismissBattleCard} onEnter={() => router.push('/battle')} />
         )}
 
@@ -291,7 +296,7 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
                 <Breakdown scores={row.scores} metric={metric} />
                 <div className="mt-1.5 flex items-center justify-between gap-2">
                   <Counts shows={row.shows} ratings={row.count} onOpen={mode => setDetail({ name: row.name, showIds: row.showIds, mode })} />
-                  {battleModeUnlocked && battleAggMap[row.key] && (
+                  {showBattle && battleAggMap[row.key] && (
                     <BattleRecordBadge
                       wins={battleAggMap[row.key].wins}
                       losses={battleAggMap[row.key].losses}

@@ -13,6 +13,7 @@ import { SavedShowsSection } from '@/components/SavedShowsSection'
 import { NotificationsSection } from '@/components/NotificationsSection'
 import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
+import { useBattleMode } from '@/lib/battleMode'
 import { VideoPlayer } from '@/components/VideoPlayer'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { useAuth } from '@/components/AuthProvider'
@@ -100,6 +101,8 @@ export default function ProfilePage() {
   const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [battleMap, setBattleMap] = useState<Record<string, { wins: number; losses: number }>>({})
+  // The /admin switch (lib/battleMode.ts): off hides the win-loss badges.
+  const battleMode = useBattleMode()
   const [followerCount, setFollowerCount]   = useState(0)
   const [followingCount, setFollowingCount] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -441,7 +444,7 @@ export default function ProfilePage() {
                           {hasScore && <Stars score={score} size={12} />}
                         </div>
                         {place && <Place className="mt-0.5">{place}</Place>}
-                        {battleMap[show.artist_id] && (
+                        {battleMode.on && battleMap[show.artist_id] && (
                           <div className="mt-1">
                             <BattleRecordBadge
                               wins={battleMap[show.artist_id].wins}

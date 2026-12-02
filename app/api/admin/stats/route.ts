@@ -119,6 +119,16 @@ async function signupMethod(): Promise<'phone' | 'email' | null> {
   return data?.value === 'email' ? 'email' : 'phone'
 }
 
+// Battle Mode's switch (lib/battleMode.ts). No row means off.
+async function battleMode(): Promise<boolean> {
+  const { data } = await supabaseAdmin()
+    .from('app_settings')
+    .select('value')
+    .eq('key', 'battle_mode')
+    .maybeSingle()
+  return data?.value === true
+}
+
 // The Wrapped popup's switch and its funnel since it was last switched on:
 // distinct phones that saw it, added screenshots, logged a show and signed
 // up from it (site_events kind 'wrapped', app/api/wrapped/event).
@@ -162,7 +172,7 @@ export async function GET(req: NextRequest) {
   const today = dayOf(new Date())
 
   try {
-    const [users, events, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped] = await Promise.all([
+    const [users, events, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped, battle] = await Promise.all([
       allUsers(),
       eventsSince(since),
       countLogs(since),
@@ -172,6 +182,7 @@ export async function GET(req: NextRequest) {
       readVenueSyncMode(),
       readVenueSyncReport(),
       wrappedSummary(),
+      battleMode(),
     ])
 
     // A phone account exists from the moment its code is requested; it only
@@ -240,6 +251,7 @@ export async function GET(req: NextRequest) {
         },
       },
       wrapped,
+      battleMode: battle,
     }
     return NextResponse.json(stats)
   } catch (err) {
