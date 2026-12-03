@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { notFound } from 'next/navigation'
-import Image from 'next/image'
 import { computeShowScore } from '@/lib/rating'
 import { getArtistImages } from '@/lib/artistImages'
 import { formatShowDate } from '@/lib/dates'
@@ -11,6 +10,7 @@ import { ContentMenu } from '@/components/ContentMenu'
 import { SetlistPanel } from '@/components/SetlistPanel'
 import { LogThisShow } from '@/components/LogThisShow'
 import { ShowRatingsCard } from '@/components/ShowRatingsCard'
+import { PhotoRow } from '@/components/PhotoRow'
 import {
   ArtistPhoto, BackHeader, Card, Chip, DateTag, EmptyState, Label, PersonPhoto, Place, PullQuote, Stars,
 } from '@/components/ui'
@@ -114,15 +114,7 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
           </div>
         </div>
 
-        {photos.length > 0 && (
-          <div className="flex gap-1.5">
-            {photos.map((url, i) => (
-              <div key={i} className="relative flex-1 h-28 rounded-card border-1.5 border-ink overflow-hidden">
-                <Image src={url} alt="" fill sizes="140px" className="object-cover" />
-              </div>
-            ))}
-          </div>
-        )}
+        {photos.length > 0 && <PhotoRow urls={photos} />}
 
         <ShowRatingsCard
           count={rated.length}

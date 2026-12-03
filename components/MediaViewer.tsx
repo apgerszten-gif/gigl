@@ -6,7 +6,8 @@ import { X } from 'lucide-react'
 import { isVideoUrl } from '@/lib/media'
 
 // A log's photos and videos full screen, uncropped: opened by tapping a photo
-// in a MediaGrid (Feed, You, profiles, review pages), which crops them to fit
+// in a MediaGrid (Feed, You, profiles, review pages), a timeline thumbnail
+// (ShowHistory) or an artist page's PhotoRow, which crop them to fit
 // the card. Swipe sideways between them; ✕, Escape or a tap on the dark
 // space around a photo closes it. Plain black and white rather than the
 // theme's tokens, which are dark-on-dark here (cream is a dark brown).

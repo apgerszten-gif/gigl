@@ -12,22 +12,35 @@ export interface ReactionBarProps {
   likedByMe:      boolean
   commentCount:   number
   onToggleLike:   () => void
+  onOpenLikers:   () => void
   onOpenComments: () => void
 }
 
-export function ReactionBar({ likeCount, likedByMe, commentCount, onToggleLike, onOpenComments }: ReactionBarProps) {
+export function ReactionBar({ likeCount, likedByMe, commentCount, onToggleLike, onOpenLikers, onOpenComments }: ReactionBarProps) {
   return (
     <div className="px-2.5 py-1.5 flex items-center gap-1 border-t border-ink/10">
-      <button
-        type="button"
-        onClick={onToggleLike}
-        aria-label={likedByMe ? 'Unlike' : 'Like'}
-        aria-pressed={likedByMe}
-        className={`flex items-center gap-1.5 rounded-full px-2 py-1 ${likedByMe ? 'text-accent' : 'text-ink-muted'}`}
-      >
-        <Heart className="w-[18px] h-[18px]" strokeWidth={2} fill={likedByMe ? 'currentColor' : 'none'} />
-        {likeCount > 0 && <span className="text-[11px] font-semibold">{likeCount}</span>}
-      </button>
+      {/* The heart likes; the number beside it lists who did. */}
+      <div className={`flex items-center ${likedByMe ? 'text-accent' : 'text-ink-muted'}`}>
+        <button
+          type="button"
+          onClick={onToggleLike}
+          aria-label={likedByMe ? 'Unlike' : 'Like'}
+          aria-pressed={likedByMe}
+          className={`rounded-full py-1 pl-2 ${likeCount > 0 ? 'pr-1' : 'pr-2'}`}
+        >
+          <Heart className="w-[18px] h-[18px]" strokeWidth={2} fill={likedByMe ? 'currentColor' : 'none'} />
+        </button>
+        {likeCount > 0 && (
+          <button
+            type="button"
+            onClick={onOpenLikers}
+            aria-label={`See who liked this (${likeCount})`}
+            className="rounded-full py-1 pl-1 pr-2 text-[11px] font-semibold"
+          >
+            {likeCount}
+          </button>
+        )}
+      </div>
 
       <button
         type="button"
