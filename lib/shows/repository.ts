@@ -68,6 +68,26 @@ function escapeForOrFilter(input: string): string {
   return input.replace(/[,()\\%_]/g, ' ').trim()
 }
 
+// "oflynn" should find O'Flynn, "babys" Baby's, "dangelo" D'Angelo: the
+// apostrophe is often left out when typing on a phone. The column match is a
+// plain ilike, so the likeliest spellings are tried as well: an apostrophe
+// after the first or second letter of a word (O'Flynn, D'Angelo, L'Impératrice)
+// and before a closing s (Baby's, Hell's). Nothing is tried when the search
+// already has one.
+export function apostropheVariants(keyword: string): string[] {
+  if (/['’`]/.test(keyword) || keyword.length < 4) return []
+  const words = keyword.split(' ')
+  const out = new Set<string>()
+  words.forEach((word, i) => {
+    if (word.length < 3) return
+    const put = (at: number) => out.add(words.map((w, j) => (j === i ? `${w.slice(0, at)}'${w.slice(at)}` : w)).join(' '))
+    put(1)
+    put(2)
+    if (word.length >= 4 && word.endsWith('s')) put(word.length - 1)
+  })
+  return Array.from(out).slice(0, 6)
+}
+
 export interface NearbyFilter {
   centre:      Coords
   radiusMiles: number
@@ -157,7 +177,10 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
 
   // Matches artist or venue - "bowery ballroom" is as plausible a search as
   // an artist name, and the trigram indexes cover both columns.
-  const main = trimmed ? base().or(`artist.ilike.%${trimmed}%,venue.ilike.%${trimmed}%`) : base()
+  const terms = [trimmed, ...apostropheVariants(trimmed)]
+  const main = trimmed
+    ? base().or(terms.flatMap(term => [`artist.ilike.%${term}%`, `venue.ilike.%${term}%`]).join(','))
+    : base()
 
   // And the support acts: Ticketmaster's attraction order isn't a billing
   // order and a festival lists its first act as the "artist" and the rest as
@@ -167,7 +190,7 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
   // run the column doesn't exist, the query errors, and the search carries on
   // with the artist and venue matches alone.
   const bySupport = trimmed.length >= 3 && supportSearchAvailable
-    ? base().ilike('support_text', `%${trimmed}%`)
+    ? base().or(terms.map(term => `support_text.ilike.%${term}%`).join(','))
     : null
 
   const [found, supportFound] = await Promise.all([main, bySupport ?? Promise.resolve(null)])
