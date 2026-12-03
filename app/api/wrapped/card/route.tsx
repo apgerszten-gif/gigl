@@ -80,7 +80,7 @@ const ellipsis = { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', t
 // 1362px between Instagram's own buttons, less the header, the big number,
 // the shows (about 187px each) and the link sticker, at about 70px a name.
 function restThatFits(data: ShareCardData): string[] {
-  const left = 790 - data.shows.length * 187
+  const left = 730 - data.shows.length * 187
   return data.rest.slice(0, Math.max(0, Math.floor(left / 70)))
 }
 
