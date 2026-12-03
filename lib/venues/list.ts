@@ -71,6 +71,19 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Public Records', url: 'https://publicrecords.nyc', city: 'Brooklyn' },
       { name: 'Rockwood Music Hall', url: 'https://www.rockwoodmusichall.com' },
       { name: 'Barbès', url: 'https://www.barbesbrooklyn.com', city: 'Brooklyn' },
+      // Dance clubs, largest rooms first (by capacity). Most sell through
+      // Tixr, DICE or Resident Advisor, which the reader can't see, so the
+      // /admin venue report says which of these actually produce shows.
+      { name: 'Avant Gardner', url: 'https://avant-gardner.com', city: 'Brooklyn' },
+      { name: 'Knockdown Center', url: 'https://knockdown.center', city: 'Maspeth' },
+      { name: 'Brooklyn Storehouse', url: 'https://www.brooklynstorehouse.com', city: 'Brooklyn' },
+      { name: 'Webster Hall', url: 'https://www.websterhall.com' },
+      { name: 'Stage48', url: 'https://www.stage48.com' },
+      { name: 'Good Room', url: 'https://goodroombk.com', city: 'Brooklyn' },
+      { name: 'Nowadays', url: 'https://nowadays.nyc', city: 'Ridgewood' },
+      { name: 'Schimanski', url: 'https://www.schimanskinyc.com', city: 'Brooklyn' },
+      { name: 'Basement', url: 'https://www.basementny.net', city: 'Queens' },
+      { name: 'Le Bain', url: 'https://www.lebainnewyork.com' },
     ],
   },
   {
@@ -90,6 +103,17 @@ const VENUE_CITIES: VenueCity[] = [
       // Promoters. Framework books Reframe Studios (several thousand, DICE
       // only) and other rooms; its site runs The Events Calendar.
       { name: 'Framework', url: 'https://thisisframework.com', promoter: true },
+      // Dance clubs, largest rooms first (by capacity).
+      { name: 'Exchange LA', url: 'https://www.exchangela.com' },
+      { name: 'Academy LA', url: 'https://academyla.com' },
+      { name: 'Avalon Hollywood', url: 'https://www.avalonhollywood.com' },
+      { name: 'Sound Nightclub', url: 'https://www.soundnightclub.com' },
+      { name: 'The Belasco', url: 'https://thebelasco.com' },
+      { name: 'Create Nightclub', url: 'https://www.createnightclub.com' },
+      { name: 'Union', url: 'https://www.unionla.com' },
+      { name: 'Los Globos', url: 'https://www.losglobos.com' },
+      { name: 'Hollywood Palladium', url: 'https://www.palladiumhollywood.com' },
+      { name: 'Level', url: 'https://www.levelnightclub.com' },
     ],
   },
   {
@@ -105,6 +129,15 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Reggies', url: 'https://www.reggieslive.com' },
       { name: 'The Whistler', url: 'https://www.whistlerchicago.com' },
       { name: 'Constellation', url: 'https://www.constellation-chicago.com' },
+      // Dance clubs, largest rooms first (by capacity).
+      { name: 'Radius', url: 'https://www.radiuschicago.com' },
+      { name: 'Sound-Bar', url: 'https://www.soundbarchicago.com' },
+      { name: 'Prysm', url: 'https://www.prysmchicago.com' },
+      { name: 'Studio Paris', url: 'https://www.studioparischicago.com' },
+      { name: 'Spybar', url: 'https://www.spybarchicago.com' },
+      { name: 'Smartbar', url: 'https://smartbarchicago.com' },
+      { name: 'Joy District', url: 'https://www.joydistrictchicago.com' },
+      { name: 'Bottled Blonde', url: 'https://www.bottledblondechicago.com' },
     ],
   },
   {
@@ -120,6 +153,13 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Notsuoh', url: 'https://notsuoh.com' },
       { name: 'The Secret Group', url: 'https://www.thesecretgrouphtx.com' },
       { name: 'The Heights Theater', url: 'https://theheightstheater.com' },
+      // Dance clubs, largest rooms first (by capacity).
+      { name: 'Stereo Live', url: 'https://www.stereolivehouston.com' },
+      { name: 'Bayou Music Center', url: 'https://www.bayoumusiccenter.com' },
+      { name: 'Warehouse Live', url: 'https://www.warehouselive.com' },
+      { name: 'Spire', url: 'https://www.spirehouston.com' },
+      { name: 'Rebar', url: 'https://www.rebarhouston.com' },
+      { name: 'Cle', url: 'https://www.clehouston.com' },
     ],
   },
   {
@@ -135,6 +175,11 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Linger Longer Lounge', url: 'https://www.lingerlongerlounge.com' },
       { name: 'The Nash', url: 'https://thenash.org' },
       { name: 'Char\'s Has the Blues', url: 'https://www.charshastheblues.com' },
+      // Dance clubs, largest rooms first (by capacity).
+      { name: 'Monarch Theatre', url: 'https://www.monarchtheatre.com' },
+      { name: 'Walter Where?House', url: 'https://walterwherehouse.com' },
+      { name: 'Shady Park', url: 'https://www.shadyparkaz.com', city: 'Tempe' },
+      { name: 'Sky Lounge', url: 'https://www.skyloungeaz.com', city: 'Tempe' },
     ],
   },
   {
