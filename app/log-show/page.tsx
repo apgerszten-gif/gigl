@@ -25,6 +25,7 @@ import { useArtistImages } from '@/lib/useArtistImages'
 
 const MAX_VIDEOS = 1
 const MAX_PHOTOS = 2
+const MAX_VIDEO_SECONDS = 20
 
 const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
 
@@ -322,12 +323,12 @@ function LogShowInner() {
     for (const file of Array.from(files)) {
       const isVideo = file.type.startsWith('video/')
       if (isVideo) {
-        if (videoCount >= MAX_VIDEOS) { alert(`You can only attach ${MAX_VIDEOS} video.`); continue }
+        if (videoCount >= MAX_VIDEOS) { alert(`You can only attach ${MAX_VIDEOS} video, plus up to ${MAX_PHOTOS} photos.`); continue }
         const duration = await getVideoDuration(file)
-        if (duration > 20) { alert('Videos must be 20 seconds or less.'); continue }
+        if (duration > MAX_VIDEO_SECONDS) { alert(`Videos must be ${MAX_VIDEO_SECONDS} seconds or less.`); continue }
         videoCount++
       } else {
-        if (photoCount >= MAX_PHOTOS) { alert(`You can only attach ${MAX_PHOTOS} photos.`); continue }
+        if (photoCount >= MAX_PHOTOS) { alert(`You can only attach ${MAX_PHOTOS} photos, plus ${MAX_VIDEOS} video.`); continue }
         photoCount++
       }
       items.push({ url: URL.createObjectURL(file), isVideo, file })
@@ -549,7 +550,7 @@ function LogShowInner() {
         <section className="space-y-1.5">
           <Label tone="ink">
             Photos &amp; video{' '}
-            <span className="normal-case tracking-normal font-medium text-ink-faint">· up to 1 video + 2 photos</span>
+            <span className="normal-case tracking-normal font-medium text-ink-faint">· 2 photos + 1 video</span>
           </Label>
           <div className="flex gap-2.5 overflow-x-auto pt-1.5 pr-1.5">
             {media.map((item, i) => (
@@ -587,6 +588,9 @@ function LogShowInner() {
               </button>
             )}
           </div>
+          <p className="text-[11px] leading-snug text-ink-faint">
+            Add up to {MAX_PHOTOS} photos and {MAX_VIDEOS} video. Videos can be {MAX_VIDEO_SECONDS} seconds at most.
+          </p>
         </section>
 
         <WentWithField tagged={tagged} graph={graph} onAdd={addWentWith} onRemove={untag} />
