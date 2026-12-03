@@ -84,7 +84,7 @@ type Fonts = NonNullable<ConstructorParameters<typeof ImageResponse>[1]>['fonts'
 
 let fontsLoading: Promise<Fonts> | null = null
 
-function loadFonts(): Promise<Fonts> {
+export function loadFonts(): Promise<Fonts> {
   fontsLoading ??= Promise.all(FONT_FILES.map(async ({ file, ...font }) => {
     const bytes = await readFile(join(FONT_DIR, file))
     return { ...font, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }

@@ -21,6 +21,8 @@ import type { MatchResult, ReadResult, WrappedName, WrappedShow } from '@/lib/wr
 import { WrappedPopup } from './WrappedPopup'
 import { WrappedUpload } from './WrappedUpload'
 import { WrappedLogSheet } from './WrappedLogSheet'
+import { WrappedShare } from './WrappedShare'
+import { MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
 import { CheckArtists, FlowScreen, ResultsFooter, WrappedResults, type ArtistCounts, type PlaceFilter, type ResultsTab } from './WrappedScreens'
 import { btnPrimary } from '@/components/ui'
 
@@ -40,7 +42,7 @@ import { btnPrimary } from '@/components/ui'
 // ?wrapped=1 on the Feed opens it regardless of the switch, for trying it
 // out on a preview before it's live.
 
-type Stage = 'closed' | 'popup' | 'upload' | 'check' | 'results'
+type Stage = 'closed' | 'popup' | 'upload' | 'check' | 'results' | 'share'
 
 export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const router = useRouter()
@@ -462,12 +464,40 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     void flushPendingLogs()
   }
 
+  // What the story card prints: the shows they marked "I was there" here,
+  // and their top artists with whether they've seen or saved a show of theirs.
+  const shareData = useMemo<ShareCardData>(() => {
+    const seenShows = (match?.past ?? []).filter(s => logs[s.id] && ticked.has(s.wrappedArtist))
+    const seen = new Set(seenShows.map(s => s.wrappedArtist))
+    const going = new Set((match?.upcoming ?? []).filter(s => savedIds.has(s.id)).map(s => s.wrappedArtist))
+    return {
+      total: seen.size,
+      shows: seenShows.slice(0, MAX_SHOWS).map(s => ({
+        date:   s.isoDate ?? '',
+        artist: s.artist,
+        venue:  [s.venue, s.city].filter(Boolean).join(', '),
+        rank:   rankOf(s.wrappedArtist),
+      })),
+      top: tickedArtists.slice(0, MAX_TOP).map(a => ({
+        artist: a.name,
+        status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,
+      })),
+    }
+  }, [match, logs, ticked, savedIds, tickedArtists, rankOf])
+
   function done() {
     // Finished: it stops coming back this season (on this phone, and on the
     // account for a member; a guest's is copied on after sign-up).
     if (setting) markPopupDone(setting, user)
+    if (!user) markStashDone()
+    // Then the card to post to a story, when there's anything to put on it.
+    if (shareData.top.length > 0) { setStage('share'); return }
+    finish()
+  }
+
+  // The share screen's way out, or Done when there's nothing to share.
+  function finish() {
     if (user) { close(); return }
-    markStashDone()
     setStage('closed')
     router.push('/auth')
   }
@@ -522,6 +552,10 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
         />
       </FlowScreen>
     )
+  }
+
+  if (stage === 'share') {
+    return <WrappedShare data={shareData} signedIn={signedIn} onFinish={finish} />
   }
 
   if (stage === 'results' && match) {
