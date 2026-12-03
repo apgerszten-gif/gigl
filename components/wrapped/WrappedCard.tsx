@@ -14,7 +14,7 @@ import { fetchFollowedNames } from '@/lib/followedNames'
 import { readWrappedArtists, type SavedWrapped } from '@/lib/wrapped/artists'
 import { SpotifyMark } from './WrappedPopup'
 import { WrappedShare } from './WrappedShare'
-import { MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
+import { MAX_REST, MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
 
 // "Your 2026 Wrapped" on You: the artists someone kept from their Wrapped
 // (lib/wrapped/artists.ts), how many of them they've logged a show by, what
@@ -143,7 +143,7 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
   const router = useRouter()
   const artists = saved.artists.map(a => a.name)
   const seen = artists.filter(a => logs.some(l => byArtist(l.artist_name, a)))
-  const lines = (seen.length > 0 ? seen : artists).slice(0, 2)
+  const lines = [...seen, ...artists.filter(a => !seen.includes(a))].slice(0, 4)
   return (
     <Card className="p-4 space-y-3 relative overflow-hidden">
       <span className="flex items-center gap-1.5 text-accent-light">
@@ -161,7 +161,7 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
             <br /><span style={{ color: '#BF734A' }}>{seen.length > 0 ? 'Seen live.' : 'Now on stage.'}</span>
           </p>
           {lines.map(name => (
-            <p key={name} className="font-display text-[6.5px] font-bold mb-1 truncate" style={{ borderTop: '1px solid rgba(237,228,209,0.14)', paddingTop: 3 }}>{name}</p>
+            <p key={name} className="font-display text-[6.5px] font-bold mb-1 truncate" style={{ borderTop: '1px solid rgba(237,228,209,0.14)', paddingTop: 3, opacity: seen.includes(name) ? 1 : 0.4 }}>{name}</p>
           ))}
         </div>
       </div>
@@ -230,6 +230,7 @@ function buildShareData(
       venue:  [l.venue, l.city].filter(Boolean).join(', '),
       rank:   saved.artists.findIndex(a => byArtist(l.artist_name, a.name)) + 1 || null,
     })),
+    rest: artists.filter(a => !seen.has(a)).slice(0, MAX_REST),
     top: saved.artists.slice(0, MAX_TOP).map(a => ({
       artist: a.name,
       status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,

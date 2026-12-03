@@ -76,7 +76,16 @@ function LinkSticker({ bg, color, tilt }: { bg: string; color: string; tilt: num
 
 const ellipsis = { display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const
 
+// Room under the shows for the artists they haven't seen: what's left of the
+// 1362px between Instagram's own buttons, less the header, the big number,
+// the shows (about 187px each) and the link sticker, at about 70px a name.
+function restThatFits(data: ShareCardData): string[] {
+  const left = 790 - data.shows.length * 187
+  return data.rest.slice(0, Math.max(0, Math.floor(left / 70)))
+}
+
 function SeenCard({ data }: { data: ShareCardData }) {
+  const rest = restThatFits(data)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: W, height: H, padding: '288px 84px 270px', background: PAPER, color: INK, fontFamily: SANS, position: 'relative' }}>
       <div style={{ position: 'absolute', right: -330, top: 180, width: 1140, height: 1140, backgroundImage: 'radial-gradient(circle, rgba(191,115,74,0.30), rgba(191,115,74,0) 66%)' }} />
@@ -114,6 +123,17 @@ function SeenCard({ data }: { data: ShareCardData }) {
           </div>
         ))}
       </div>
+
+      {rest.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 30 }}>
+          {rest.map((name, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 24, padding: '16px 36px', borderTop: i === 0 ? '0 solid transparent' : '3px solid rgba(237,228,209,0.08)' }}>
+              <div style={{ display: 'flex', width: 18, height: 18, borderRadius: 9, border: '3px solid rgba(237,228,209,0.28)' }} />
+              <div style={{ ...ellipsis, flex: 1, minWidth: 0, fontFamily: DISPLAY, fontWeight: 700, fontSize: 38, color: 'rgba(237,228,209,0.42)' }}>{name}</div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: 'flex', flex: 1 }} />
       <LinkSticker bg={ACCENT} color={PAPER} tilt={-1.5} />
