@@ -169,7 +169,7 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
         <Share2 className="w-[18px] h-[18px]" strokeWidth={2.25} /> Share to Instagram
       </button>
       <button type="button" onClick={() => router.push('/feed?wrapped=open')} className="mx-auto flex items-center gap-0.5 text-[12px] font-semibold text-ink-muted">
-        See your shows and saved <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
+        Take me back to Gigl x Wrapped <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
       </button>
     </Card>
   )
