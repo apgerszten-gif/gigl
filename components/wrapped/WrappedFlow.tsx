@@ -17,7 +17,7 @@ import { fetchWrappedPopup, markPopupDone, markShownThisVisit, popupDone, popupI
 import { readWrappedArtists, saveWrappedArtists } from '@/lib/wrapped/artists'
 import type { WrappedPopupSetting } from '@/lib/wrapped/popup'
 import { markStashDone, queueLog, readStash, stashFollows, stashLog, stashSave, stashUnsave } from '@/lib/wrapped/stash'
-import type { MatchResult, ReadResult, WrappedName, WrappedShow } from '@/lib/wrapped/types'
+import type { MatchResult, ReadResult, WrappedArtist, WrappedName, WrappedShow } from '@/lib/wrapped/types'
 import { WrappedPopup } from './WrappedPopup'
 import { WrappedUpload } from './WrappedUpload'
 import { WrappedLogSheet } from './WrappedLogSheet'
@@ -43,6 +43,15 @@ import { btnPrimary } from '@/components/ui'
 // out on a preview before it's live.
 
 type Stage = 'closed' | 'popup' | 'upload' | 'check' | 'results' | 'share'
+
+// The first MAX_TOP of the Top artists card, in the order it lists them (rank
+// counts matched and unmatched alike). With no Top artists card, whatever
+// was read, so a songs-only screenshot still has a card.
+function topFive(artists: WrappedArtist[]): WrappedArtist[] {
+  const byRank = [...artists].sort((a, b) => a.rank - b.rank)
+  const fromTop = byRank.filter(a => a.from === 'artists')
+  return (fromTop.length > 0 ? fromTop : byRank).slice(0, MAX_TOP)
+}
 
 export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const router = useRouter()
@@ -478,12 +487,15 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
         venue:  [s.venue, s.city].filter(Boolean).join(', '),
         rank:   rankOf(s.wrappedArtist),
       })),
-      top: tickedArtists.slice(0, MAX_TOP).map(a => ({
+      // Their real top 5 as read off Spotify's Top artists, in its order: not
+      // only the ones Gigl has shows for or that stayed ticked, which would
+      // pull in a sixth or tenth artist to fill the gaps.
+      top: topFive(match?.artists ?? []).map(a => ({
         artist: a.name,
         status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,
       })),
     }
-  }, [match, logs, ticked, savedIds, tickedArtists, rankOf])
+  }, [match, logs, ticked, savedIds, rankOf])
 
   function done() {
     // Finished: it stops coming back this season (on this phone, and on the
