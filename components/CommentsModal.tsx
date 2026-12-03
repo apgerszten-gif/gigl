@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Send } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { ContentMenu } from '@/components/ContentMenu'
@@ -131,12 +132,22 @@ export function CommentsModal({
         <div className="flex flex-col gap-3.5">
           {comments.map(c => (
             <div key={c.id} className="flex gap-2.5 items-start">
-              <PersonPhoto name={c.display_name || c.username || '?'} src={c.avatar_url} className="w-8 h-8 text-xs border border-ink/15" />
+              {c.username ? (
+                <Link href={`/u/${c.username}`} aria-label={`@${c.username}'s profile`} className="flex-shrink-0">
+                  <PersonPhoto name={c.display_name || c.username} src={c.avatar_url} className="w-8 h-8 text-xs border border-ink/15" />
+                </Link>
+              ) : (
+                <PersonPhoto name={c.display_name || '?'} src={c.avatar_url} className="w-8 h-8 text-xs border border-ink/15" />
+              )}
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-xs font-bold">
-                    {c.display_name || (c.username ? `@${c.username}` : 'someone')}
-                  </span>
+                  {c.username ? (
+                    <Link href={`/u/${c.username}`} className="font-display text-xs font-bold">
+                      {c.display_name || `@${c.username}`}
+                    </Link>
+                  ) : (
+                    <span className="font-display text-xs font-bold">{c.display_name || 'someone'}</span>
+                  )}
                   <span className="text-[10px] text-ink-faint">{timeAgo(c.created_at)}</span>
                   <ContentMenu
                     kind="comment"
