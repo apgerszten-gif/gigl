@@ -143,18 +143,20 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
   const router = useRouter()
   const artists = saved.artists.map(a => a.name)
   const seen = artists.filter(a => logs.some(l => byArtist(l.artist_name, a)))
-  const lines = [...seen, ...artists.filter(a => !seen.includes(a))].slice(0, 4)
+  const lines = [...seen, ...artists.filter(a => !seen.includes(a))].slice(0, 3)
   return (
-    <Card className="p-4 space-y-3 relative overflow-hidden">
-      <span className="flex items-center gap-1.5 text-accent-light">
-        <SpotifyMark className="w-3.5 h-3.5" />
-        <span className="font-mono text-[11px] font-bold uppercase tracking-label">Your {saved.season} Wrapped</span>
-      </span>
-      <div className="grid grid-cols-[1fr_92px] gap-3 items-center">
-        <p className="font-display text-[25px] font-bold leading-[1.08] tracking-tight">
-          Post it to your story<span className="text-accent">.</span>
-        </p>
-        <div aria-hidden="true" className="rotate-3 aspect-[9/16] rounded-[9px] px-[7px] py-[9px] overflow-hidden shadow-riso" style={{ background: '#1B1612', color: '#EDE4D1', border: '1px solid rgba(237,228,209,0.14)' }}>
+    <Card className="p-3.5 space-y-2.5 relative overflow-hidden">
+      <div className="grid grid-cols-[1fr_92px] gap-3.5 items-start">
+        <div className="space-y-3">
+          <span className="flex items-center gap-1.5 text-accent-light">
+            <SpotifyMark className="w-3.5 h-3.5" />
+            <span className="font-mono text-[11px] font-bold uppercase tracking-label">Your {saved.season} Wrapped</span>
+          </span>
+          <p className="font-display text-[25px] font-bold leading-[1.08] tracking-tight">
+            Post it to your story<span className="text-accent">.</span>
+          </p>
+        </div>
+        <div aria-hidden="true" className="rotate-3 h-[128px] rounded-[9px] px-[7px] py-[9px] overflow-hidden shadow-riso" style={{ background: '#1B1612', color: '#EDE4D1', border: '1px solid rgba(237,228,209,0.14)' }}>
           <p className="font-display text-[9px] font-bold">Gigl<span style={{ color: '#BF734A' }}>/</span></p>
           <p className="font-display text-[9px] font-bold leading-[1.1] my-1.5">
             {seen.length > 0 ? `${seen.length} of my top artists.` : 'My top artists.'}
@@ -169,7 +171,7 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
         <Share2 className="w-[18px] h-[18px]" strokeWidth={2.25} /> Share to Instagram
       </button>
       <button type="button" onClick={() => router.push('/feed?wrapped=open')} className="mx-auto flex items-center gap-0.5 text-[12px] font-semibold text-ink-muted">
-        See your shows and saved <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
+        Take me back to Gigl x Wrapped <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
       </button>
     </Card>
   )
