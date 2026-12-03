@@ -45,6 +45,7 @@ const nextConfig = {
     outputFileTracingIncludes: {
       '/api/og/review': ['./lib/og-fonts/*.ttf'],
       '/api/og/invite': ['./lib/og-fonts/*.ttf'],
+      '/api/wrapped/card': ['./lib/og-fonts/*.ttf'],
     },
   },
   images: {
