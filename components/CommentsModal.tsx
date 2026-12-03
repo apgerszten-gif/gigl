@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Send } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { ContentMenu } from '@/components/ContentMenu'
+import { PeopleResults, usePeopleGraph } from '@/components/TagPeople'
 import { createClient } from '@/lib/supabase/client'
+import { activeMention, mentionedUsernames, splitMentions, type TaggedPerson } from '@/lib/tags'
 import { BackHeader, LoadingLabel, PersonPhoto, btnSecondary } from '@/components/ui'
 
 interface CommentRow {
@@ -54,6 +56,46 @@ export function CommentsModal({
   const [body, setBody]         = useState('')
   const [posting, setPosting]   = useState(false)
 
+  // Typing @ opens a list of people to mention, as in the review box
+  // (components/TagPeople.tsx). A mention is only text: the @username stays
+  // in the comment, shows as a link, and notifies that person (lib/notifications.ts).
+  const graph = usePeopleGraph()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const nextCaret = useRef<number | null>(null)
+  const [caret, setCaret]     = useState(0)
+  const [focused, setFocused] = useState(false)
+  const mention = focused ? activeMention(body, caret) : null
+  // Usernames in the comments that belong to a real account, so only those
+  // are drawn as links.
+  const [known, setKnown] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (nextCaret.current === null) return
+    inputRef.current?.setSelectionRange(nextCaret.current, nextCaret.current)
+    setCaret(nextCaret.current)
+    nextCaret.current = null
+  }, [body])
+
+  function pickPerson(person: TaggedPerson, follow: boolean) {
+    if (!mention) return
+    const end = mention.start + 1 + mention.query.length
+    const after = body.slice(end)
+    const insert = `@${person.username}${after.startsWith(' ') ? '' : ' '}`
+    nextCaret.current = mention.start + insert.length + (after.startsWith(' ') ? 1 : 0)
+    setKnown(prev => new Set(prev).add(person.username.toLowerCase()))
+    if (follow) void graph.follow(person.id)
+    setBody(body.slice(0, mention.start) + insert + after)
+    inputRef.current?.focus()
+  }
+
+  // Which of the @names in a list of comments are real people.
+  async function learnNames(texts: string[]) {
+    const names = Array.from(new Set(texts.flatMap(t => mentionedUsernames(t))))
+    if (names.length === 0) return
+    const { data } = await supabase.from('profiles').select('username').in('username', names)
+    if (data && data.length > 0) setKnown(prev => new Set([...Array.from(prev), ...data.map(p => (p.username as string).toLowerCase())]))
+  }
+
   useEffect(() => {
     let cancelled = false
     async function load() {
@@ -82,6 +124,7 @@ export function CommentsModal({
         avatar_url:   profileMap[r.user_id]?.avatar_url ?? null,
       })))
       setLoading(false)
+      void learnNames(rows.map(r => r.body))
     }
     load()
     return () => { cancelled = true }
@@ -103,6 +146,7 @@ export function CommentsModal({
     }
 
     setBody('')
+    void learnNames([text])
     setComments(prev => [...prev, {
       id: data.id, body: text, created_at: data.created_at, user_id: user.id,
       username: null, display_name: null, avatar_url: null,
@@ -158,13 +202,22 @@ export function CommentsModal({
                     className="ml-auto self-center"
                   />
                 </div>
-                <p className="text-[13px] leading-normal mt-0.5">{c.body}</p>
+                <p className="text-[13px] leading-normal mt-0.5 break-words">
+                  {splitMentions(c.body).map((part, i) => part.username && known.has(part.username)
+                    ? <Link key={i} href={`/u/${part.username}`} className="font-semibold text-accent">{part.text}</Link>
+                    : <span key={i}>{part.text}</span>)}
+                </p>
               </div>
             </div>
           ))}
         </div>
       </div>
 
+      {mention && (
+        <div className="flex-shrink-0 max-h-[40vh] overflow-y-auto px-4 pb-2">
+          <PeopleResults query={mention.query} graph={graph} exclude={new Set(user ? [user.id] : [])} onPick={pickPerson} />
+        </div>
+      )}
       <div className="flex-shrink-0 border-t border-ink/10 px-4 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom))] flex gap-2 items-center">
         {!user && onNeedAccount ? (
           <button type="button" onClick={onNeedAccount} className={`${btnSecondary} w-full py-3 text-xs`}>
@@ -173,10 +226,16 @@ export function CommentsModal({
         ) : (
           <>
             <input
+              ref={inputRef}
               value={body}
-              onChange={e => setBody(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') post() }}
-              placeholder="Add a comment..."
+              onChange={e => { setBody(e.target.value); setCaret(e.target.selectionStart ?? 0) }}
+              onSelect={() => setCaret(inputRef.current?.selectionStart ?? 0)}
+              onKeyUp={() => setCaret(inputRef.current?.selectionStart ?? 0)}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onKeyDown={e => { if (e.key === 'Enter' && !mention) post() }}
+              placeholder="Add a comment... use @ to tag someone"
+              autoCapitalize="sentences"
               className="flex-1 min-w-0 rounded-full border-1.5 border-ink bg-cream px-4 py-2.5 text-base text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent/40"
             />
             <button
