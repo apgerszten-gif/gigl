@@ -52,7 +52,17 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [names, setNames] = useState<WrappedName[]>([])
-  const [match, setMatch] = useState<MatchResult | null>(null)
+  const [baseMatch, setMatch] = useState<MatchResult | null>(null)
+  // Shows from earlier this year that the catalogue never captured, from
+  // setlist.fm (/api/wrapped/earlier), laid over the catalogue's own.
+  const [earlier, setEarlier] = useState<WrappedShow[]>([])
+  const match = useMemo<MatchResult | null>(() => {
+    if (!baseMatch || earlier.length === 0) return baseMatch
+    const ids = new Set(baseMatch.past.map(s => s.id))
+    const past = [...baseMatch.past, ...earlier.filter(s => !ids.has(s.id))]
+      .sort((x, y) => (y.isoDate ?? '').localeCompare(x.isoDate ?? '') || x.id.localeCompare(y.id))
+    return { ...baseMatch, past }
+  }, [baseMatch, earlier])
   // Where the distances in `match` were measured from, as originKey() below.
   const [matchedFor, setMatchedFor] = useState('')
   // A city typed in instead of the phone's location: the show may have been
@@ -244,6 +254,29 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
       setReading(false)
     }
   }
+
+  // The catalogue only reaches back to when it began capturing shows, so ask
+  // for the rest of the year (the person's top artists) once the lists are
+  // up, and again if the place distances are measured from changes.
+  const earlierKey = baseMatch
+    ? `${originKey}|${baseMatch.artists.filter(a => a.matched).slice(0, 8).map(a => a.name).join('|')}`
+    : ''
+  useEffect(() => {
+    if (!baseMatch || !earlierKey) return
+    let live = true
+    const top = baseMatch.artists.filter(a => a.matched).slice(0, 8).map(a => ({ name: a.name, imageUrl: a.imageUrl }))
+    fetch('/api/wrapped/earlier', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ artists: top, ...(origin ? { lat: origin.lat, lng: origin.lng } : {}) }),
+    })
+      .then(res => (res.ok ? res.json() : null))
+      .then(body => { if (live && body && Array.isArray(body.shows)) setEarlier(body.shows) })
+      .catch(() => { /* the catalogue's lists stand */ })
+    return () => { live = false }
+  // The key is the whole input: the artists and the place.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [earlierKey])
 
   // The place the distances are measured from has changed since the lists
   // were made (a city picked, or the browser's location prompt answered):
