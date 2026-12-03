@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, Share2 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useAuth } from '@/components/AuthProvider'
-import { ArtistPhoto, Card, Chip, DateTag, Place, btnSecondary } from '@/components/ui'
+import { ArtistPhoto, Card, Chip, DateTag, Place, btnPrimary, btnSecondary } from '@/components/ui'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { createClient } from '@/lib/supabase/client'
 import { nameKey } from '@/lib/nameKey'
@@ -29,13 +30,17 @@ function byArtist(logged: string, artist: string): boolean {
   return l === a || l.startsWith(`${a} `)
 }
 
-export function WrappedCard({ logs, invite = false }: {
+export function WrappedCard({ logs, invite = false, hero = false }: {
   // Your logs, as You already has them. Left out (the Feed), they're read here.
   logs?: { artist_name: string }[]
   // With no list yet (or signed out), show the short "add your Wrapped"
   // version that opens the popup, rather than nothing. The Feed does; You
   // doesn't.
   invite?: boolean
+  // The Feed's top-of-screen version for someone who finished Wrapped: the
+  // Instagram share is the card (WrappedShareHero) and the stats move behind
+  // "See your shows". The count sheet comes up when they tap it.
+  hero?: boolean
 }) {
   const { user, loading } = useAuth()
   const [saved, setSaved]       = useState<SavedWrapped | null>(null)
@@ -46,6 +51,7 @@ export function WrappedCard({ logs, invite = false }: {
   const [ownLogs, setOwnLogs]   = useState<{ artist_name: string }[]>([])
   const [shareData, setShareData] = useState<ShareCardData | null>(null)
   const [preparing, setPreparing] = useState(false)
+  const [counting, setCounting] = useState(false)
 
   useEffect(() => {
     if (loading) return
@@ -99,7 +105,10 @@ export function WrappedCard({ logs, invite = false }: {
         .eq('user_id', user.id)
         .order('show_date', { ascending: false, nullsFirst: false })
         .limit(200)
-      setShareData(buildShareData(saved, data ?? [], upcoming))
+      const built = buildShareData(saved, data ?? [], upcoming)
+      setShareData(built)
+      // The hero shows how many they've seen first, when it's more than none.
+      setCounting(hero && built.total > 0)
     } finally {
       setPreparing(false)
     }
@@ -107,11 +116,98 @@ export function WrappedCard({ logs, invite = false }: {
 
   if (!checked) return null
   if (!user || !saved || saved.artists.length === 0) return invite ? <WrappedInvite /> : null
+  const names = saved.artists.map(a => a.name)
+  const going = names.filter(a => upcoming.some(u => byArtist(u.artist, a))).length
   return (
     <>
-      <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} onShare={openShare} sharing={preparing} />
-      {shareData && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
+      {hero
+        ? <WrappedShareHero saved={saved} logs={logs ?? ownLogs} onShare={openShare} sharing={preparing} />
+        : <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} onShare={openShare} sharing={preparing} />}
+      {shareData && counting && (
+        <WrappedCountSheet seen={shareData.total} total={names.length} going={going} onContinue={() => setCounting(false)} onClose={() => { setCounting(false); setShareData(null) }} />
+      )}
+      {shareData && !counting && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
     </>
+  )
+}
+
+// The Feed's version once Wrapped is done: the Instagram share is the card.
+// The small card is a picture of the story image, so it keeps that image's
+// own dark colours in both palettes.
+export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
+  saved:   SavedWrapped
+  logs:    { artist_name: string }[]
+  onShare: () => void
+  sharing?: boolean
+}) {
+  const router = useRouter()
+  const artists = saved.artists.map(a => a.name)
+  const seen = artists.filter(a => logs.some(l => byArtist(l.artist_name, a)))
+  const lines = (seen.length > 0 ? seen : artists).slice(0, 2)
+  return (
+    <Card className="p-4 space-y-3 relative overflow-hidden">
+      <span className="flex items-center gap-1.5 text-accent-light">
+        <SpotifyMark className="w-3.5 h-3.5" />
+        <span className="font-mono text-[11px] font-bold uppercase tracking-label">Your {saved.season} Wrapped</span>
+      </span>
+      <div className="grid grid-cols-[1fr_92px] gap-3 items-center">
+        <p className="font-display text-[25px] font-bold leading-[1.08] tracking-tight">
+          Post it to your story<span className="text-accent">.</span>
+        </p>
+        <div aria-hidden="true" className="rotate-3 aspect-[9/16] rounded-[9px] px-[7px] py-[9px] overflow-hidden shadow-riso" style={{ background: '#1B1612', color: '#EDE4D1', border: '1px solid rgba(237,228,209,0.14)' }}>
+          <p className="font-display text-[9px] font-bold">Gigl<span style={{ color: '#BF734A' }}>/</span></p>
+          <p className="font-display text-[9px] font-bold leading-[1.1] my-1.5">
+            {seen.length > 0 ? `${seen.length} of my top artists.` : 'My top artists.'}
+            <br /><span style={{ color: '#BF734A' }}>{seen.length > 0 ? 'Seen live.' : 'Now on stage.'}</span>
+          </p>
+          {lines.map(name => (
+            <p key={name} className="font-display text-[6.5px] font-bold mb-1 truncate" style={{ borderTop: '1px solid rgba(237,228,209,0.14)', paddingTop: 3 }}>{name}</p>
+          ))}
+        </div>
+      </div>
+      <button type="button" onClick={onShare} disabled={sharing} className={`${btnPrimary} w-full py-3.5 text-sm ${sharing ? 'opacity-70' : ''}`}>
+        <Share2 className="w-[18px] h-[18px]" strokeWidth={2.25} /> Share to Instagram
+      </button>
+      <button type="button" onClick={() => router.push('/feed?wrapped=open')} className="mx-auto flex items-center gap-0.5 text-[12px] font-semibold text-ink-muted">
+        See your shows and saved <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
+      </button>
+    </Card>
+  )
+}
+
+// What shows first after the tap: how many of their artists they've seen,
+// counting up, then on to the card picker.
+function WrappedCountSheet({ seen, total, going, onContinue, onClose }: {
+  seen: number; total: number; going: number
+  onContinue: () => void
+  onClose: () => void
+}) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    if (seen <= 0) return
+    const timer = setInterval(() => setShown(n => (n >= seen ? n : n + 1)), 280)
+    return () => clearInterval(timer)
+  }, [seen])
+  return (
+    <div className="fixed inset-0 z-[100] flex items-end bg-scrim" onClick={onClose}>
+      <div role="dialog" aria-label="Your Wrapped" onClick={e => e.stopPropagation()} className="w-full max-w-md mx-auto rounded-t-[22px] bg-cream border-t border-ink/15 px-5 pt-6 pb-8 text-center space-y-3">
+        <span className="flex items-center justify-center gap-1.5 text-accent-light">
+          <SpotifyMark className="w-3.5 h-3.5" />
+          <span className="font-mono text-[11px] font-bold uppercase tracking-label">Your Wrapped</span>
+        </span>
+        <p className="font-slab text-[84px] leading-[0.85] text-accent" aria-label={`${seen}`}>{shown}</p>
+        <p className="font-display text-[24px] font-bold leading-tight tracking-tight">
+          of your top {total} seen live<span className="text-accent">.</span>
+        </p>
+        <div className="flex gap-1" aria-hidden="true">
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < shown ? 'bg-accent' : 'bg-ink/15'}`} />
+          ))}
+        </div>
+        {going > 0 && <p className="text-[12.5px] text-ink-muted">{going} more {going === 1 ? 'is' : 'are'} on your saved list.</p>}
+        <button type="button" onClick={onContinue} className={`${btnPrimary} w-full py-3.5 text-sm`}>Pick a card to share</button>
+      </div>
+    </div>
   )
 }
 
