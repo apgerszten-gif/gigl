@@ -178,9 +178,20 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
   // Matches artist or venue - "bowery ballroom" is as plausible a search as
   // an artist name, and the trigram indexes cover both columns.
   const terms = [trimmed, ...apostropheVariants(trimmed)]
-  const main = trimmed
-    ? base().or(terms.flatMap(term => [`artist.ilike.%${term}%`, `venue.ilike.%${term}%`]).join(','))
-    : base()
+  // Each word has to match the artist or the venue, so "oflynn sound" finds
+  // O'Flynn at Sound Nightclub even though the two names sit in different
+  // columns. One word, or a name that is all in one column ("bowery
+  // ballroom"), behaves as before. Chained .or() calls are ANDed.
+  const words = trimmed.split(/\s+/).filter(Boolean).slice(0, 5)
+  let main = base()
+  if (words.length > 1) {
+    for (const word of words) {
+      const variants = [word, ...apostropheVariants(word)]
+      main = main.or(variants.flatMap(v => [`artist.ilike.%${v}%`, `venue.ilike.%${v}%`]).join(','))
+    }
+  } else if (trimmed) {
+    main = main.or(terms.flatMap(term => [`artist.ilike.%${term}%`, `venue.ilike.%${term}%`]).join(','))
+  }
 
   // And the support acts: Ticketmaster's attraction order isn't a billing
   // order and a festival lists its first act as the "artist" and the rest as
