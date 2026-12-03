@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Share2 } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
-import { ArtistPhoto, Card, Chip, DateTag, Place } from '@/components/ui'
+import { ArtistPhoto, Card, Chip, DateTag, Place, btnSecondary } from '@/components/ui'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { createClient } from '@/lib/supabase/client'
 import { nameKey } from '@/lib/nameKey'
@@ -12,6 +12,8 @@ import { loadSavedShows, type SavedShow } from '@/lib/savedShows'
 import { fetchFollowedNames } from '@/lib/followedNames'
 import { readWrappedArtists, type SavedWrapped } from '@/lib/wrapped/artists'
 import { SpotifyMark } from './WrappedPopup'
+import { WrappedShare } from './WrappedShare'
+import { MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
 
 // "Your 2026 Wrapped" on You: the artists someone kept from their Wrapped
 // (lib/wrapped/artists.ts), how many of them they've logged a show by, what
@@ -42,6 +44,8 @@ export function WrappedCard({ logs, invite = false }: {
   // null until known; stays null if follows can't be read.
   const [followed, setFollowed] = useState<Set<string> | null>(null)
   const [ownLogs, setOwnLogs]   = useState<{ artist_name: string }[]>([])
+  const [shareData, setShareData] = useState<ShareCardData | null>(null)
+  const [preparing, setPreparing] = useState(false)
 
   useEffect(() => {
     if (loading) return
@@ -83,9 +87,58 @@ export function WrappedCard({ logs, invite = false }: {
     return () => { live = false }
   }, [user, saved])
 
+  // The story card (components/wrapped/WrappedShare.tsx) for someone who has
+  // already finished the flow. Their logs are read when they tap, with the
+  // date and venue the card prints.
+  async function openShare() {
+    if (!user || !saved || preparing) return
+    setPreparing(true)
+    try {
+      const { data } = await createClient().from('logged_shows')
+        .select('artist_name, venue, city, show_date')
+        .eq('user_id', user.id)
+        .order('show_date', { ascending: false, nullsFirst: false })
+        .limit(200)
+      setShareData(buildShareData(saved, data ?? [], upcoming))
+    } finally {
+      setPreparing(false)
+    }
+  }
+
   if (!checked) return null
   if (!user || !saved || saved.artists.length === 0) return invite ? <WrappedInvite /> : null
-  return <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} />
+  return (
+    <>
+      <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} onShare={openShare} sharing={preparing} />
+      {shareData && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
+    </>
+  )
+}
+
+// What the story card prints, from the kept list and what they've logged and
+// saved since. A show counts when it's by one of their kept artists.
+function buildShareData(
+  saved: SavedWrapped,
+  logs: { artist_name: string; venue: string | null; city: string | null; show_date: string | null }[],
+  upcoming: SavedShow[],
+): ShareCardData {
+  const artists = saved.artists.map(a => a.name)
+  const seenShows = logs.filter(l => artists.some(a => byArtist(l.artist_name, a)))
+  const seen = new Set(artists.filter(a => seenShows.some(l => byArtist(l.artist_name, a))))
+  const going = new Set(artists.filter(a => upcoming.some(s => byArtist(s.artist, a))))
+  return {
+    total: seen.size,
+    shows: seenShows.slice(0, MAX_SHOWS).map(l => ({
+      date:   l.show_date ?? '',
+      artist: artists.find(a => byArtist(l.artist_name, a)) ?? l.artist_name,
+      venue:  [l.venue, l.city].filter(Boolean).join(', '),
+      rank:   saved.artists.findIndex(a => byArtist(l.artist_name, a.name)) + 1 || null,
+    })),
+    top: saved.artists.slice(0, MAX_TOP).map(a => ({
+      artist: a.name,
+      status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,
+    })),
+  }
 }
 
 // Before someone has a list: the card's header, and a way to add one. A full
@@ -117,12 +170,15 @@ export function WrappedInvite() {
 
 // The card itself, without loading anything, so the style guide (/design)
 // can show it with sample data.
-export function WrappedCardView({ saved, logs, upcoming, followed }: {
+export function WrappedCardView({ saved, logs, upcoming, followed, onShare, sharing = false }: {
   saved:    SavedWrapped
   logs:     { artist_name: string }[]
   upcoming: SavedShow[]
   // Followed artists' name keys; null hides the Following chip.
   followed: Set<string> | null
+  // Adds a Share button under the card (a sibling, not inside its link).
+  onShare?: () => void
+  sharing?: boolean
 }) {
   const artists = useMemo(() => saved?.artists.map(a => a.name) ?? [], [saved])
   const photo = useArtistImages(artists)
@@ -135,6 +191,7 @@ export function WrappedCardView({ saved, logs, upcoming, followed }: {
   const ordered   = [...artists].sort((a, b) => Number(seen.has(b)) - Number(seen.has(a)))
 
   return (
+    <div className="space-y-2">
     <Link href="/feed?wrapped=open" className="block" aria-label={`Your ${saved.season} Wrapped: open your shows`}>
       <Card className="p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -196,5 +253,11 @@ export function WrappedCardView({ saved, logs, upcoming, followed }: {
         )}
       </Card>
     </Link>
+    {onShare && (
+      <button type="button" onClick={onShare} disabled={sharing} className={`${btnSecondary} w-full py-3 text-xs ${sharing ? 'opacity-70' : ''}`}>
+        <Share2 className="w-4 h-4" strokeWidth={2.25} /> Share your Wrapped to Instagram
+      </button>
+    )}
+    </div>
   )
 }
