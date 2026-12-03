@@ -281,6 +281,9 @@ export default function ProfilePage() {
         if (!uploadError) {
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
           photoUrl = urlData.publicUrl
+        } else {
+          console.error('profile: photo upload failed:', uploadError.message)
+          alert("Your changes are saved, but the photo didn't upload. Check your connection and try again; very large files (over 50 MB) can't be uploaded.")
         }
       }
     } else if (editPhotoPreview === null) {
@@ -605,8 +608,10 @@ export default function ProfilePage() {
                             if (!file) return
                             if (file.type.startsWith('video/')) {
                               const dur = await getVideoDuration(file)
-                              if (dur > 20) { alert('Video must be 20 seconds or less.'); e.target.value = ''; return }
+                              if (dur > 30) { alert('Video must be 30 seconds or less.'); e.target.value = ''; return }
                             }
+                            // Supabase Storage's 50 MB upload limit (see log-show).
+                            if (file.size > 50 * 1024 * 1024) { alert('That file is too large to upload. Try a shorter clip, or film in 1080p rather than 4K.'); e.target.value = ''; return }
                             setEditPhotoFile(file)
                             setEditPhotoPreview(URL.createObjectURL(file))
                           }}
@@ -640,7 +645,7 @@ export default function ProfilePage() {
                           </button>
                         )}
                         <p className="text-[11px] leading-snug text-ink-faint">
-                          One photo or video per edit. Videos can be 20 seconds at most.
+                          One photo or video per edit. Videos can be 30 seconds at most.
                         </p>
                         <textarea
                           value={editReview}
