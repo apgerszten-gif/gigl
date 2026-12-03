@@ -25,7 +25,11 @@ import { useArtistImages } from '@/lib/useArtistImages'
 
 const MAX_VIDEOS = 1
 const MAX_PHOTOS = 2
-const MAX_VIDEO_SECONDS = 20
+const MAX_VIDEO_SECONDS = 30
+// Supabase Storage refuses any single file over 50 MB (its default upload
+// limit). Phones upload the original file, uncompressed: a 30s 1080p clip
+// is ~30 MB, but 4K runs ~3-7 MB a second, so it's caught here, on pick.
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
 
@@ -326,9 +330,11 @@ function LogShowInner() {
         if (videoCount >= MAX_VIDEOS) { alert(`You can only attach ${MAX_VIDEOS} video, plus up to ${MAX_PHOTOS} photos.`); continue }
         const duration = await getVideoDuration(file)
         if (duration > MAX_VIDEO_SECONDS) { alert(`Videos must be ${MAX_VIDEO_SECONDS} seconds or less.`); continue }
+        if (file.size > MAX_UPLOAD_BYTES) { alert('That video is too large to upload. Try a shorter clip, or film in 1080p rather than 4K.'); continue }
         videoCount++
       } else {
         if (photoCount >= MAX_PHOTOS) { alert(`You can only attach ${MAX_PHOTOS} photos, plus ${MAX_VIDEOS} video.`); continue }
+        if (file.size > MAX_UPLOAD_BYTES) { alert('That photo is too large to upload.'); continue }
         photoCount++
       }
       items.push({ url: URL.createObjectURL(file), isVideo, file })
@@ -413,8 +419,10 @@ function LogShowInner() {
     }
 
     // Best-effort media upload — if this fails, the rating above is already
-    // safe; the show just gets logged without its photo/video for now.
+    // safe; the show is logged without that photo/video, and they're told so
+    // before leaving this screen (they can attach it again by editing).
     const mediaUrls: string[] = []
+    const failed: MediaItem[] = []
     for (const item of media) {
       if (item.file) {
         try {
@@ -426,8 +434,9 @@ function LogShowInner() {
           if (uploadError) throw uploadError
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
           mediaUrls.push(urlData.publicUrl)
-        } catch {
-          // skip this item — logged without it, user can re-attach later
+        } catch (err) {
+          console.error('log-show: media upload failed:', err)
+          failed.push(item)
         }
       } else {
         mediaUrls.push(item.url)
@@ -440,6 +449,11 @@ function LogShowInner() {
       media_urls: mediaUrls.length > 0 ? mediaUrls : null,
       emoji:      deriveLegacyEmoji(score),
     }, tagIds)
+
+    if (failed.length > 0) {
+      const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
+      alert(`Your rating is saved, but ${what} didn't upload. Check your connection and add it again by editing this log.`)
+    }
 
     let isFirstShow = false
     if (!existingId) {
