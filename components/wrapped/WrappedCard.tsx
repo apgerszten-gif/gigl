@@ -39,7 +39,7 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
   invite?: boolean
   // The Feed's top-of-screen version for someone who finished Wrapped: the
   // Instagram share is the card (WrappedShareHero) and the stats move behind
-  // "See your shows". The count sheet comes up when they tap it.
+  // "Take me back to Gigl x Wrapped".
   hero?: boolean
 }) {
   const { user, loading } = useAuth()
@@ -51,7 +51,6 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
   const [ownLogs, setOwnLogs]   = useState<{ artist_name: string }[]>([])
   const [shareData, setShareData] = useState<ShareCardData | null>(null)
   const [preparing, setPreparing] = useState(false)
-  const [counting, setCounting] = useState(false)
 
   useEffect(() => {
     if (loading) return
@@ -105,10 +104,7 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
         .eq('user_id', user.id)
         .order('show_date', { ascending: false, nullsFirst: false })
         .limit(200)
-      const built = buildShareData(saved, data ?? [], upcoming)
-      setShareData(built)
-      // The hero shows how many they've seen first, when it's more than none.
-      setCounting(hero && built.total > 0)
+      setShareData(buildShareData(saved, data ?? [], upcoming))
     } finally {
       setPreparing(false)
     }
@@ -116,17 +112,12 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
 
   if (!checked) return null
   if (!user || !saved || saved.artists.length === 0) return invite ? <WrappedInvite /> : null
-  const names = saved.artists.map(a => a.name)
-  const going = names.filter(a => upcoming.some(u => byArtist(u.artist, a))).length
   return (
     <>
       {hero
         ? <WrappedShareHero saved={saved} logs={logs ?? ownLogs} onShare={openShare} sharing={preparing} />
         : <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} onShare={openShare} sharing={preparing} />}
-      {shareData && counting && (
-        <WrappedCountSheet seen={shareData.total} total={names.length} going={going} onContinue={() => setCounting(false)} onClose={() => { setCounting(false); setShareData(null) }} />
-      )}
-      {shareData && !counting && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
+      {shareData && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
     </>
   )
 }
@@ -174,42 +165,6 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
         Take me back to Gigl x Wrapped <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
       </button>
     </Card>
-  )
-}
-
-// What shows first after the tap: how many of their artists they've seen,
-// counting up, then on to the card picker.
-function WrappedCountSheet({ seen, total, going, onContinue, onClose }: {
-  seen: number; total: number; going: number
-  onContinue: () => void
-  onClose: () => void
-}) {
-  const [shown, setShown] = useState(0)
-  useEffect(() => {
-    if (seen <= 0) return
-    const timer = setInterval(() => setShown(n => (n >= seen ? n : n + 1)), 280)
-    return () => clearInterval(timer)
-  }, [seen])
-  return (
-    <div className="fixed inset-0 z-[100] flex items-end bg-scrim" onClick={onClose}>
-      <div role="dialog" aria-label="Your Wrapped" onClick={e => e.stopPropagation()} className="w-full max-w-md mx-auto rounded-t-[22px] bg-cream border-t border-ink/15 px-5 pt-6 pb-8 text-center space-y-3">
-        <span className="flex items-center justify-center gap-1.5 text-accent-light">
-          <SpotifyMark className="w-3.5 h-3.5" />
-          <span className="font-mono text-[11px] font-bold uppercase tracking-label">Your Wrapped</span>
-        </span>
-        <p className="font-slab text-[84px] leading-[0.85] text-accent" aria-label={`${seen}`}>{shown}</p>
-        <p className="font-display text-[24px] font-bold leading-tight tracking-tight">
-          of your top {total} seen live<span className="text-accent">.</span>
-        </p>
-        <div className="flex gap-1" aria-hidden="true">
-          {Array.from({ length: total }, (_, i) => (
-            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < shown ? 'bg-accent' : 'bg-ink/15'}`} />
-          ))}
-        </div>
-        {going > 0 && <p className="text-[12.5px] text-ink-muted">{going} more {going === 1 ? 'is' : 'are'} on your saved list.</p>}
-        <button type="button" onClick={onContinue} className={`${btnPrimary} w-full py-3.5 text-sm`}>Pick a card to share</button>
-      </div>
-    </div>
   )
 }
 
