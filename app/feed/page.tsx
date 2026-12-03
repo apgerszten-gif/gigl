@@ -376,12 +376,12 @@ function FeedInner() {
           </Card>
         )}
 
-        <ReviewReminders />
-
-        {/* The same Your Wrapped card as on You, or the short "add your
-            Wrapped" one for someone with no list yet. Finding shows in your
+        {/* Once Wrapped is done, its Instagram share leads the screen; before
+            that, the short "add your Wrapped" card. Finding shows in your
             photos is still on the Log screen's Been to list. */}
-        <WrappedCard invite />
+        <WrappedCard invite hero />
+
+        <ReviewReminders />
 
         {/* The filter bar, then the search under it, the same order as
             Rankings. Picking a filter mid-search brings the stream back,
