@@ -34,21 +34,17 @@ const CACHE_SECONDS    = 6 * 60 * 60
 // back a year (RETAIN_DAYS), and only to when its capture began.
 const LOOKBACK_YEARS = 5
 
-// 20 setlists to a page, newest first, upcoming dates included. A touring
-// act plays 50-100 shows a year, so five years can't be read up front
-// without burning the daily quota: each load reads this many pages, and
-// "Show earlier shows" on /select-festival asks for the next ones.
-const PAGES_PER_LOAD = 2
-
+// 20 setlists to a page, newest first, upcoming dates included. Every load
+// reads this many pages (fewer only when setlist.fm runs out), and "Show
+// earlier shows" on /select-festival asks for the next ones. Five is a
+// deliberate choice to use the quota generously: a busy touring act's newest
+// pages are mostly shows the catalogue already has, and at two a load Geese
+// at the Fonda (Oct 2025) sat on page 6, out of sight. It costs ~3s a load
+// at REQUEST_GAP_MS and up to 5 of the 1,440 daily requests, so ~280 loads a
+// day before setlist.fm says no. If "More shows" goes quiet by evening,
+// look for HTTP 429 in the logs and bring this down.
+const PAGES_PER_LOAD = 5
 const PAGE_SIZE = 20
-
-// A load reads on until it has PAGES_PER_LOAD pages' worth of shows the
-// catalogue doesn't already have, up to this many pages in all. A busy
-// touring act's newest pages are mostly what the nightly sync captured
-// (Geese's first 40 setlists held 11 it didn't), so counting pages alone
-// left the show people were looking for - Geese at the Fonda, Oct 2025 - two
-// taps of "Show earlier shows" away.
-const MAX_PAGES_PER_LOAD = 5
 
 // An artist with fewer shows than this in the whole window, and none left
 // to page through, might not be what the query meant - see searchPastShows.
@@ -188,20 +184,16 @@ async function findArtists(query: string, { exactOnly = false } = {}): Promise<A
   return partial ? [partial] : []
 }
 
-// Pages of `path` from `from` on, keeping the setlists inside [since,
-// until], until PAGES_PER_LOAD pages' worth are ones `known` says the
-// catalogue doesn't have (see MAX_PAGES_PER_LOAD). `next` is the
-// page a later load starts from, null once a page comes back short or runs
+// PAGES_PER_LOAD pages of `path` from `from` on, keeping the setlists inside
+// [since, until]. `next` is the page a later load starts from, null once a page comes back short or runs
 // past `since`. A request that failed outright leaves a `next`, so asking
 // again can still get there.
 async function readPages(
   path: string, params: Record<string, string>, from: number, since: string, until: string,
-  known?: (s: Setlist) => boolean,
 ): Promise<{ setlists: Setlist[]; next: number | null }> {
   const found: Setlist[] = []
-  let fresh = 0
   let page = from
-  while (fresh < PAGES_PER_LOAD * PAGE_SIZE && page < from + MAX_PAGES_PER_LOAD) {
+  while (page < from + PAGES_PER_LOAD) {
     const body = await call<{ setlist?: Setlist[] }>(path, { ...params, p: String(page) })
     if (body === null) return { setlists: found, next: page }
     if (body === 'empty') return { setlists: found, next: null }
@@ -209,10 +201,7 @@ async function readPages(
 
     for (const s of setlists) {
       const iso = isoFromSetlistDate(s.eventDate)
-      if (iso && iso >= since && iso <= until) {
-        found.push(s)
-        if (!known?.(s)) fresh++
-      }
+      if (iso && iso >= since && iso <= until) found.push(s)
     }
     page++
 
@@ -260,9 +249,6 @@ export interface PastShowSearch {
   // The Log screen's year chip: only that year, read straight from
   // setlist.fm's year filter rather than paged down to from today.
   year?: string | null
-  // Whether the catalogue already has this show (the route's own dedupe).
-  // Pages of nothing but those don't use up a load - see readPages.
-  known?: (isoDate: string, artist: string) => boolean
 }
 
 export interface PastShowPage {
@@ -294,9 +280,6 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
   const until = year && `${year}-12-31` < windowEndIso() ? `${year}-12-31` : windowEndIso()
   if (since > until) return { shows: [], next: null }
   const cursor = parseCursor(options.cursor)
-  const known = options.known
-    ? (s: Setlist) => options.known!(isoFromSetlistDate(s.eventDate)!, s.artist.name)
-    : undefined
 
   let setlists: Setlist[] = []
   let next: string | null = null
@@ -319,8 +302,8 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
       if (year) filters.year = year
       if (venue) filters.venueName = venue
       const read = Object.keys(filters).length > 0
-        ? await readPages('/search/setlists', { artistMbid: artist.mbid, ...filters }, from, since, until, known)
-        : await readPages(`/artist/${artist.mbid}/setlists`, {}, from, since, until, known)
+        ? await readPages('/search/setlists', { artistMbid: artist.mbid, ...filters }, from, since, until)
+        : await readPages(`/artist/${artist.mbid}/setlists`, {}, from, since, until)
       setlists.push(...read.setlists)
       if (read.next != null) furthest = Math.max(furthest ?? 0, read.next)
     }
@@ -345,7 +328,7 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
     const params: Record<string, string> = { venueName: value }
     if (options.city) params.cityName = options.city
     if (year) params.year = year
-    const read = await readPages('/search/setlists', params, from, since, until, known)
+    const read = await readPages('/search/setlists', params, from, since, until)
     const atVenue = read.setlists.filter(s => looseName(s.venue.name).startsWith(typed))
     setlists = cursor ? atVenue : [...setlists, ...atVenue]
     next = read.next != null ? `v:${read.next}` : null
@@ -403,7 +386,7 @@ export async function showsOnDateInCity(isoDate: string, city: string, state: st
   const country = /^(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/.test(state) ? 'CA' : 'US'
 
   const found: Setlist[] = []
-  for (let page = 1; page <= 2; page++) {
+  for (let page = 1; page <= PAGES_PER_LOAD; page++) {
     const body = await call<{ setlist?: Setlist[] }>('/search/setlists', {
       date: `${date[3]}-${date[2]}-${date[1]}`,
       cityName: city,
@@ -414,7 +397,7 @@ export async function showsOnDateInCity(isoDate: string, city: string, state: st
     if (body === null || body === 'empty') break
     const setlists = body.setlist ?? []
     found.push(...setlists)
-    if (setlists.length < 20) break
+    if (setlists.length < PAGE_SIZE) break
   }
 
   const seen = new Set<string>()

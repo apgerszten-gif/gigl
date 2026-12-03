@@ -55,14 +55,15 @@ export async function GET(req: NextRequest) {
   const year = req.nextUrl.searchParams.get('year')
 
   try {
-    // The catalogue first: setlist.fm skips past pages of shows it already
-    // has, which for a busy touring act is the whole first load.
     // A catalogue that can't answer leaves nothing to dedupe against, not
     // nothing to show.
-    const stored = await searchStoredShows(q, { limit: 200 }).catch(err => {
-      console.error('shows/past: catalogue read failed:', err)
-      return []
-    })
+    const [past, stored] = await Promise.all([
+      searchPastShows(q, { nearby, cursor, city, year }),
+      searchStoredShows(q, { limit: 200 }).catch(err => {
+        console.error('shows/past: catalogue read failed:', err)
+        return []
+      }),
+    ])
 
     // Same date and the same act is the same show, whatever each source
     // calls the city.
@@ -73,7 +74,6 @@ export async function GET(req: NextRequest) {
     const known = (isoDate: string, artist: string) =>
       (actsOn.get(isoDate) ?? []).some(act => sameAct(act, looseAct(artist)))
 
-    const past = await searchPastShows(q, { nearby, cursor, city, year, known })
     // No cap: a load is already bounded by the pages it reads, and trimming
     // it would lose shows between this load and the next.
     const shows = past.shows.filter(s => !known(s.isoDate!, s.artist))
