@@ -639,6 +639,9 @@ export default function ProfilePage() {
                             <ImagePlus className="w-4 h-4" strokeWidth={1.75} /> Add a photo / video
                           </button>
                         )}
+                        <p className="text-[11px] leading-snug text-ink-faint">
+                          One photo or video per edit. Videos can be 20 seconds at most.
+                        </p>
                         <textarea
                           value={editReview}
                           onChange={e => setEditReview(e.target.value)}
