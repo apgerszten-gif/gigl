@@ -233,13 +233,14 @@ export default function SelectShowPage() {
       params.set('lng', nearbyLng)
       params.set('radius', String(nearbyRadius))
     }
+    if (when.kind === 'year') params.set('year', when.year)
     if (cursor) params.set('cursor', cursor)
     return `/api/shows/past?${params.toString()}`
   }
 
   useEffect(() => {
     const trimmed = query.trim()
-    pastSearch.current = `${trimmed}|${nearbyLat}|${nearbyLng}|${nearbyRadius}`
+    pastSearch.current = `${trimmed}|${nearbyLat}|${nearbyLng}|${nearbyRadius}|${whenKey}`
     setPast([])
     setPastNext(null)
     setMoreLoading(false)
@@ -264,7 +265,8 @@ export default function SelectShowPage() {
     }, PAST_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [query, view, nearby.ready, nearbyLat, nearbyLng, nearbyRadius])
+    // `when` through whenKey: a year chip asks setlist.fm for that year.
+  }, [query, view, nearby.ready, nearbyLat, nearbyLng, nearbyRadius, whenKey])
 
   async function loadEarlier() {
     if (!pastNext || moreLoading) return

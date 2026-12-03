@@ -40,6 +40,16 @@ const LOOKBACK_YEARS = 5
 // "Show earlier shows" on /select-festival asks for the next ones.
 const PAGES_PER_LOAD = 2
 
+const PAGE_SIZE = 20
+
+// A load reads on until it has PAGES_PER_LOAD pages' worth of shows the
+// catalogue doesn't already have, up to this many pages in all. A busy
+// touring act's newest pages are mostly what the nightly sync captured
+// (Geese's first 40 setlists held 11 it didn't), so counting pages alone
+// left the show people were looking for - Geese at the Fonda, Oct 2025 - two
+// taps of "Show earlier shows" away.
+const MAX_PAGES_PER_LOAD = 5
+
 // An artist with fewer shows than this in the whole window, and none left
 // to page through, might not be what the query meant - see searchPastShows.
 const FEW_SHOWS = 10
@@ -165,7 +175,7 @@ async function call<T>(
 // orchestras before any show by The National - so the artist is settled
 // first: every exact match, or failing that the most relevant name that
 // starts with what was typed, for someone who stopped at "justin bieb".
-async function findArtists(query: string): Promise<Artist[]> {
+async function findArtists(query: string, { exactOnly = false } = {}): Promise<Artist[]> {
   const body = await call<{ artist?: Artist[] }>('/search/artists', { artistName: query, sort: 'relevance', p: '1' })
   if (!body || body === 'empty') return []
 
@@ -173,33 +183,58 @@ async function findArtists(query: string): Promise<Artist[]> {
   const artists = (body.artist ?? []).filter(a => a.mbid)
   const exact = artists.filter(a => looseName(a.name) === typed)
   if (exact.length > 0) return exact.slice(0, MAX_ARTISTS)
+  if (exactOnly) return []
   const partial = artists.find(a => looseName(a.name).startsWith(typed))
   return partial ? [partial] : []
 }
 
-// Pages [from, from + PAGES_PER_LOAD) of `path`, keeping the setlists inside
-// [since, until]. `more` says whether a later page could still hold some:
-// false once a page comes back short or runs past `since`. A request that
-// failed outright leaves `more` true, so asking again can still get there.
+// Pages of `path` from `from` on, keeping the setlists inside [since,
+// until], until PAGES_PER_LOAD pages' worth are ones `known` says the
+// catalogue doesn't have (see MAX_PAGES_PER_LOAD). `next` is the
+// page a later load starts from, null once a page comes back short or runs
+// past `since`. A request that failed outright leaves a `next`, so asking
+// again can still get there.
 async function readPages(
   path: string, params: Record<string, string>, from: number, since: string, until: string,
-): Promise<{ setlists: Setlist[]; more: boolean }> {
+  known?: (s: Setlist) => boolean,
+): Promise<{ setlists: Setlist[]; next: number | null }> {
   const found: Setlist[] = []
-  for (let page = from; page < from + PAGES_PER_LOAD; page++) {
+  let fresh = 0
+  let page = from
+  while (fresh < PAGES_PER_LOAD * PAGE_SIZE && page < from + MAX_PAGES_PER_LOAD) {
     const body = await call<{ setlist?: Setlist[] }>(path, { ...params, p: String(page) })
-    if (body === null) return { setlists: found, more: true }
-    if (body === 'empty') return { setlists: found, more: false }
+    if (body === null) return { setlists: found, next: page }
+    if (body === 'empty') return { setlists: found, next: null }
     const setlists = body.setlist ?? []
 
     for (const s of setlists) {
       const iso = isoFromSetlistDate(s.eventDate)
-      if (iso && iso >= since && iso <= until) found.push(s)
+      if (iso && iso >= since && iso <= until) {
+        found.push(s)
+        if (!known?.(s)) fresh++
+      }
     }
+    page++
 
     const oldest = setlists.length > 0 ? isoFromSetlistDate(setlists[setlists.length - 1].eventDate) : null
-    if (setlists.length < 20 || !oldest || oldest < since) return { setlists: found, more: false }
+    if (setlists.length < PAGE_SIZE || !oldest || oldest < since) return { setlists: found, next: null }
   }
-  return { setlists: found, more: true }
+  return { setlists: found, next: page }
+}
+
+// The query as an artist and a venue, for "geese fonda": the longest run of
+// leading words that names an artist exactly, and the rest as the room. Only
+// tried when the whole query names no artist, and only for a few words, so
+// it costs a request or two.
+const MAX_SPLIT_WORDS = 5
+async function splitArtistVenue(query: string): Promise<{ artists: Artist[]; venue: string } | null> {
+  const words = query.split(/\s+/).filter(Boolean)
+  if (words.length < 2 || words.length > MAX_SPLIT_WORDS) return null
+  for (let cut = words.length - 1; cut >= 1; cut--) {
+    const artists = await findArtists(words.slice(0, cut).join(' '), { exactOnly: true })
+    if (artists.length > 0) return { artists, venue: words.slice(cut).join(' ') }
+  }
+  return null
 }
 
 function lookbackStartIso(): string {
@@ -222,6 +257,12 @@ export interface PastShowSearch {
   // Narrows a venue search to one city, for a venue page: setlist.fm has
   // Fillmores in nine of them.
   city?: string | null
+  // The Log screen's year chip: only that year, read straight from
+  // setlist.fm's year filter rather than paged down to from today.
+  year?: string | null
+  // Whether the catalogue already has this show (the route's own dedupe).
+  // Pages of nothing but those don't use up a load - see readPages.
+  known?: (isoDate: string, artist: string) => boolean
 }
 
 export interface PastShowPage {
@@ -248,22 +289,45 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
   const value = query.trim()
   if (value.length < MIN_QUERY_LENGTH) return { shows: [], next: null }
 
-  const since = lookbackStartIso()
-  const until = windowEndIso()
+  const year = /^\d{4}$/.test(options.year ?? '') ? options.year! : null
+  const since = year && `${year}-01-01` > lookbackStartIso() ? `${year}-01-01` : lookbackStartIso()
+  const until = year && `${year}-12-31` < windowEndIso() ? `${year}-12-31` : windowEndIso()
+  if (since > until) return { shows: [], next: null }
   const cursor = parseCursor(options.cursor)
+  const known = options.known
+    ? (s: Setlist) => options.known!(isoFromSetlistDate(s.eventDate)!, s.artist.name)
+    : undefined
 
   let setlists: Setlist[] = []
   let next: string | null = null
+  let splitFound = false
 
   if (!cursor || cursor.kind === 'a') {
     const from = cursor?.page ?? 1
-    let more = false
-    for (const artist of await findArtists(value)) {
-      const read = await readPages(`/artist/${artist.mbid}/setlists`, {}, from, since, until)
-      setlists.push(...read.setlists)
-      more = more || read.more
+    let furthest: number | null = null
+    // "geese" is the artist; "geese fonda" is the artist at a room.
+    let artists = await findArtists(value)
+    let venue: string | null = null
+    if (artists.length === 0) {
+      const split = await splitArtistVenue(value)
+      if (split) ({ artists, venue } = split)
     }
-    if (more) next = `a:${from + PAGES_PER_LOAD}`
+    for (const artist of artists) {
+      // setlist.fm's setlist search takes an artist id with a year or a
+      // venue; the artist's own list is newest first with neither.
+      const filters: Record<string, string> = {}
+      if (year) filters.year = year
+      if (venue) filters.venueName = venue
+      const read = Object.keys(filters).length > 0
+        ? await readPages('/search/setlists', { artistMbid: artist.mbid, ...filters }, from, since, until, known)
+        : await readPages(`/artist/${artist.mbid}/setlists`, {}, from, since, until, known)
+      setlists.push(...read.setlists)
+      if (read.next != null) furthest = Math.max(furthest ?? 0, read.next)
+    }
+    if (furthest != null) next = `a:${furthest}`
+    // An artist at a room is a complete answer; the whole query isn't also
+    // a venue name.
+    splitFound = venue != null
   }
 
   // Then as a venue, when the artist search came to a handful of shows and
@@ -274,16 +338,17 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
   // name starts with what was typed are kept - "wiltern" is the Wiltern
   // Theatre, not everywhere with a similar word in it. From here on, pages
   // come from the venue search.
-  const fewFromArtist = !cursor && !next && setlists.length < FEW_SHOWS
+  const fewFromArtist = !cursor && !next && !splitFound && setlists.length < FEW_SHOWS
   if (cursor?.kind === 'v' || fewFromArtist) {
     const from = cursor?.page ?? 1
     const typed = looseName(value)
     const params: Record<string, string> = { venueName: value }
     if (options.city) params.cityName = options.city
-    const read = await readPages('/search/setlists', params, from, since, until)
+    if (year) params.year = year
+    const read = await readPages('/search/setlists', params, from, since, until, known)
     const atVenue = read.setlists.filter(s => looseName(s.venue.name).startsWith(typed))
     setlists = cursor ? atVenue : [...setlists, ...atVenue]
-    next = read.more ? `v:${from + PAGES_PER_LOAD}` : null
+    next = read.next != null ? `v:${read.next}` : null
   }
 
   // Two artists' shows arrive one after the other; the list reads by date.
