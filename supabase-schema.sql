@@ -1197,3 +1197,29 @@ begin
 end;
 $$;
 revoke all on function public.retire_email_accounts(date, boolean, text) from public, anon, authenticated;
+
+-- The admin page's account list (app/api/admin/stats). It used to ask auth's
+-- own list-users endpoint, which answered 500 when the database was short of
+-- memory; this reads the same columns straight from auth.users. Service role
+-- only: it returns every account's phone number.
+create or replace function public.admin_users()
+returns table (
+  id uuid,
+  phone text,
+  created_at timestamptz,
+  phone_confirmed_at timestamptz,
+  last_sign_in_at timestamptz,
+  signup_source text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select u.id, u.phone::text, u.created_at, u.phone_confirmed_at, u.last_sign_in_at,
+         u.raw_user_meta_data ->> 'signup_source'
+  from auth.users u
+  order by u.created_at, u.id
+$$;
+revoke all on function public.admin_users() from public, anon, authenticated;
+grant execute on function public.admin_users() to service_role;

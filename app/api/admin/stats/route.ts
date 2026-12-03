@@ -35,7 +35,32 @@ function startOfToday(): Date {
   return new Date(`${dayOf(now)}T00:00:00${offset || '+00:00'}`)
 }
 
+// The accounts, from public.admin_users() (end of supabase-schema.sql), which
+// reads auth.users directly. Auth's own list-users endpoint answered 500 when
+// the database was short of memory, so it is only the fallback for a project
+// that hasn't run that SQL yet.
 async function allUsers(): Promise<User[]> {
+  const users: User[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabaseAdmin().rpc('admin_users').range(from, from + PAGE - 1)
+    if (error) return allUsersFromAuth()
+    const rows = (data ?? []) as {
+      id: string; phone: string | null; created_at: string
+      phone_confirmed_at: string | null; last_sign_in_at: string | null; signup_source: string | null
+    }[]
+    users.push(...rows.map(r => ({
+      id: r.id,
+      phone: r.phone || undefined,
+      created_at: r.created_at,
+      phone_confirmed_at: r.phone_confirmed_at ?? undefined,
+      last_sign_in_at: r.last_sign_in_at ?? undefined,
+      user_metadata: r.signup_source ? { signup_source: r.signup_source } : {},
+    }) as unknown as User))
+    if (rows.length < PAGE) return users
+  }
+}
+
+async function allUsersFromAuth(): Promise<User[]> {
   const users: User[] = []
   for (let page = 1; page <= 250; page++) {
     const { data, error } = await supabaseAdmin().auth.admin.listUsers({ page, perPage: USERS_PAGE })
