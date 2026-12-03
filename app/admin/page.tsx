@@ -471,6 +471,25 @@ export default function AdminPage() {
         </Card>
 
         <section className="space-y-2">
+          <Label className="px-1">Latest sign-ups</Label>
+          <Card flat className="divide-y divide-ink/10">
+            {stats.latestSignups.map(s => (
+              <div key={s.id} className="px-3 py-2.5 flex items-center gap-1.5">
+                <p className="flex-1 min-w-0 text-[13px] truncate">
+                  {s.username
+                    ? <Link href={`/u/${s.username}`} className="font-semibold">@{s.username}</Link>
+                    : <span className="text-ink-muted">No username yet</span>}
+                </p>
+                <Chip compact>{s.method}</Chip>
+                {s.fromQr && <Chip compact active>QR</Chip>}
+                {s.unfinished && <Chip compact>No code</Chip>}
+                <span className="w-14 text-right text-[11px] text-ink-faint">{ago(s.createdAt, now)}</span>
+              </div>
+            ))}
+          </Card>
+        </section>
+
+        <section className="space-y-2">
           <Label className="px-1">Latest logs</Label>
           {stats.latestLogs.length === 0 ? (
             <EmptyState>No logs yet.</EmptyState>
@@ -502,25 +521,6 @@ export default function AdminPage() {
               </Card>
             )
           })}
-        </section>
-
-        <section className="space-y-2">
-          <Label className="px-1">Latest sign-ups</Label>
-          <Card flat className="divide-y divide-ink/10">
-            {stats.latestSignups.map(s => (
-              <div key={s.id} className="px-3 py-2.5 flex items-center gap-1.5">
-                <p className="flex-1 min-w-0 text-[13px] truncate">
-                  {s.username
-                    ? <Link href={`/u/${s.username}`} className="font-semibold">@{s.username}</Link>
-                    : <span className="text-ink-muted">No username yet</span>}
-                </p>
-                <Chip compact>{s.method}</Chip>
-                {s.fromQr && <Chip compact active>QR</Chip>}
-                {s.unfinished && <Chip compact>No code</Chip>}
-                <span className="w-14 text-right text-[11px] text-ink-faint">{ago(s.createdAt, now)}</span>
-              </div>
-            ))}
-          </Card>
         </section>
       </main>
     </div>

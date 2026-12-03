@@ -225,20 +225,47 @@ export async function GET(req: NextRequest) {
     const scans = events.filter(e => e.kind === 'scan')
     const visits = events.filter(e => e.kind === 'visit')
 
-    const newest = [...users].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, LATEST)
-    const { data: profiles } = await supabaseAdmin()
-      .from('profiles')
-      .select('id, username')
-      .in('id', newest.map(u => u.id))
-    const usernames = new Map((profiles ?? []).map(p => [p.id as string, p.username as string | null]))
-    const latestSignups: AdminSignup[] = newest.map(u => ({
-      id: u.id,
-      username: usernames.get(u.id) ?? null,
-      method: u.phone ? 'phone' : 'email',
-      fromQr: u.user_metadata?.signup_source === 'qr',
-      unfinished: !finished(u),
-      createdAt: u.created_at,
-    }))
+    // The newest accounts. From the full list when it loaded; when auth's
+    // list fails (it did, after the database ran out of memory) from the
+    // profiles table, asking auth for just those few accounts.
+    let latestSignups: AdminSignup[]
+    if (users.length > 0) {
+      const newest = [...users].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, LATEST)
+      const { data: profiles } = await supabaseAdmin()
+        .from('profiles')
+        .select('id, username')
+        .in('id', newest.map(u => u.id))
+      const usernames = new Map((profiles ?? []).map(p => [p.id as string, p.username as string | null]))
+      latestSignups = newest.map(u => ({
+        id: u.id,
+        username: usernames.get(u.id) ?? null,
+        method: u.phone ? 'phone' : 'email',
+        fromQr: u.user_metadata?.signup_source === 'qr',
+        unfinished: !finished(u),
+        createdAt: u.created_at,
+      }))
+    } else {
+      const { data: recent } = await supabaseAdmin()
+        .from('profiles')
+        .select('id, username, created_at')
+        .order('created_at', { ascending: false })
+        .limit(LATEST)
+      const found = await Promise.allSettled(
+        (recent ?? []).map(p => supabaseAdmin().auth.admin.getUserById(p.id as string)),
+      )
+      latestSignups = (recent ?? []).map((p, i) => {
+        const result = found[i]
+        const u = result.status === 'fulfilled' ? result.value.data?.user : null
+        return {
+          id: p.id as string,
+          username: (p.username as string | null) ?? null,
+          method: u ? (u.phone ? 'phone' : 'email') : 'phone',
+          fromQr: u?.user_metadata?.signup_source === 'qr',
+          unfinished: u ? !finished(u) : false,
+          createdAt: p.created_at as string,
+        }
+      })
+    }
 
     const stats: AdminStats = {
       generatedAt: new Date().toISOString(),
