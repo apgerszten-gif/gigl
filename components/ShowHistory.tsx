@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { ChevronDown, Pencil, Play, X } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
@@ -9,6 +10,7 @@ import { formatLongDate } from '@/lib/dates'
 import { isVideoUrl } from '@/lib/media'
 import { festivalNameOf } from '@/lib/festivals'
 import { WithLine } from '@/components/TagDisplay'
+import { MediaViewer } from '@/components/MediaViewer'
 import {
   ArtistPhoto, Card, Chip, EmptyState, Label, Place, PullQuote, Segmented, Stars, fieldInput, inputBox, placeOf,
 } from '@/components/ui'
@@ -417,12 +419,20 @@ function TimelineEntry({ log, photo, media, people, href, editHref }: {
 const STRIP_MAX = 3
 
 function MediaStrip({ urls }: { urls: string[] }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const close = useCallback(() => setOpen(null), [])
   const shown = urls.slice(0, STRIP_MAX)
   const more = urls.length - shown.length
   return (
     <div className="flex gap-1.5">
       {shown.map((url, i) => (
-        <div key={url} className="relative w-[72px] h-[72px] flex-shrink-0 rounded-card border-1.5 border-ink overflow-hidden bg-paper">
+        <button
+          type="button"
+          key={url}
+          onClick={() => setOpen(i)}
+          aria-label={urls.length > 1 ? `Open photo ${i + 1} of ${urls.length}` : 'Open photo'}
+          className="relative w-[72px] h-[72px] flex-shrink-0 rounded-card border-1.5 border-ink overflow-hidden bg-paper cursor-zoom-in"
+        >
           {isVideoUrl(url) ? (
             <>
               <video src={url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
@@ -438,8 +448,9 @@ function MediaStrip({ urls }: { urls: string[] }) {
               +{more}
             </span>
           )}
-        </div>
+        </button>
       ))}
+      {open !== null && createPortal(<MediaViewer urls={urls} start={open} onClose={close} />, document.body)}
     </div>
   )
 }

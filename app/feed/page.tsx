@@ -15,6 +15,7 @@ import { BattleModeCard } from '@/components/BattleModeCard'
 import { useBattleMode } from '@/lib/battleMode'
 import { ReactionBar } from '@/components/ReactionBar'
 import { CommentsModal } from '@/components/CommentsModal'
+import { LikersSheet } from '@/components/LikersSheet'
 import { ContentMenu } from '@/components/ContentMenu'
 import { ReviewText, WithLine } from '@/components/TagDisplay'
 import { AppHeader } from '@/components/AppHeader'
@@ -111,6 +112,8 @@ function FeedInner() {
   const [myLikes, setMyLikes]             = useState<Record<string, boolean>>({})
   const [commentDeltas, setCommentDeltas] = useState<Record<string, { delta: number; at: number }>>({})
   const [activeComments, setActiveComments] = useState<string | null>(null)
+  const [activeLikers, setActiveLikers] = useState<string | null>(null)
+  const closeLikers = useCallback(() => setActiveLikers(null), [])
   // Your own review, being sent to friends (components/ShareReviewSheet.tsx).
   const [sharing, setSharing]             = useState<SharedReview | null>(null)
   const closeShare = useCallback(() => setSharing(null), [])
@@ -522,6 +525,7 @@ function FeedInner() {
                 likedByMe={itemInteractions.likedByMe}
                 commentCount={itemInteractions.commentCount}
                 onToggleLike={() => toggleLike(item)}
+                onOpenLikers={() => setActiveLikers(item.id)}
                 onOpenComments={() => setActiveComments(item.id)}
               />
             </Card>
@@ -535,6 +539,8 @@ function FeedInner() {
       <WrappedFlow nearby={nearby} />
 
       {sharing && <ShareReviewSheet review={sharing} onClose={closeShare} />}
+
+      {activeLikers && <LikersSheet loggedShowId={activeLikers} onClose={closeLikers} />}
 
       {activeComments && (
         <CommentsModal
