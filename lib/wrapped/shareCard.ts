@@ -31,10 +31,14 @@ export interface ShareCardData {
   shows: ShareCardShow[]
   // Up to MAX_TOP, in Wrapped's order.
   top:   ShareCardArtist[]
+  // Top artists they haven't seen live, in Wrapped's order: listed dimmed
+  // under the shows on the "seen" card so it isn't just one or two names.
+  rest:  string[]
 }
 
 export const MAX_SHOWS = 4
 export const MAX_TOP = 5
+export const MAX_REST = 8
 const MAX_TEXT = 60
 
 export const SHARE_LINK = 'https://www.gigl.space'
@@ -69,9 +73,10 @@ export function readShareCard(kind: string | null, raw: string | null): { kind: 
     const status: ShareCardArtist['status'] = entry?.status === 'live' || entry?.status === 'going' ? entry.status : ''
     return [{ artist, status }]
   })
+  const rest = (Array.isArray(input.rest) ? input.rest : []).slice(0, MAX_REST).map(clean).filter(Boolean)
   const total = typeof input.total === 'number' && input.total >= 0 && input.total <= 99 ? Math.round(input.total) : shows.length
 
   if (kind === 'seen' && shows.length === 0) return null
   if (kind === 'top' && top.length === 0) return null
-  return { kind, data: { total, shows, top } }
+  return { kind, data: { total, shows, top, rest } }
 }

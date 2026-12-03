@@ -22,7 +22,7 @@ import { WrappedPopup } from './WrappedPopup'
 import { WrappedUpload } from './WrappedUpload'
 import { WrappedLogSheet } from './WrappedLogSheet'
 import { WrappedShare } from './WrappedShare'
-import { MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
+import { MAX_REST, MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
 import { CheckArtists, FlowScreen, ResultsFooter, WrappedResults, type ArtistCounts, type PlaceFilter, type ResultsTab } from './WrappedScreens'
 import { btnPrimary } from '@/components/ui'
 
@@ -478,6 +478,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
         venue:  [s.venue, s.city].filter(Boolean).join(', '),
         rank:   rankOf(s.wrappedArtist),
       })),
+      rest: tickedArtists.filter(a => !seen.has(a.name)).slice(0, MAX_REST).map(a => a.name),
       top: tickedArtists.slice(0, MAX_TOP).map(a => ({
         artist: a.name,
         status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,
