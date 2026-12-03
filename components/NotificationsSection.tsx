@@ -39,6 +39,7 @@ const KIND_ICONS: Record<Notification['kind'], LucideIcon> = {
   follow:  UserPlus,
   like:    Heart,
   comment: MessageCircle,
+  mention: AtSign,
   tag:     AtSign,
   show:    CalendarDays,
 }
@@ -298,6 +299,14 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
         </>
       )
       break
+    case 'mention':
+      text = (
+        <>
+          <Handle person={item.actor} /> mentioned you on <b className="font-semibold text-ink">{item.log.artistName}</b>:{' '}
+          <span className="text-ink-muted">&ldquo;{item.body}&rdquo;</span>
+        </>
+      )
+      break
     case 'tag':
       text = <><Handle person={item.actor} /> tagged you at <b className="font-semibold text-ink">{item.log.artistName}</b></>
       break
@@ -332,6 +341,7 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
       main = <Link href={username ? reviewPath(username, item.log.artistId) : `/artist/${encodeURIComponent(item.log.artistId)}`} className={mainClass}>{body}</Link>
       break
     case 'comment':
+    case 'mention':
       main = <button type="button" onClick={() => onOpenComments(item.log.id)} className={mainClass}>{body}</button>
       break
     case 'tag':

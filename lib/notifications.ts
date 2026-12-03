@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from './supabase/client'
 import { localIso } from './dates'
+import { mentionedUsernames } from './tags'
 
 // Notifications: the list on You (components/NotificationsSection.tsx) and
 // the count on the dock's You tab (components/BottomNav.tsx).
@@ -14,6 +15,7 @@ import { localIso } from './dates'
 //   - a new follower                     follows
 //   - likes on one of your logs          show_likes, grouped per log
 //   - a comment on one of your logs      show_comments
+//   - @you in someone else's comment     show_comments (body names your @username)
 //   - someone tagged you in their log    show_tags
 //   - a show you saved is tomorrow, or tonight   saved_shows
 //
@@ -61,6 +63,7 @@ export type Notification =
   | (Base & { kind: 'follow';  actor: NotificationPerson; followingBack: boolean })
   | (Base & { kind: 'like';    actors: NotificationPerson[]; total: number; log: NotificationLog })
   | (Base & { kind: 'comment'; actor: NotificationPerson; body: string; log: NotificationLog })
+  | (Base & { kind: 'mention'; actor: NotificationPerson; body: string; log: NotificationLog })
   | (Base & { kind: 'tag';     actor: NotificationPerson; log: NotificationLog })
   | (Base & { kind: 'show';    show: NotificationShow; when: 'tonight' | 'tomorrow' })
 
@@ -127,8 +130,9 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
   const tomorrowIso = localIso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1))
   const logJoin = 'logged_shows!inner(id, user_id, artist_id, artist_name)'
 
-  const [seenAt, blocks, follows, likes, comments, tags, saved] = await Promise.all([
+  const [seenAt, me, blocks, follows, likes, comments, tags, saved] = await Promise.all([
     readSeenAt(userId),
+    supabase.from('profiles').select('username').eq('id', userId).maybeSingle(),
     supabase.from('blocks').select('blocked_id').eq('blocker_id', userId),
     supabase.from('follows').select('follower_id, created_at')
       .eq('following_id', userId).neq('follower_id', userId).gte('created_at', since)
@@ -147,8 +151,17 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
       .gte('show_date', todayIso).lte('show_date', tomorrowIso),
   ])
 
+  // Comments that @ you on other people's logs. ilike is only a first cut
+  // ("@alex" also matches "@alexander"); the exact check is below.
+  const myName = ((me.data?.username as string | undefined) ?? '').toLowerCase()
+  const mentions = myName
+    ? await supabase.from('show_comments').select(`id, user_id, body, created_at, ${logJoin}`)
+        .ilike('body', `%@${myName}%`).neq('user_id', userId).neq('logged_shows.user_id', userId)
+        .gte('created_at', since).order('created_at', { ascending: false }).limit(ROW_LIMIT)
+    : { data: [] as never[], error: null }
+
   // One kind failing costs only that kind.
-  for (const [name, res] of Object.entries({ blocks, follows, likes, comments, tags, saved })) {
+  for (const [name, res] of Object.entries({ blocks, follows, likes, comments, mentions, tags, saved })) {
     if (res.error) console.error(`notifications: ${name} failed:`, res.error.message)
   }
 
@@ -165,6 +178,11 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
     const log = embeddedLog(row.logged_shows)
     return log && !blocked.has(row.user_id) ? [{ id: row.id as string, user_id: row.user_id as string, body: row.body as string, created_at: row.created_at as string, log }] : []
   })
+  const mentionRows = ((mentions.data ?? []) as unknown as { id: string; user_id: string; body: string; created_at: string; logged_shows: unknown }[]).flatMap(row => {
+    const log = embeddedLog(row.logged_shows)
+    return log && !blocked.has(row.user_id) && !blocked.has(log.user_id) && mentionedUsernames(row.body).includes(myName)
+      ? [{ id: row.id, user_id: row.user_id, body: row.body, created_at: row.created_at, log }] : []
+  })
   const tagRows = (tags.data ?? []).flatMap(row => {
     const log = embeddedLog(row.logged_shows)
     return log && !blocked.has(log.user_id) ? [{ created_at: row.created_at as string, log }] : []
@@ -174,6 +192,7 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
     ...followRows.map(row => row.follower_id as string),
     ...likeRows.map(row => row.user_id),
     ...commentRows.map(row => row.user_id),
+    ...mentionRows.map(row => row.user_id),
     ...tagRows.map(row => row.log.user_id),
   ]))
   const followerIds = followRows.map(row => row.follower_id as string)
@@ -218,6 +237,12 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
     const actor = byId.get(row.user_id)
     if (!actor) continue
     items.push({ kind: 'comment', key: `comment:${row.id}`, at: row.created_at, unseen: isNew(row.created_at), actor, body: row.body, log: toLog(row.log) })
+  }
+
+  for (const row of mentionRows) {
+    const actor = byId.get(row.user_id)
+    if (!actor) continue
+    items.push({ kind: 'mention', key: `mention:${row.id}`, at: row.created_at, unseen: isNew(row.created_at), actor, body: row.body, log: toLog(row.log) })
   }
 
   for (const row of tagRows) {
