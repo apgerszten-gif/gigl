@@ -16,6 +16,11 @@ import { markInvocation, timeMark } from '@/lib/queryTiming'
 // until the next deploy — force per-request rendering since the underlying
 // data changes as soon as anyone logs a show.
 export const dynamic = 'force-dynamic'
+// force-dynamic only re-renders the page. In Next 14.2 the Supabase reads
+// inside it were still kept in the Data Cache forever, so Rankings went on
+// listing logs deleted weeks earlier (the retired email accounts' Lollapalooza
+// and Outside Lands sets) and missed every rating made since.
+export const fetchCache = 'default-no-store'
 
 interface Props { searchParams: { view?: string | string[]; by?: string | string[]; filter?: string | string[] } }
 
