@@ -410,11 +410,14 @@ function LogShowInner() {
     // Queue the rating locally before anything else touches the network.
     // From this line on, the rating itself can't be lost to a dropped
     // connection — everything below is best-effort.
+    // Media already on the log stays; anything still to upload joins it once
+    // it lands (uploadMedia below), so this early save can't wipe it.
+    const keptMedia = media.filter(m => !m.file).map(m => m.url)
     enqueuePendingLog({
       ...draft,
       user_id:    userId,
-      photo_url:  null,
-      media_urls: null,
+      photo_url:  keptMedia[0] ?? null,
+      media_urls: keptMedia.length > 0 ? keptMedia : null,
       emoji:      deriveLegacyEmoji(score),
     }, tagIds)
     // Safely queued under a real account now, so a signed-out draft of it
@@ -433,60 +436,6 @@ function LogShowInner() {
       }
     }
 
-    // Best-effort media upload — if this fails, the rating above is already
-    // safe; the show is logged without that photo/video, and they're told so
-    // before leaving this screen (they can attach it again by editing).
-    const mediaUrls: string[] = []
-    const failed: MediaItem[] = []
-    let failureReason = ''
-    for (const item of media) {
-      if (item.file) {
-        try {
-          const ext = (item.file.name.split('.').pop() || (item.isVideo ? 'mp4' : 'jpg')).toLowerCase()
-          // An iPhone can hand over a file with no type; storage then guesses
-          // and may refuse it, so say what it is.
-          const contentType = item.file.type || (item.isVideo ? (ext === 'mov' ? 'video/quicktime' : 'video/mp4') : 'image/jpeg')
-          const path = `${userId}/${artistId}-${Date.now()}-${mediaUrls.length}.${ext}`
-          // A phone connection drops mid-upload more often than it refuses
-          // one, so try up to three times before giving up.
-          let uploadError: { message: string } | null = null
-          for (let attempt = 0; attempt < 3; attempt++) {
-            if (attempt > 0) await new Promise(r => setTimeout(r, 1500 * attempt))
-            try {
-              const res = await timeQuery(`log-show:media-upload(${item.file.size}b)`, supabase.storage
-                .from('show-photos')
-                .upload(path, item.file, { upsert: true, contentType }))
-              uploadError = res.error
-            } catch (e) {
-              uploadError = { message: (e as Error)?.message || 'the upload was interrupted' }
-            }
-            if (!uploadError) break
-          }
-          if (uploadError) throw uploadError
-          const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
-          mediaUrls.push(urlData.publicUrl)
-        } catch (err) {
-          console.error('log-show: media upload failed:', err)
-          failureReason = (err as { message?: string })?.message ?? ''
-          failed.push(item)
-        }
-      } else {
-        mediaUrls.push(item.url)
-      }
-    }
-    enqueuePendingLog({
-      ...draft,
-      user_id:    userId,
-      photo_url:  mediaUrls[0] ?? null,
-      media_urls: mediaUrls.length > 0 ? mediaUrls : null,
-      emoji:      deriveLegacyEmoji(score),
-    }, tagIds)
-
-    if (failed.length > 0) {
-      const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
-      alert(`Your rating is saved, but ${what} didn't upload${failureReason ? ` (${failureReason})` : ''}. Check your connection and add it again by editing this log.`)
-    }
-
     let isFirstShow = false
     if (!existingId) {
       try {
@@ -502,6 +451,69 @@ function LogShowInner() {
     // this on the critical path; festival wifi is exactly the case this
     // queue exists for.
     void flushPendingLogs()
+    if (media.some(m => m.file)) void uploadMedia()
+
+    // The rating is queued; the video is the slow part (tens of megabytes
+    // over a phone connection), so it uploads after the screen has moved on
+    // and re-queues the log with its address once it lands. Waiting for it
+    // here is what made saving take forever.
+    async function uploadMedia() {
+      // Best-effort media upload — if this fails, the rating above is already
+      // safe; the show is logged without that photo/video, and they're told so
+      // before leaving this screen (they can attach it again by editing).
+      const mediaUrls: string[] = []
+      const failed: MediaItem[] = []
+      let failureReason = ''
+      for (const item of media) {
+        if (item.file) {
+          try {
+            const ext = (item.file.name.split('.').pop() || (item.isVideo ? 'mp4' : 'jpg')).toLowerCase()
+            // An iPhone can hand over a file with no type; storage then guesses
+            // and may refuse it, so say what it is.
+            const contentType = item.file.type || (item.isVideo ? (ext === 'mov' ? 'video/quicktime' : 'video/mp4') : 'image/jpeg')
+            const path = `${userId}/${artistId}-${Date.now()}-${mediaUrls.length}.${ext}`
+            // A phone connection drops mid-upload more often than it refuses
+            // one, so try up to three times before giving up.
+            let uploadError: { message: string } | null = null
+            for (let attempt = 0; attempt < 3; attempt++) {
+              if (attempt > 0) await new Promise(r => setTimeout(r, 1500 * attempt))
+              try {
+                const res = await timeQuery(`log-show:media-upload(${item.file.size}b)`, supabase.storage
+                  .from('show-photos')
+                  .upload(path, item.file, { upsert: true, contentType }))
+                uploadError = res.error
+              } catch (e) {
+                uploadError = { message: (e as Error)?.message || 'the upload was interrupted' }
+              }
+              if (!uploadError) break
+            }
+            if (uploadError) throw uploadError
+            const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
+            mediaUrls.push(urlData.publicUrl)
+          } catch (err) {
+            console.error('log-show: media upload failed:', err)
+            failureReason = (err as { message?: string })?.message ?? ''
+            failed.push(item)
+          }
+        } else {
+          mediaUrls.push(item.url)
+        }
+      }
+      enqueuePendingLog({
+        ...draft,
+        user_id:    userId,
+        photo_url:  mediaUrls[0] ?? null,
+        media_urls: mediaUrls.length > 0 ? mediaUrls : null,
+        emoji:      deriveLegacyEmoji(score),
+      }, tagIds)
+
+      if (failed.length > 0) {
+        const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
+        alert(`Your rating is saved, but ${what} didn't upload${failureReason ? ` (${failureReason})` : ''}. Check your connection and add it again by editing this log.`)
+      }
+      void flushPendingLogs()
+    }
+
 
     // The tenth log unlocks Battle Mode (a trigger flips
     // profiles.battle_mode_unlocked), and nothing marks it here: a pop-up

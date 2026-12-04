@@ -88,6 +88,9 @@ function saveLogPlace(supabase: ReturnType<typeof createClient>, logId: string, 
 }
 
 let flushing = false
+// Asked for again while a flush was running (a video finishing its upload
+// re-queues its log): go round once more instead of dropping the request.
+let flushAgain = false
 
 // Attempts to sync every queued rating to Supabase. Safe to call repeatedly
 // (on save, app foreground, reconnect, mount) — no-ops if a flush is already
@@ -95,9 +98,11 @@ let flushing = false
 // queued for the next trigger rather than being dropped; resilientFetch
 // already retries transient network failures within a single attempt here.
 export async function flushPendingLogs(): Promise<void> {
-  if (flushing) return
+  if (flushing) { flushAgain = true; return }
   flushing = true
   try {
+   do {
+    flushAgain = false
     const supabase = createClient()
     for (const entry of readQueue()) {
       const { data, error } = await supabase
@@ -117,6 +122,7 @@ export async function flushPendingLogs(): Promise<void> {
         writeQueue(readQueue().filter(q => q.localId !== entry.localId))
       }
     }
+   } while (flushAgain)
   } finally {
     flushing = false
   }
