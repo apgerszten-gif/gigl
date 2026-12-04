@@ -1,0 +1,27 @@
+{
+  "id": "m3f-2026",
+  "name": "M3F Fest 2026",
+  "venue": "M3F Fest",
+  "city": "Phoenix",
+  "state": "AZ",
+  "lat": 33.4985,
+  "lng": -112.0688,
+  "emoji": "🎪",
+  "sources": [
+    "https://azbigmedia.com/lifestyle/things-to-know-before-you-go-to-m3f-music-festival/",
+    "https://www.festivaldust.com/festivals/m3f-2026-phoenixaz"
+  ],
+  "notes": "Steele Indian School Park. Set times as published before the festival; the two sources agree on every act's day. setlist.fm files these sets under 'McDowell Mountain Music Fest'.",
+  "days": [
+    { "isoDate": "2026-03-06", "artists": [
+      "The Kaleidoscope Kid", "Rio Kosta", "Peachy Keen", "thxbby", "RaeCola", "La Roux", "Mild Minds",
+      "Cuco", "Big Wild", "Neil Frances", "Artemas", "Jigitz", "Chris Lorenzo", "TOKiMONSTA",
+      "Magdalena Bay", "Peggy Gou"
+    ] },
+    { "isoDate": "2026-03-07", "artists": [
+      "Avery Cochrane", "Tommy Toole", "HOSTEL", "After", "Barrett", "Dora Jar", "BrickNasty",
+      "Country Night", "Nimino", "KOL", "SEESOOOOO", "The Knocks", "Elderbrook", "Loukeman",
+      "Daily Bread", "salute", "Polo & Pan", "2hollis", "Of The Trees", "Mau P"
+    ] }
+  ]
+}

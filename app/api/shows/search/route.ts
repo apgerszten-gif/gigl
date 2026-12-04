@@ -3,6 +3,7 @@ import { followedUpcoming, searchStoredShows, upcomingShows, type FollowedVenue 
 import { readNearby } from '@/lib/shows/nearby'
 import { artistPhotos } from '@/lib/shows/artistImageSync'
 import { retainStartIso, windowEndIso } from '@/lib/dates'
+import type { Show } from '@/lib/ticketmaster'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -48,6 +49,9 @@ function readFollowed(params: URLSearchParams): { artists: string[]; venues: Fol
   })
   return { artists, venues }
 }
+
+// Matches outside Near me returned beside a typed search (see below).
+const ELSEWHERE_LIMIT = 8
 
 // Shows per page of the Upcoming list.
 const UPCOMING_LIMIT = 50
@@ -118,17 +122,30 @@ export async function GET(req: NextRequest) {
     const page = following
       ? { shows: await followedUpcoming({ ...readFollowed(req.nextUrl.searchParams), ...upcomingRange, nearby }), next: null }
       : upcoming ? await upcomingShows(q, { nearby, offset, limit: UPCOMING_LIMIT, ...upcomingRange }) : null
-    const shows = page ? page.shows : await searchStoredShows(q, { nearby, range: pastRange, today: req.nextUrl.searchParams.get('today') })
+    const today = req.nextUrl.searchParams.get('today')
+    const shows = page ? page.shows : await searchStoredShows(q, { nearby, range: pastRange, today })
     const next = page ? { next: page.next } : {}
+
+    // A typed search with Near me (or a city) on also answers with the
+    // matches outside it, a handful, which the Log screen lists apart as
+    // "Elsewhere": a festival out of town is otherwise invisible to someone
+    // searching for it from home, and Near me is on by default.
+    const extra: { elsewhere?: Show[] } = {}
+    if (!page && nearby && q.trim()) {
+      const near = new Set(shows.map(s => s.id))
+      const everywhere = await searchStoredShows(q, { range: pastRange, today, limit: ELSEWHERE_LIMIT + shows.length })
+      extra.elsewhere = everywhere.filter(s => !near.has(s.id)).slice(0, ELSEWHERE_LIMIT)
+    }
 
     // About one catalogue row in twelve came without a photo on its event.
     // The artist often has one from another listing, or on Ticketmaster.
-    const unphotographed = shows.filter(s => !s.imageUrl).map(s => s.artist)
+    const unphotographed = [...shows, ...(extra.elsewhere ?? [])].filter(s => !s.imageUrl).map(s => s.artist)
     if (unphotographed.length > 0) {
       const photo = await artistPhotos(unphotographed, PHOTO_LOOKUPS)
-      return NextResponse.json({ shows: shows.map(s => (s.imageUrl ? s : { ...s, imageUrl: photo(s.artist) })), ...next })
+      const withPhoto = (list: Show[]) => list.map(s => (s.imageUrl ? s : { ...s, imageUrl: photo(s.artist) }))
+      return NextResponse.json({ shows: withPhoto(shows), ...next, ...(extra.elsewhere ? { elsewhere: withPhoto(extra.elsewhere) } : {}) })
     }
-    return NextResponse.json({ shows, ...next })
+    return NextResponse.json({ shows, ...next, ...extra })
   } catch (err) {
     console.error('shows/search failed:', err)
     return NextResponse.json({ error: 'Show search is temporarily unavailable.' }, { status: 502 })

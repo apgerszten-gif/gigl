@@ -253,6 +253,10 @@ export interface PastShowSearch {
 
 export interface PastShowPage {
   shows: Show[]
+  // With `nearby`, the shows outside it, for the Log screen's "Elsewhere"
+  // list: the same pages were read either way, so they cost nothing, and an
+  // out-of-town festival is otherwise invisible to someone searching at home.
+  elsewhere: Show[]
   // Pass back as `cursor` for older shows; null when there are none.
   next:  string | null
 }
@@ -273,12 +277,12 @@ function parseCursor(cursor: string | null | undefined): { kind: 'a' | 'v'; page
 // only ever adds to what the catalogue found.
 export async function searchPastShows(query: string, options: PastShowSearch = {}): Promise<PastShowPage> {
   const value = query.trim()
-  if (value.length < MIN_QUERY_LENGTH) return { shows: [], next: null }
+  if (value.length < MIN_QUERY_LENGTH) return { shows: [], elsewhere: [], next: null }
 
   const year = /^\d{4}$/.test(options.year ?? '') ? options.year! : null
   const since = year && `${year}-01-01` > lookbackStartIso() ? `${year}-01-01` : lookbackStartIso()
   const until = year && `${year}-12-31` < windowEndIso() ? `${year}-12-31` : windowEndIso()
-  if (since > until) return { shows: [], next: null }
+  if (since > until) return { shows: [], elsewhere: [], next: null }
   const cursor = parseCursor(options.cursor)
 
   let setlists: Setlist[] = []
@@ -339,6 +343,7 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
 
   const seen = new Set<string>()
   const shows: Show[] = []
+  const elsewhere: Show[] = []
   for (const s of setlists) {
     const isoDate = isoFromSetlistDate(s.eventDate)!
     const id = showId(s, isoDate)
@@ -350,11 +355,12 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
       ? distanceInMiles(options.nearby.centre, { lat: coords.lat, lng: coords.long })
       : undefined
     // Near me filters on the city's centre - setlist.fm places venues no
-    // closer than that - and drops a show it can't place at all.
-    if (options.nearby && (distanceMiles == null || distanceMiles > options.nearby.radiusMiles)) continue
+    // closer than that - and sets a show it can't place at all aside with
+    // the far ones.
+    const outside = options.nearby != null && (distanceMiles == null || distanceMiles > options.nearby.radiusMiles)
 
     const country = s.venue.city.country.code
-    shows.push({
+    ;(outside ? elsewhere : shows).push({
       id,
       artist:   s.artist.name,
       venue:    s.venue.name,
@@ -369,7 +375,7 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
       distanceMiles,
     })
   }
-  return { shows, next }
+  return { shows, elsewhere, next }
 }
 
 // ── Shows on a night in a city ───────────────────────────────────────────────
