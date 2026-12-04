@@ -482,13 +482,12 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
           date:   s.isoDate ?? '',
           artist: s.artist,
           venue:  [s.venue, s.city].filter(Boolean).join(', '),
-          rank:   rankOf(s.wrappedArtist),
           stars:  log.performance_rating && log.venue_rating ? computeShowScore(log.performance_rating, log.venue_rating) : null,
         }
       }),
       rest: wrappedArtists.filter(a => !seen.has(a.name)).slice(0, MAX_REST).map(a => a.name),
     }
-  }, [match, logs, ticked, wrappedArtists, rankOf])
+  }, [match, logs, ticked, wrappedArtists])
 
   function done() {
     // Finished: it stops coming back this season (on this phone, and on the

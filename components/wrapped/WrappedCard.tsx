@@ -186,7 +186,6 @@ function buildShareData(
       date:   l.show_date ?? '',
       artist: artists.find(a => byArtist(l.artist_name, a)) ?? l.artist_name,
       venue:  [l.venue, l.city].filter(Boolean).join(', '),
-      rank:   saved.artists.findIndex(a => byArtist(l.artist_name, a.name)) + 1 || null,
       stars:  l.performance_rating != null && l.venue_rating != null ? computeShowScore(l.performance_rating, l.venue_rating) : null,
     })),
     rest: artists.filter(a => !seen.has(a)).slice(0, MAX_REST),
