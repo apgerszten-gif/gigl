@@ -5,16 +5,21 @@
 // fillmore" are the same room. Comparing on this key rather than on the raw
 // string is what stops the catalogue growing four spellings of one thing.
 //
-// Deliberately conservative - it folds case, accents and whitespace and
-// nothing else. Stripping punctuation as well would merge "Godspeed You!
-// Black Emperor" with a hypothetical "Godspeed You Black Emperor", which is
-// probably right, but it would also merge names that genuinely differ by a
-// comma. Left alone until a real collision argues otherwise.
+// Deliberately conservative - it folds case, accents, whitespace and the
+// curly quotes phones type in place of ' and " (iOS's smart punctuation
+// turns "O'Flynn" into "O’Flynn", which then matched nothing spelled the
+// plain way), and nothing else. Stripping punctuation as well would merge
+// "Godspeed You! Black Emperor" with a hypothetical "Godspeed You Black
+// Emperor", which is probably right, but it would also merge names that
+// genuinely differ by a comma. Left alone until a real collision argues
+// otherwise.
 export function nameKey(name: string): string {
   return name
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')   // drop accents: "Rüfüs" -> "rufus"
     .toLowerCase()
+    .replace(/[‘’‚ʼ`]/g, "'")   // curly apostrophes: "O’Flynn" -> "o'flynn"
+    .replace(/[“”„]/g, '"')
     .replace(/\s+/g, ' ')
     .trim()
 }
