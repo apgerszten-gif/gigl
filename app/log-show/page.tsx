@@ -423,19 +423,24 @@ function LogShowInner() {
     // before leaving this screen (they can attach it again by editing).
     const mediaUrls: string[] = []
     const failed: MediaItem[] = []
+    let failureReason = ''
     for (const item of media) {
       if (item.file) {
         try {
-          const ext = item.file.name.split('.').pop()
+          const ext = (item.file.name.split('.').pop() || (item.isVideo ? 'mp4' : 'jpg')).toLowerCase()
+          // An iPhone can hand over a file with no type; storage then guesses
+          // and may refuse it, so say what it is.
+          const contentType = item.file.type || (item.isVideo ? (ext === 'mov' ? 'video/quicktime' : 'video/mp4') : 'image/jpeg')
           const path = `${userId}/${artistId}-${Date.now()}-${mediaUrls.length}.${ext}`
           const { error: uploadError } = await timeQuery(`log-show:media-upload(${item.file.size}b)`, supabase.storage
             .from('show-photos')
-            .upload(path, item.file, { upsert: true }))
+            .upload(path, item.file, { upsert: true, contentType }))
           if (uploadError) throw uploadError
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
           mediaUrls.push(urlData.publicUrl)
         } catch (err) {
           console.error('log-show: media upload failed:', err)
+          failureReason = (err as { message?: string })?.message ?? ''
           failed.push(item)
         }
       } else {
@@ -452,7 +457,7 @@ function LogShowInner() {
 
     if (failed.length > 0) {
       const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
-      alert(`Your rating is saved, but ${what} didn't upload. Check your connection and add it again by editing this log.`)
+      alert(`Your rating is saved, but ${what} didn't upload${failureReason ? ` (${failureReason})` : ''}. Check your connection and add it again by editing this log.`)
     }
 
     let isFirstShow = false
@@ -570,7 +575,7 @@ function LogShowInner() {
             {media.map((item, i) => (
               <div key={i} className="relative flex-shrink-0">
                 {item.isVideo ? (
-                  <video src={item.url} muted playsInline className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
+                  <video src={`${item.url}#t=0.1`} muted playsInline preload="metadata" className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
                 ) : (
                   <img src={item.url} alt="" className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
                 )}
