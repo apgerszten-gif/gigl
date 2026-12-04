@@ -403,7 +403,7 @@ function FeedInner() {
   ])
 
   // One log's card: in the Feed, and on its own in the open review.
-  function renderCard(item: GlobalLog, key: string) {
+  function renderCard(item: GlobalLog, key: string, large = false) {
     const name      = item.artist_name ?? 'Unknown'
     const isMe      = item.user_id === user?.id
     const username  = item.username ?? 'anonymous'
@@ -419,14 +419,14 @@ function FeedInner() {
     const itemInteractions = interactionsOf(item)
 
     return (
-      <Card key={key} className="overflow-hidden">
+      <Card key={key} className={large ? 'overflow-hidden flex flex-col min-h-[80dvh]' : 'overflow-hidden'}>
         {mediaUrls.length > 0 && (
           <div className="border-b-1.5 border-ink">
-            <MediaGrid urls={mediaUrls} maxHeight={170} />
+            <MediaGrid urls={mediaUrls} maxHeight={large ? '52dvh' : 170} wide={large} />
           </div>
         )}
 
-        <div className="px-3.5 pt-2.5 pb-2.5 space-y-1.5">
+        <div className={`px-3.5 pt-2.5 pb-2.5 space-y-1.5${large ? ' flex-1' : ''}`}>
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <Link href={profileHref} aria-label={`@${username}`} className="flex-shrink-0">
@@ -631,7 +631,7 @@ function FeedInner() {
           ) : openReview === 'missing' ? (
             <EmptyState>This review isn&apos;t on Gigl any more.</EmptyState>
           ) : (
-            renderCard(openReview, `open-${openReview.id}`)
+            renderCard(openReview, `open-${openReview.id}`, true)
           )}
         </ReviewPopup>
       )}
