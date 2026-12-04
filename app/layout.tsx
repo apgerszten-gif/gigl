@@ -46,13 +46,13 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem('gigl-theme');if(t==='dark'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // data-theme is changed before paint by the script below, so it differs
-    // from the server's HTML on purpose.
-    <html lang="en" data-theme="light" suppressHydrationWarning className={`${fraunces.variable} ${instrumentSans.variable} ${alfaSlab.variable} ${courierPrime.variable}`}>
+    // Dark by default so a first visit never flashes light; the script below
+    // may change it before paint, so it can differ from the server's HTML.
+    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${fraunces.variable} ${instrumentSans.variable} ${alfaSlab.variable} ${courierPrime.variable}`}>
       <head>
-        <meta name="theme-color" content="#EDE3D0" />
+        <meta name="theme-color" content="#1B1612" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black" />
         {/* The look this phone last saw, applied before first paint
             (lib/theme-setting.ts). */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
