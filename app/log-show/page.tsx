@@ -22,6 +22,7 @@ import {
 } from '@/lib/pendingLogs'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { useArtistImages } from '@/lib/useArtistImages'
+import { uploadShowMedia, type MediaResult, type MediaStage } from '@/lib/mediaUpload'
 
 const MAX_VIDEOS = 1
 const MAX_PHOTOS = 2
@@ -52,6 +53,10 @@ interface MediaItem {
   url:      string
   isVideo:  boolean
   file?:    File   // present only for newly-added, not-yet-uploaded items
+  // Where a new file is on its way up. It starts the moment the file is
+  // picked (when signed in), so it is usually done before Save is tapped.
+  stage?:   MediaStage | 'done' | 'failed'
+  upload?:  Promise<MediaResult>
 }
 
 function Star({ filled, size }: { filled: boolean; size: number }) {
@@ -352,13 +357,28 @@ function LogShowInner() {
         if (file.size > MAX_UPLOAD_BYTES) { alert('That photo is too large to upload.'); continue }
         photoCount++
       }
-      items.push({ url: URL.createObjectURL(file), isVideo, file })
+      const item: MediaItem = { url: URL.createObjectURL(file), isVideo, file }
+      if (user) {
+        item.stage = isVideo ? 'preparing' : 'uploading'
+        item.upload = uploadShowMedia(supabase, user.id, artistId, file, isVideo,
+          stage => setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage } : m))),
+        ).then(result => {
+          setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage: 'url' in result ? 'done' : 'failed' } : m)))
+          return result
+        })
+      }
+      items.push(item)
     }
     setMedia(prev => [...prev, ...items])
     e.target.value = ''
   }
 
   function removeMedia(index: number) {
+    // A file already on its way up that nobody wants any more: remove it
+    // from storage when it lands, so it isn't left behind.
+    void media[index]?.upload?.then(result => {
+      if ('path' in result) void supabase.storage.from('show-photos').remove([result.path])
+    })
     setMedia(prev => prev.filter((_, i) => i !== index))
   }
 
@@ -466,33 +486,14 @@ function LogShowInner() {
       let failureReason = ''
       for (const item of media) {
         if (item.file) {
-          try {
-            const ext = (item.file.name.split('.').pop() || (item.isVideo ? 'mp4' : 'jpg')).toLowerCase()
-            // An iPhone can hand over a file with no type; storage then guesses
-            // and may refuse it, so say what it is.
-            const contentType = item.file.type || (item.isVideo ? (ext === 'mov' ? 'video/quicktime' : 'video/mp4') : 'image/jpeg')
-            const path = `${userId}/${artistId}-${Date.now()}-${mediaUrls.length}.${ext}`
-            // A phone connection drops mid-upload more often than it refuses
-            // one, so try up to three times before giving up.
-            let uploadError: { message: string } | null = null
-            for (let attempt = 0; attempt < 3; attempt++) {
-              if (attempt > 0) await new Promise(r => setTimeout(r, 1500 * attempt))
-              try {
-                const res = await timeQuery(`log-show:media-upload(${item.file.size}b)`, supabase.storage
-                  .from('show-photos')
-                  .upload(path, item.file, { upsert: true, contentType }))
-                uploadError = res.error
-              } catch (e) {
-                uploadError = { message: (e as Error)?.message || 'the upload was interrupted' }
-              }
-              if (!uploadError) break
-            }
-            if (uploadError) throw uploadError
-            const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
-            mediaUrls.push(urlData.publicUrl)
-          } catch (err) {
-            console.error('log-show: media upload failed:', err)
-            failureReason = (err as { message?: string })?.message ?? ''
+          // Already under way since it was picked, unless they weren't signed
+          // in then.
+          const result = await (item.upload ?? uploadShowMedia(supabase, userId, artistId, item.file, item.isVideo))
+          if ('url' in result) {
+            mediaUrls.push(result.url)
+          } else {
+            console.error('log-show: media upload failed:', result.error)
+            failureReason = result.error
             failed.push(item)
           }
         } else {
@@ -619,6 +620,11 @@ function LogShowInner() {
                     <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <Play className="w-5 h-5 text-white drop-shadow" fill="currentColor" />
                     </span>
+                    {item.stage && (
+                      <span className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center font-mono text-[9px] font-bold uppercase tracking-label text-white">
+                        {item.stage === 'preparing' ? 'Preparing' : item.stage === 'uploading' ? 'Uploading' : item.stage === 'done' ? 'Ready' : 'Failed'}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <img src={item.url} alt="" className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
