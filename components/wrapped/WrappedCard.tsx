@@ -14,7 +14,8 @@ import { fetchFollowedNames } from '@/lib/followedNames'
 import { readWrappedArtists, type SavedWrapped } from '@/lib/wrapped/artists'
 import { SpotifyMark } from './WrappedPopup'
 import { WrappedShare } from './WrappedShare'
-import { MAX_REST, MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
+import { MAX_REST, MAX_SHOWS, type ShareCardData } from '@/lib/wrapped/shareCard'
+import { computeShowScore } from '@/lib/rating'
 
 // "Your 2026 Wrapped" on You: the artists someone kept from their Wrapped
 // (lib/wrapped/artists.ts), how many of them they've logged a show by, what
@@ -100,11 +101,11 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
     setPreparing(true)
     try {
       const { data } = await createClient().from('logged_shows')
-        .select('artist_name, venue, city, show_date')
+        .select('artist_name, venue, city, show_date, performance_rating, venue_rating')
         .eq('user_id', user.id)
         .order('show_date', { ascending: false, nullsFirst: false })
         .limit(200)
-      setShareData(buildShareData(saved, data ?? [], upcoming))
+      setShareData(buildShareData(saved, data ?? []))
     } finally {
       setPreparing(false)
     }
@@ -172,26 +173,23 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
 // saved since. A show counts when it's by one of their kept artists.
 function buildShareData(
   saved: SavedWrapped,
-  logs: { artist_name: string; venue: string | null; city: string | null; show_date: string | null }[],
-  upcoming: SavedShow[],
+  logs: {
+    artist_name: string; venue: string | null; city: string | null; show_date: string | null
+    performance_rating: number | null; venue_rating: number | null
+  }[],
 ): ShareCardData {
   const artists = saved.artists.map(a => a.name)
   const seenShows = logs.filter(l => artists.some(a => byArtist(l.artist_name, a)))
   const seen = new Set(artists.filter(a => seenShows.some(l => byArtist(l.artist_name, a))))
-  const going = new Set(artists.filter(a => upcoming.some(s => byArtist(s.artist, a))))
   return {
-    total: seen.size,
     shows: seenShows.slice(0, MAX_SHOWS).map(l => ({
       date:   l.show_date ?? '',
       artist: artists.find(a => byArtist(l.artist_name, a)) ?? l.artist_name,
       venue:  [l.venue, l.city].filter(Boolean).join(', '),
       rank:   saved.artists.findIndex(a => byArtist(l.artist_name, a.name)) + 1 || null,
+      stars:  l.performance_rating != null && l.venue_rating != null ? computeShowScore(l.performance_rating, l.venue_rating) : null,
     })),
     rest: artists.filter(a => !seen.has(a)).slice(0, MAX_REST),
-    top: saved.artists.slice(0, MAX_TOP).map(a => ({
-      artist: a.name,
-      status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,
-    })),
   }
 }
 

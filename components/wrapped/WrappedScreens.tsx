@@ -15,7 +15,8 @@ import type { WrappedArtist, WrappedCard, WrappedShow } from '@/lib/wrapped/type
 // over the Feed, under their own header, and the ✕ ends the flow.
 
 export function FlowScreen({ title, onClose, children, footer }: {
-  title:   string
+  // Text, or the logo on the share screen.
+  title:   React.ReactNode
   onClose: () => void
   children: React.ReactNode
   footer?: React.ReactNode
