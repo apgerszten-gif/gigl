@@ -93,10 +93,18 @@ export function WrappedShare({ data, signedIn, onFinish }: {
     try {
       const file = await picture()
       if (!file) { setNote("Couldn't make the picture. Try again."); return }
+      // A web page can't write to the camera roll itself. On a phone the share
+      // sheet is the way in: its "Save Image" action puts the picture in Photos
+      // (a plain download lands in Files). No text, so the sheet offers the image.
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] })
+        return
+      }
       download(file)
-      setNote('Saved to your photos or downloads.')
-    } catch {
-      setNote("Couldn't save the picture. Try again.")
+      setNote('Saved to your downloads.')
+    } catch (err) {
+      // Closing the share sheet is an AbortError, not a failure.
+      if (!(err instanceof DOMException && err.name === 'AbortError')) setNote("Couldn't save the picture. Try again.")
     } finally {
       setBusy(false)
     }
