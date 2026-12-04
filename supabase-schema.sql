@@ -1223,3 +1223,12 @@ as $$
 $$;
 revoke all on function public.admin_users() from public, anon, authenticated;
 grant execute on function public.admin_users() to service_role;
+
+-- Comments can be edited by their author (delete was already allowed by
+-- "show_comments_delete"). Only the body may change, so a comment can't be
+-- moved to another log or handed to another user.
+revoke update on public.show_comments from anon, authenticated;
+grant update (body) on public.show_comments to authenticated;
+drop policy if exists "show_comments_update" on public.show_comments;
+create policy "show_comments_update" on public.show_comments for update
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);

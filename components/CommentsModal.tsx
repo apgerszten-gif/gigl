@@ -31,7 +31,7 @@ function timeAgo(dateStr: string) {
 }
 
 // Slide-up sheet mirroring TagFriendsModal's animation/layout conventions.
-// Flat comment list (no threading/editing) scoped to one logged_shows row.
+// Flat comment list (no threading) scoped to one logged_shows row.
 export function CommentsModal({
   loggedShowId, onClose, onCountChange, onNeedAccount,
 }: {
@@ -55,6 +55,12 @@ export function CommentsModal({
   const [loading, setLoading]   = useState(true)
   const [body, setBody]         = useState('')
   const [posting, setPosting]   = useState(false)
+  // Your own comments can be edited or deleted. editingId is the one open
+  // for editing; deleteId the one waiting on a second tap to confirm.
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editText, setEditText]   = useState('')
+  const [saving, setSaving]       = useState(false)
+  const [deleteId, setDeleteId]   = useState<string | null>(null)
 
   // Typing @ opens a list of people to mention, as in the review box
   // (components/TagPeople.tsx). A mention is only text: the @username stays
@@ -154,6 +160,28 @@ export function CommentsModal({
     onCountChange(1)
   }
 
+  async function saveEdit() {
+    const text = editText.trim()
+    if (!editingId || !text || saving) return
+    const target = comments.find(c => c.id === editingId)
+    if (!target || text === target.body) { setEditingId(null); return }
+    setSaving(true)
+    const { error } = await supabase.from('show_comments').update({ body: text }).eq('id', editingId)
+    setSaving(false)
+    if (error) { console.error('show_comments update failed:', error.message); return }
+    setComments(prev => prev.map(c => c.id === editingId ? { ...c, body: text } : c))
+    void learnNames([text])
+    setEditingId(null)
+  }
+
+  async function remove(id: string) {
+    setDeleteId(null)
+    const { error } = await supabase.from('show_comments').delete().eq('id', id)
+    if (error) { console.error('show_comments delete failed:', error.message); return }
+    setComments(prev => prev.filter(c => c.id !== id))
+    onCountChange(-1)
+  }
+
   // After a block, their comments go from this sheet and from the count on
   // the card behind it.
   function hidePerson(userId: string) {
@@ -202,11 +230,40 @@ export function CommentsModal({
                     className="ml-auto self-center"
                   />
                 </div>
-                <p className="text-[13px] leading-normal mt-0.5 break-words">
-                  {splitMentions(c.body).map((part, i) => part.username && known.has(part.username)
-                    ? <Link key={i} href={`/u/${part.username}`} className="font-semibold text-accent">{part.text}</Link>
-                    : <span key={i}>{part.text}</span>)}
-                </p>
+                {editingId === c.id ? (
+                  <div className="mt-1 flex flex-col gap-1.5">
+                    <input
+                      value={editText}
+                      onChange={e => setEditText(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') void saveEdit(); if (e.key === 'Escape') setEditingId(null) }}
+                      autoFocus
+                      className="w-full rounded-full border-1.5 border-ink bg-cream px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent/40"
+                    />
+                    <div className="flex gap-3 text-[11px] font-semibold">
+                      <button type="button" onClick={() => void saveEdit()} disabled={!editText.trim() || saving} className="text-accent disabled:opacity-50">Save</button>
+                      <button type="button" onClick={() => setEditingId(null)} className="text-ink-muted">Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[13px] leading-normal mt-0.5 break-words">
+                    {splitMentions(c.body).map((part, i) => part.username && known.has(part.username)
+                      ? <Link key={i} href={`/u/${part.username}`} className="font-semibold text-accent">{part.text}</Link>
+                      : <span key={i}>{part.text}</span>)}
+                  </p>
+                )}
+                {user?.id === c.user_id && editingId !== c.id && (
+                  <div className="mt-1 flex gap-3 text-[11px] font-semibold text-ink-muted">
+                    <button type="button" onClick={() => { setEditingId(c.id); setEditText(c.body); setDeleteId(null) }}>Edit</button>
+                    {deleteId === c.id ? (
+                      <>
+                        <button type="button" onClick={() => void remove(c.id)} className="text-danger">Delete comment?</button>
+                        <button type="button" onClick={() => setDeleteId(null)}>Keep</button>
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => setDeleteId(c.id)}>Delete</button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           ))}
