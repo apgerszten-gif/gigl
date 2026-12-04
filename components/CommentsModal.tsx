@@ -66,7 +66,7 @@ export function CommentsModal({
   // (components/TagPeople.tsx). A mention is only text: the @username stays
   // in the comment, shows as a link, and notifies that person (lib/notifications.ts).
   const graph = usePeopleGraph()
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const nextCaret = useRef<number | null>(null)
   const [caret, setCaret]     = useState(0)
   const [focused, setFocused] = useState(false)
@@ -74,6 +74,14 @@ export function CommentsModal({
   // Usernames in the comments that belong to a real account, so only those
   // are drawn as links.
   const [known, setKnown] = useState<Set<string>>(new Set())
+
+  // The box grows with what's typed, up to about five lines, then scrolls.
+  function fit(el: HTMLTextAreaElement | null) {
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+  }
+  useEffect(() => { fit(inputRef.current) }, [body])
 
   useEffect(() => {
     if (nextCaret.current === null) return
@@ -232,12 +240,14 @@ export function CommentsModal({
                 </div>
                 {editingId === c.id ? (
                   <div className="mt-1 flex flex-col gap-1.5">
-                    <input
+                    <textarea
                       value={editText}
-                      onChange={e => setEditText(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter') void saveEdit(); if (e.key === 'Escape') setEditingId(null) }}
+                      rows={1}
+                      ref={fit}
+                      onChange={e => { setEditText(e.target.value); fit(e.target) }}
+                      onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void saveEdit() } if (e.key === 'Escape') setEditingId(null) }}
                       autoFocus
-                      className="w-full rounded-full border-1.5 border-ink bg-cream px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent/40"
+                      className="w-full resize-none rounded-[18px] border-1.5 border-ink bg-cream px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent/40"
                     />
                     <div className="flex gap-3 text-[11px] font-semibold">
                       <button type="button" onClick={() => void saveEdit()} disabled={!editText.trim() || saving} className="text-accent disabled:opacity-50">Save</button>
@@ -245,7 +255,7 @@ export function CommentsModal({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[13px] leading-normal mt-0.5 break-words">
+                  <p className="text-[13px] leading-normal mt-0.5 break-words whitespace-pre-wrap">
                     {splitMentions(c.body).map((part, i) => part.username && known.has(part.username)
                       ? <Link key={i} href={`/u/${part.username}`} className="font-semibold text-accent">{part.text}</Link>
                       : <span key={i}>{part.text}</span>)}
@@ -275,25 +285,26 @@ export function CommentsModal({
           <PeopleResults query={mention.query} graph={graph} exclude={new Set(user ? [user.id] : [])} onPick={pickPerson} />
         </div>
       )}
-      <div className="flex-shrink-0 border-t border-ink/10 px-4 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom))] flex gap-2 items-center">
+      <div className="flex-shrink-0 border-t border-ink/10 px-4 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom))] flex gap-2 items-end">
         {!user && onNeedAccount ? (
           <button type="button" onClick={onNeedAccount} className={`${btnSecondary} w-full py-3 text-xs`}>
             Sign up to comment
           </button>
         ) : (
           <>
-            <input
+            <textarea
               ref={inputRef}
+              rows={1}
               value={body}
               onChange={e => { setBody(e.target.value); setCaret(e.target.selectionStart ?? 0) }}
               onSelect={() => setCaret(inputRef.current?.selectionStart ?? 0)}
               onKeyUp={() => setCaret(inputRef.current?.selectionStart ?? 0)}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              onKeyDown={e => { if (e.key === 'Enter' && !mention) post() }}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !mention) { e.preventDefault(); post() } }}
               placeholder="Add a comment... use @ to tag someone"
               autoCapitalize="sentences"
-              className="flex-1 min-w-0 rounded-full border-1.5 border-ink bg-cream px-4 py-2.5 text-base text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent/40"
+              className="flex-1 min-w-0 resize-none rounded-[22px] border-1.5 border-ink bg-cream px-4 py-2.5 text-base leading-snug text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent/40"
             />
             <button
               type="button"
