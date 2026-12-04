@@ -54,6 +54,9 @@ function inWhen(isoDate: string | null, when: When): boolean {
 // address never lands in a URL or a server log.
 const COORD_PRECISION = 2
 
+// Shows listed under "Elsewhere" before its "Show all".
+const ELSEWHERE_FIRST = 6
+
 // Picking the show you went to - the first step of logging one, and the only
 // thing the dock's Log button opens.
 //
@@ -124,6 +127,12 @@ export default function SelectShowPage() {
   const nearbyRadius = nearby.radiusMiles
 
   const [results, setResults] = useState<Show[]>([])
+  // A typed search's matches outside Near me or the typed city, from the
+  // catalogue (`elsewhere`) and setlist.fm (`pastElsewhere`), listed apart.
+  const [elsewhere, setElsewhere] = useState<Show[]>([])
+  // setlist.fm's can run to a hundred tour dates, so a few show at first.
+  const [allElsewhere, setAllElsewhere] = useState(false)
+  useEffect(() => { setAllElsewhere(false) }, [query, view])
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState(false)
   const [retryToken, setRetryToken] = useState(0)
@@ -167,12 +176,14 @@ export default function SelectShowPage() {
         if (!res.ok) throw new Error(`search failed: ${res.status}`)
         const data = await res.json()
         setResults(data.shows ?? [])
+        setElsewhere(data.elsewhere ?? [])
         setUpcomingNext(data.next ?? null)
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
           console.error('show search failed:', err)
           setError(true)
           setResults([])
+          setElsewhere([])
         }
       } finally {
         setLoading(false)
@@ -218,6 +229,7 @@ export default function SelectShowPage() {
   // Newest first, a load at a time over five years: `pastNext` is where the
   // last load stopped, and "Show earlier shows" picks up from there.
   const [past, setPast]               = useState<Show[]>([])
+  const [pastElsewhere, setPastElsewhere] = useState<Show[]>([])
   const [pastLoading, setPastLoading] = useState(false)
   const [pastNext, setPastNext]       = useState<string | null>(null)
   const [moreLoading, setMoreLoading] = useState(false)
@@ -242,6 +254,7 @@ export default function SelectShowPage() {
     const trimmed = query.trim()
     pastSearch.current = `${trimmed}|${nearbyLat}|${nearbyLng}|${nearbyRadius}|${whenKey}`
     setPast([])
+    setPastElsewhere([])
     setPastNext(null)
     setMoreLoading(false)
     // setlist.fm only knows shows that already happened.
@@ -254,6 +267,7 @@ export default function SelectShowPage() {
         const res = await fetch(pastUrl(trimmed), { signal: controller.signal })
         const data = res.ok ? await res.json() : { shows: [], next: null }
         setPast(data.shows ?? [])
+        setPastElsewhere(data.elsewhere ?? [])
         setPastNext(data.next ?? null)
         setPastLoading(false)
       } catch (err) {
@@ -281,6 +295,10 @@ export default function SelectShowPage() {
           const ids = new Set(shown.map(s => s.id))
           return [...shown, ...(data.shows ?? []).filter((s: Show) => !ids.has(s.id))]
         })
+        setPastElsewhere(shown => {
+          const ids = new Set(shown.map(s => s.id))
+          return [...shown, ...(data.elsewhere ?? []).filter((s: Show) => !ids.has(s.id))]
+        })
         setPastNext(data.next ?? null)
       }
     } catch (err) {
@@ -297,6 +315,18 @@ export default function SelectShowPage() {
   // `pastNext` alone keeps the section up too: a first load can be all
   // announced dates with older shows still to come.
   const showPast = view === 'past' && trimmedQuery.length >= PAST_MIN_QUERY && (pastLoading || pastShown.length > 0 || pastNext != null)
+
+  // Matches outside the place filter, both sources together, newest first.
+  // Near me is on by default, so without this a festival someone travelled
+  // to can't be found from home without first finding the filter.
+  const elsewhereShown = (() => {
+    if (view !== 'past' || !centre || !trimmedQuery) return []
+    const fromSetlistFm = trimmedQuery.length >= PAST_MIN_QUERY ? pastElsewhere : []
+    const seen = new Set<string>()
+    return [...elsewhere, ...fromSetlistFm]
+      .filter(s => inWhen(s.isoDate, when) && !seen.has(s.id) && seen.add(s.id))
+      .sort((a, b) => (b.isoDate ?? '').localeCompare(a.isoDate ?? ''))
+  })()
 
   const whenLabel = when.kind === 'year' ? when.year : null
 
@@ -418,7 +448,7 @@ export default function SelectShowPage() {
         {/* Held back while setlist.fm is still looking or has found
             something, so "nothing matched" never sits above a list of
             matches. */}
-        {!loading && !error && results.length === 0 && !showPast && (
+        {!loading && !error && results.length === 0 && !showPast && elsewhereShown.length === 0 && (
           <EmptyState>
             {view === 'upcoming'
               ? (trimmedQuery
@@ -481,6 +511,34 @@ export default function SelectShowPage() {
                 className={`${btnSecondary} w-full mt-3 py-2.5 text-[11px]`}
               >
                 {moreLoading ? 'Loading…' : 'Show earlier shows'}
+              </button>
+            )}
+          </section>
+        )}
+
+        {!loading && !error && elsewhereShown.length > 0 && (
+          <section>
+            <div className="flex items-baseline justify-between gap-3 pt-1 pb-2">
+              <Label>Elsewhere{searchCity.city ? ` · not near ${searchCity.city.city}` : ' · not near you'}</Label>
+              {elsewhereShown.some(s => s.id.startsWith('setlistfm-')) && (
+                <a
+                  href="https://www.setlist.fm"
+                  target="_blank"
+                  rel="noopener"
+                  className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
+                >
+                  with setlist.fm
+                </a>
+              )}
+            </div>
+            <PastShowRows shows={allElsewhere ? elsewhereShown : elsewhereShown.slice(0, ELSEWHERE_FIRST)} onLog={select} loggedIds={loggedIds} withYear />
+            {!allElsewhere && elsewhereShown.length > ELSEWHERE_FIRST && (
+              <button
+                type="button"
+                onClick={() => setAllElsewhere(true)}
+                className={`${btnSecondary} w-full mt-3 py-2.5 text-[11px]`}
+              >
+                Show all {elsewhereShown.length}
               </button>
             )}
           </section>

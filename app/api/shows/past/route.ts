@@ -77,13 +77,19 @@ export async function GET(req: NextRequest) {
     // No cap: a load is already bounded by the pages it reads, and trimming
     // it would lose shows between this load and the next.
     const shows = past.shows.filter(s => !known(s.isoDate!, s.artist))
+    // Outside Near me or the typed city; the page lists them apart.
+    const elsewhere = past.elsewhere.filter(s => !known(s.isoDate!, s.artist))
 
-    const photo = await artistPhotos(shows.map(s => s.artist), PHOTO_LOOKUPS)
-    return NextResponse.json({ shows: shows.map(s => ({ ...s, imageUrl: photo(s.artist) })), next: past.next })
+    const photo = await artistPhotos([...shows, ...elsewhere].map(s => s.artist), PHOTO_LOOKUPS)
+    return NextResponse.json({
+      shows: shows.map(s => ({ ...s, imageUrl: photo(s.artist) })),
+      elsewhere: elsewhere.map(s => ({ ...s, imageUrl: photo(s.artist) })),
+      next: past.next,
+    })
   } catch (err) {
     // Never an error the page has to show: these results only ever add to
     // the catalogue's.
     console.error('shows/past failed:', err)
-    return NextResponse.json({ shows: [], next: null })
+    return NextResponse.json({ shows: [], elsewhere: [], next: null })
   }
 }

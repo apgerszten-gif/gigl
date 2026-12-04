@@ -1,77 +1,75 @@
-// Imports one festival's lineup into public.shows, one row per set.
+// Imports festival lineups into public.shows, one row per set, from the
+// lineup files in scripts/festivals/ (one JSON file per edition; a weekend
+// festival played twice, like Coachella, is one file per weekend).
 //
-// A template: fill in FESTIVAL, DAYS and (optionally) PRESS_PHOTOS below,
-// then add the lineup to LINEUPS in app/api/shows/festival/route.ts if a
-// screen needs to load it.
-//
-// Why a hand-typed lineup rather than a feed: Ticketmaster usually carries a
-// festival as one event per day with a single attraction named after the
-// festival, never the bill. And the nightly sync won't pick festival rows up
-// on its own anyway - festivals are classified "Miscellaneous / Fairs &
-// Festivals" upstream and app/api/cron/sync-shows asks for
-// classificationName=music. The day-split poster is usually the only
-// complete, day-accurate source, so transcribe it.
+// Why lineups at all: big artists' festival sets are the largest gap in the
+// catalogue (scripts/measure-artist-coverage.mjs). Ticketmaster usually
+// carries a festival as one event per day with a single attraction named
+// after the festival, never the bill, and the nightly sync asks for
+// classificationName=music while festivals are filed under "Miscellaneous /
+// Fairs & Festivals". It also has no past events, and setlist.fm only has a
+// festival set when a fan happened to log it. The lineup, by day, is the only
+// complete source, so it is transcribed (or built from Wikipedia by
+// scripts/build-festival-lineups.mjs).
 //
 // Run:
-//   node scripts/import-festival.mjs --dry-run    (resolves photos, writes nothing)
-//   node scripts/import-festival.mjs              (upserts)
+//   node scripts/import-festival.mjs scripts/festivals/m3f-2026.json --dry-run
+//   node scripts/import-festival.mjs scripts/festivals/*.json
 //
-// Re-running is safe and is the intended way to correct the lineup: ids are
-// derived from the artist name, so a second run updates rows in place. It
-// does not delete rows for artists removed from the list - say so by hand if
-// a set is cancelled.
+// Re-running is safe and is the intended way to correct a lineup: ids are
+// the file's id plus the artist's slug, so a second run updates rows in
+// place. It does not delete rows for artists removed from a file - do that
+// by hand if a set is cancelled.
+//
+// A lineup file:
+//   {
+//     "id": "somefest-2027",           prefixes every show id; names the photo folder
+//     "name": "Somefest 2027",
+//     "venue": "Somefest",             what people will type to find it
+//     "city": "...", "state": "..",
+//     "lat": 0, "lng": 0,              set them: a row without coordinates is
+//                                      invisible to Near me (lib/geo.ts)
+//     "emoji": "🎪",
+//     "sources": ["https://..."],      where the day split came from
+//     "days": [ { "isoDate": "2027-04-10", "artists": ["Artist One", ...] } ],
+//     "pressPhotos": { "Artist One": "https://..." }    optional, see below
+//   }
+//
+// Names, as billed: a b2b is one set under its billed name (search matches
+// either half, and two rows would invent two sets). Set types ("DJ set",
+// "presents Club NF") are left off, so the set sits with the artist's own
+// tour dates. Check spellings against the catalogue: search is a raw ILIKE,
+// so an accented name won't answer an unaccented query.
+//
+// pressPhotos is the last photo pass, for acts neither artist_images nor
+// Ticketmaster has a photo of: festivals usually publish a press photo per
+// act on their own site.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 
-// ── The festival ─────────────────────────────────────────────────────────────
+// Set per file by main() below.
+let FESTIVAL = null
+let DAYS = []
+let PRESS_PHOTOS = {}
+let ID_PREFIX = ''
+let PHOTO_FOLDER = ''
 
-const FESTIVAL = {
-  // A short slug for this edition, e.g. 'somefest-2027'. It prefixes every
-  // show id this script writes and names the folder its photos go in.
-  id:    '',
-  venue: '',
-  city:  '',
-  state: '',
-  // Set explicitly: a row with no coordinates is invisible to the Near me
-  // filter (lib/geo.ts), which is exactly how somebody standing at the
-  // festival would look for their set. Use Ticketmaster's geocode for the
-  // site when it has one.
-  lat:   null,
-  lng:   null,
-  // GENRE_EMOJI in lib/ticketmaster.ts has the per-genre choices; 🎧 is
-  // dance/electronic.
-  emoji: '🎶',
-}
-
-// ── The lineup ───────────────────────────────────────────────────────────────
-// Transcribed from the day-split poster, keeping each act's own styling.
-//
-// A b2b is one set and is stored under its billed name. Search is a trigram
-// ILIKE over artist and venue (see lib/shows/repository.ts), so
-// "A b2b B" is found by typing either name, while splitting it into two rows
-// would invent two sets that did not happen.
-//
-// Set types on a poster ("live", "dj set") have nowhere to live in `shows`
-// and are left out rather than glued onto the artist name.
-//
-// Check spellings against the catalogue: search is a raw ILIKE, so an
-// accented name won't answer an unaccented query and would sit apart from
-// the artist's own tour dates.
-
-const DAYS = [
-  // { isoDate: '2027-04-10', artists: ['Artist One', 'Artist Two'] },
-]
-
-// ── Press photos ─────────────────────────────────────────────────────────────
-// The last photo pass, for acts neither artist_images nor Ticketmaster has a
-// photo of. Festivals usually publish a press photo per act on their own
-// site; paste the image URLs here, keyed by the name as it appears in DAYS.
-// Leave it empty to skip the pass.
-
-const PRESS_PHOTOS = {
-  // 'Artist One': 'https://example.com/artist-one.jpg',
+function loadLineup(file) {
+  const lineup = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const missing = ['id', 'venue', 'city', 'state'].filter(key => !lineup[key])
+  if (missing.length > 0) throw new Error(`${file}: missing ${missing.join(', ')}`)
+  if (!Array.isArray(lineup.days) || lineup.days.length === 0) throw new Error(`${file}: no days`)
+  for (const day of lineup.days) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day.isoDate ?? '')) throw new Error(`${file}: bad isoDate ${day.isoDate}`)
+  }
+  if (lineup.lat == null || lineup.lng == null) console.warn(`${file}: no lat/lng, so Near me won't find these sets`)
+  FESTIVAL = { emoji: '🎪', lat: null, lng: null, ...lineup }
+  DAYS = lineup.days
+  PRESS_PHOTOS = lineup.pressPhotos ?? {}
+  ID_PREFIX = `${lineup.id}-`
+  PHOTO_FOLDER = lineup.id
 }
 
 // prunePastShows() deletes everything more than a year old except
@@ -81,7 +79,6 @@ const PRESS_PHOTOS = {
 // .neq('source', 'user') filter in lib/shows/repository.ts first.
 const SOURCE = 'user'
 
-const ID_PREFIX = `${FESTIVAL.id}-`
 
 // ── Env ──────────────────────────────────────────────────────────────────────
 
@@ -104,9 +101,9 @@ const ANON_KEY     = env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 const SERVICE_KEY  = env.SUPABASE_SERVICE_ROLE_KEY
 const TM_KEY       = env.TICKETMASTER_API_KEY
 
-const missingConfig = ['id', 'venue', 'city', 'state'].filter(key => !FESTIVAL[key])
-if (missingConfig.length > 0 || DAYS.length === 0) {
-  console.error(`Fill in FESTIVAL (${missingConfig.join(', ') || 'done'}) and DAYS at the top of this script first.`)
+const files = process.argv.slice(2).filter(arg => !arg.startsWith('--'))
+if (files.length === 0) {
+  console.error('Name one or more lineup files, e.g. scripts/festivals/m3f-2026.json')
   process.exit(1)
 }
 if (!SUPABASE_URL || !ANON_KEY) {
@@ -206,7 +203,6 @@ const REQUEST_SPACING_MS = 250
 // past edition's uploads. Public read; only the service role writes, the
 // same arrangement as public.artist_images itself.
 const PHOTO_BUCKET = 'artist-photos'
-const PHOTO_FOLDER = FESTIVAL.id
 const PHOTO_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 
 async function ensurePhotoBucket() {
@@ -339,7 +335,7 @@ function buildRows(byKey) {
 
 // ── Run ──────────────────────────────────────────────────────────────────────
 
-async function main() {
+async function importLineup() {
   const names = DAYS.flatMap(d => d.artists)
   console.log(`${names.length} sets: ${DAYS.map(d => `${d.artists.length} on ${d.isoDate}`).join(', ')}`)
 
@@ -372,6 +368,15 @@ async function main() {
     // worth failing the import over.
     if (imagesError) console.warn(`artist_images upsert failed: ${imagesError.message}`)
     else console.log(`cached ${discovered.length} artist photos`)
+  }
+}
+
+async function main() {
+  for (const file of files) {
+    loadLineup(file)
+    console.log(`
+== ${FESTIVAL.name ?? FESTIVAL.id} (${file})`)
+    await importLineup()
   }
 }
 
