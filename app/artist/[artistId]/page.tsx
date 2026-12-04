@@ -10,6 +10,7 @@ import { ContentMenu } from '@/components/ContentMenu'
 import { SetlistPanel } from '@/components/SetlistPanel'
 import { LogThisShow } from '@/components/LogThisShow'
 import { ShowRatingsCard } from '@/components/ShowRatingsCard'
+import { TextShowLink } from '@/components/TextShowLink'
 import { PhotoRow } from '@/components/PhotoRow'
 import {
   ArtistPhoto, BackHeader, Card, Chip, DateTag, EmptyState, Label, PersonPhoto, Place, PullQuote, Stars,
@@ -115,6 +116,8 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
         </div>
 
         {photos.length > 0 && <PhotoRow urls={photos} />}
+
+        <TextShowLink artistId={params.artistId} artist={artistName} place={place || null} />
 
         <ShowRatingsCard
           count={rated.length}
