@@ -324,15 +324,20 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const upcoming = useMemo(() => (match?.upcoming ?? []).filter(s => ticked.has(s.wrappedArtist) && inPlace(s)), [match, ticked, inPlace])
   const past = useMemo(() => (match?.past ?? []).filter(s => ticked.has(s.wrappedArtist) && inPlace(s)), [match, ticked, inPlace])
   const tickedArtists = useMemo(() => (match?.artists ?? []).filter(a => a.matched && ticked.has(a.name)), [match, ticked])
+  // What the story card and the You card list: every artist on their Wrapped
+  // in its order, less any they unticked. One Gigl has no shows for (Steely
+  // Dan, Grateful Dead) still belongs in their top five; it just shows as not
+  // seen live.
+  const wrappedArtists = useMemo(() => (match?.artists ?? []).filter(a => !a.matched || ticked.has(a.name)), [match, ticked])
 
   // The artists they kept, remembered whenever the lists are showing, for the
   // Your Wrapped card on You (lib/wrapped/artists.ts).
   useEffect(() => {
-    if (stage !== 'results' || tickedArtists.length === 0) return
+    if (stage !== 'results' || wrappedArtists.length === 0) return
     const season = setting ? seasonOf(setting) : String(new Date().getFullYear())
-    saveWrappedArtists({ season, artists: tickedArtists.map(a => ({ name: a.name, from: a.from })) }, user)
+    saveWrappedArtists({ season, artists: wrappedArtists.map(a => ({ name: a.name, from: a.from })) }, user)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, tickedArtists, setting, userId])
+  }, [stage, wrappedArtists, setting, userId])
 
   // Back to the lists from the artists they kept last time, from "Open" on
   // the Your Wrapped card. With nothing kept on this phone or account, it's
@@ -478,13 +483,13 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
         venue:  [s.venue, s.city].filter(Boolean).join(', '),
         rank:   rankOf(s.wrappedArtist),
       })),
-      rest: tickedArtists.filter(a => !seen.has(a.name)).slice(0, MAX_REST).map(a => a.name),
-      top: tickedArtists.slice(0, MAX_TOP).map(a => ({
+      rest: wrappedArtists.filter(a => !seen.has(a.name)).slice(0, MAX_REST).map(a => a.name),
+      top: wrappedArtists.slice(0, MAX_TOP).map(a => ({
         artist: a.name,
         status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,
       })),
     }
-  }, [match, logs, ticked, savedIds, tickedArtists, rankOf])
+  }, [match, logs, ticked, savedIds, wrappedArtists, rankOf])
 
   function done() {
     // Finished: it stops coming back this season (on this phone, and on the
