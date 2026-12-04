@@ -10,8 +10,8 @@ import { createClient } from '@/lib/supabase/client'
 // app/layout.tsx from what this phone last saw (localStorage), so a returning
 // visitor never flashes the other look. ThemeSync then asks for the current
 // setting on each load and, if the admin has flipped it, applies and
-// remembers the new one. A phone that has never visited gets light, the
-// default, until that answer arrives.
+// remembers the new one. A phone that has never visited gets dark, the
+// default set in app/layout.tsx, until that answer arrives.
 
 export type Theme = 'light' | 'dark'
 
