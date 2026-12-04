@@ -345,7 +345,11 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   // the popup, to add a Wrapped.
   async function reopen() {
     window.history.replaceState(null, '', '/feed')
-    const saved = readWrappedArtists(user)
+    // The account as it is now, not the session's copy, which can be an hour
+    // old: reopening from a stale list showed it and then saved it back over
+    // the newer one (the save below runs whenever the lists show).
+    const fresh = user ? (await createClient().auth.getUser().catch(() => null))?.data.user ?? user : null
+    const saved = readWrappedArtists(fresh)
     if (!saved) { setStage('popup'); return }
     const list: WrappedName[] = saved.artists.map(a => ({ name: a.name, from: a.from }))
     setStage('upload')
