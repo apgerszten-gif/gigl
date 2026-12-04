@@ -26,3 +26,13 @@ export async function shareLink(link: { title: string; text: string; url: string
 export function reviewPath(username: string, showId: string, hideStars = false): string {
   return `/r/${encodeURIComponent(username)}/${encodeURIComponent(showId)}${hideStars ? '?b=1' : ''}`
 }
+
+// Opens the phone's Messages with a link to a show's page of reviews
+// (/artist/<id>), no recipient filled in so the person picks who gets it.
+// "sms:?&body=" is the form both iOS and Android accept. The page is public,
+// so it works for someone who isn't on Gigl yet.
+export function textShow(show: { artistId: string; artist: string; place: string | null }): void {
+  const url  = `${window.location.origin}/artist/${encodeURIComponent(show.artistId)}`
+  const body = `${show.artist}${show.place ? ` at ${show.place}` : ''}: see what people are saying on Gigl ${url}`
+  window.location.href = `sms:?&body=${encodeURIComponent(body)}`
+}
