@@ -131,7 +131,7 @@ function nameKey(name) {
 }
 
 function slugify(name) {
-  return nameKey(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return nameKey(name).replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
 // lib/ticketmaster.ts pickImage: ~10 crops of one photo come back; prefer the
@@ -302,10 +302,16 @@ function buildRows(byKey) {
   const now = new Date().toISOString()
   const rows = []
 
+  // An act billed on two days (a main-stage set and a DJ set, say) is two
+  // sets: each takes its date in its id. Everyone else's id is just the slug.
+  const days = new Map()
+  for (const { artists } of DAYS) for (const a of artists) days.set(slugify(a), (days.get(slugify(a)) ?? 0) + 1)
+
   for (const { isoDate, artists } of DAYS) {
     for (const artist of artists) {
+      const slug = slugify(artist)
       rows.push({
-        id:           ID_PREFIX + slugify(artist),
+        id:           ID_PREFIX + slug + (days.get(slug) > 1 ? `-${isoDate}` : ''),
         source:       SOURCE,
         artist,
         support:      null,

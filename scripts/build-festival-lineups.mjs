@@ -102,10 +102,15 @@ function write(lineup) {
     const year = id.slice(-4)
     const dayDates = Object.fromEntries([...block.match(/dayDates: \{([^}]*)\}/)[1].matchAll(/(\w+): '(\w{3}) (\d+)'/g)]
       .map(([, day, mon, d]) => [day, `${year}-${MONTHS[mon]}-${d.padStart(2, '0')}`]))
+    // An act on two stages in a day is one entry; an activity that recurs
+    // all weekend (bingo, an open mic, a "surprise guest") isn't a set
+    // anyone would look up.
+    const NOT_AN_ACT = /^(surprise guest|bingo loco|open mic\b)/i
     const byDay = {}
     for (const m of block.matchAll(/\{ id: '[^']*', name: '((?:[^'\\]|\\.)*)', stage: '(?:[^'\\]|\\.)*', day: '(\w+)'/g)) {
       const name = m[1].replace(/\\'/g, "'")
-      ;(byDay[m[2]] ??= []).push(name)
+      const day = (byDay[m[2]] ??= [])
+      if (!NOT_AN_ACT.test(name) && !day.some(n => n.toLowerCase() === name.toLowerCase())) day.push(name)
     }
     write({
       id, name: field('name'), venue: place.venue, city: field('city'), state: field('state'),
