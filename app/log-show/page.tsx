@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Lock, Plus, X } from 'lucide-react'
+import { Lock, Play, Plus, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { getFestival, hasDayOccurred, formatSetTime, LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { formatShowDate } from '@/lib/dates'
@@ -324,8 +324,23 @@ function LogShowInner() {
     let photoCount = media.filter(m => !m.isVideo).length
 
     const items: MediaItem[] = []
-    for (const file of Array.from(files)) {
-      const isVideo = file.type.startsWith('video/')
+    for (const picked of Array.from(files)) {
+      let file = picked
+      const isVideo = file.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(file.name)
+      if (isVideo) {
+        // iOS hands over a video that is still backed by a temporary export,
+        // and it can be gone by the time Save uploads it (a black preview,
+        // then "didn't upload"). Copy it into memory now, so a clip that
+        // can't be read fails here, where the person can pick it again.
+        try {
+          const ext = (file.name.split('.').pop() || 'mp4').toLowerCase()
+          const type = file.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4')
+          file = new File([await file.arrayBuffer()], file.name, { type })
+        } catch {
+          alert("Couldn't read that video from your phone. Pick it again, or choose a different clip.")
+          continue
+        }
+      }
       if (isVideo) {
         if (videoCount >= MAX_VIDEOS) { alert(`You can only attach ${MAX_VIDEOS} video, plus up to ${MAX_PHOTOS} photos.`); continue }
         const duration = await getVideoDuration(file)
@@ -423,19 +438,36 @@ function LogShowInner() {
     // before leaving this screen (they can attach it again by editing).
     const mediaUrls: string[] = []
     const failed: MediaItem[] = []
+    let failureReason = ''
     for (const item of media) {
       if (item.file) {
         try {
-          const ext = item.file.name.split('.').pop()
+          const ext = (item.file.name.split('.').pop() || (item.isVideo ? 'mp4' : 'jpg')).toLowerCase()
+          // An iPhone can hand over a file with no type; storage then guesses
+          // and may refuse it, so say what it is.
+          const contentType = item.file.type || (item.isVideo ? (ext === 'mov' ? 'video/quicktime' : 'video/mp4') : 'image/jpeg')
           const path = `${userId}/${artistId}-${Date.now()}-${mediaUrls.length}.${ext}`
-          const { error: uploadError } = await timeQuery(`log-show:media-upload(${item.file.size}b)`, supabase.storage
-            .from('show-photos')
-            .upload(path, item.file, { upsert: true }))
+          // A phone connection drops mid-upload more often than it refuses
+          // one, so try up to three times before giving up.
+          let uploadError: { message: string } | null = null
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) await new Promise(r => setTimeout(r, 1500 * attempt))
+            try {
+              const res = await timeQuery(`log-show:media-upload(${item.file.size}b)`, supabase.storage
+                .from('show-photos')
+                .upload(path, item.file, { upsert: true, contentType }))
+              uploadError = res.error
+            } catch (e) {
+              uploadError = { message: (e as Error)?.message || 'the upload was interrupted' }
+            }
+            if (!uploadError) break
+          }
           if (uploadError) throw uploadError
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
           mediaUrls.push(urlData.publicUrl)
         } catch (err) {
           console.error('log-show: media upload failed:', err)
+          failureReason = (err as { message?: string })?.message ?? ''
           failed.push(item)
         }
       } else {
@@ -452,7 +484,7 @@ function LogShowInner() {
 
     if (failed.length > 0) {
       const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
-      alert(`Your rating is saved, but ${what} didn't upload. Check your connection and add it again by editing this log.`)
+      alert(`Your rating is saved, but ${what} didn't upload${failureReason ? ` (${failureReason})` : ''}. Check your connection and add it again by editing this log.`)
     }
 
     let isFirstShow = false
@@ -570,7 +602,12 @@ function LogShowInner() {
             {media.map((item, i) => (
               <div key={i} className="relative flex-shrink-0">
                 {item.isVideo ? (
-                  <video src={item.url} muted playsInline className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
+                  <div className="relative w-16 h-16 rounded-card border-1.5 border-ink overflow-hidden bg-ink/80">
+                    <video src={`${item.url}#t=0.1`} muted playsInline preload="metadata" className="block w-full h-full object-cover" />
+                    <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <Play className="w-5 h-5 text-white drop-shadow" fill="currentColor" />
+                    </span>
+                  </div>
                 ) : (
                   <img src={item.url} alt="" className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
                 )}
