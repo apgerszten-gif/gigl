@@ -21,7 +21,7 @@ import { useArtistImages } from '@/lib/useArtistImages'
 import { artistHref, venueHref } from '@/lib/showLinks'
 import {
   defaultRankMetric, loadRankings, rankMetricsFor, sortRankings,
-  type ArtistRanking, type RankMetric, type RankScores, type VenueRanking,
+  type ArtistRanking, type RankMetric, type VenueRanking,
 } from '@/lib/rankings'
 
 interface Rankings { artists: ArtistRanking[]; venues: VenueRanking[] }
@@ -293,7 +293,6 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
                   <h3 className="font-display text-base font-bold leading-tight truncate">{row.name}</h3>
                   <Stars score={row.scores[metric]} size={12} />
                 </div>
-                <Breakdown scores={row.scores} metric={metric} />
                 <div className="mt-1.5 flex items-center justify-between gap-2">
                   <Counts shows={row.shows} ratings={row.count} onOpen={mode => setDetail({ name: row.name, showIds: row.showIds, mode })} />
                   {showBattle && battleAggMap[row.key] && (
@@ -322,7 +321,6 @@ export function RankingsClient({ initial, initialView, initialMetric, initialFil
                   <Stars score={row.scores[metric]} size={12} />
                 </div>
                 {row.city && <Place className="mt-0.5">{[row.city, row.state].filter(Boolean).join(', ')}</Place>}
-                <Breakdown scores={row.scores} metric={metric} />
                 <div className="mt-1.5">
                   <Counts shows={row.shows} ratings={row.count} onOpen={mode => setDetail({ name: row.name, showIds: row.showIds, mode })} />
                 </div>
@@ -381,23 +379,6 @@ function RankNumber({ rank }: { rank: number }) {
     <span className={`font-slab leading-none w-7 flex-shrink-0 text-center text-accent ${rank > 99 ? 'text-xl' : 'text-3xl'}`}>
       {rank}
     </span>
-  )
-}
-
-// Both averages, small, under the one the list is ranked on: the one in use
-// reads in ink, the other stays faint.
-function Breakdown({ scores, metric }: { scores: RankScores; metric: RankMetric }) {
-  const part = (label: string, score: number, on: boolean) => (
-    <span className="inline-flex items-center gap-1">
-      <span className={`text-[9px] font-semibold uppercase tracking-label ${on ? 'text-ink-muted' : 'text-ink-faint'}`}>{label}</span>
-      <Stars score={score} size={9} />
-    </span>
-  )
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-      {part('Performance', scores.performance, metric !== 'venue')}
-      {part('Venue', scores.venue, metric !== 'performance')}
-    </div>
   )
 }
 
