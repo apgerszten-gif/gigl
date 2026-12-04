@@ -7,7 +7,7 @@ import { MessageSquare, Pencil, Plus, Share2 } from 'lucide-react'
 import { editLogHref } from '@/lib/editLog'
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore } from '@/lib/rating'
-import { textShow } from '@/lib/share'
+import { textReview } from '@/lib/share'
 import { ScoreStars } from '@/components/ScoreStars'
 import { resolveMediaUrls } from '@/lib/media'
 import { MediaGrid } from '@/components/MediaGrid'
@@ -26,6 +26,7 @@ import { FeedTabs } from '@/components/FeedTabs'
 import { Logo } from '@/components/Logo'
 import { SignUpSheet } from '@/components/SignUpSheet'
 import { ShareReviewSheet, type SharedReview } from '@/components/ShareReviewSheet'
+import { ReviewPopup } from '@/components/ReviewPopup'
 import { FEED_SEARCH_MIN, FeedSearchBar, FeedSearchResults } from '@/components/FeedSearch'
 import {
   ArtistPhoto, Card, Chip, DateTag, EmptyState, LoadingLabel, PersonPhoto, Place, PullQuote, Stars, btnPrimary, placeOf,
@@ -42,6 +43,12 @@ import { WrappedCard } from '@/components/wrapped/WrappedCard'
 
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
 const FEED_CACHE_KEY = 'gigl_feed_cache'
+
+// Everything a card shows, read for the Feed and for a single review opened
+// on its own. Likes and the comment count come with each log, one query,
+// rather than a third round trip after it: a single list of every like on
+// 200 logs also ran into the 1,000-row cap on a Supabase response.
+const LOG_COLUMNS = 'id, artist_id, artist_name, performance_rating, venue_rating, created_at, user_id, stage, day, venue, show_date, lat, lng, photo_url, media_urls, review, tags, show_tags(tagged_user_id), show_likes(user_id), show_comments(count)'
 
 function resolvePhotoUrl(url: string): string {
   if (url.startsWith('http')) return url
@@ -86,6 +93,13 @@ interface GlobalLog {
   comment_count?: number
 }
 
+// A logged_shows row as LOG_COLUMNS reads it, before the people are added.
+type LogRow = Omit<GlobalLog, 'username' | 'avatar_url' | 'tagged' | 'like_user_ids' | 'comment_count'> & {
+  show_tags?:     { tagged_user_id: string | null }[] | null
+  show_likes?:    { user_id: string }[] | null
+  show_comments?: { count: number }[] | null
+}
+
 function FeedInner() {
   const router     = useRouter()
   const supabase   = createClient()
@@ -118,6 +132,12 @@ function FeedInner() {
   // Your own review, being sent to friends (components/ShareReviewSheet.tsx).
   const [sharing, setSharing]             = useState<SharedReview | null>(null)
   const closeShare = useCallback(() => setSharing(null), [])
+  // One review open on its own over the Feed: a card's time opens it, and a
+  // texted review (/feed/<log id>, app/feed/[id]) arrives with it in the URL.
+  const [openReviewId, setOpenReviewId]   = useState<string | null>(searchParams.get('review'))
+  const closeReview = useCallback(() => setOpenReviewId(null), [])
+  // That review read on its own, when it isn't among the logs loaded here.
+  const [loneReview, setLoneReview]       = useState<GlobalLog | 'missing' | null>(null)
   // Signed-out visitors can read everything here. Reacting, commenting or
   // filtering to Following opens the sign-up sheet in this mode instead.
   const [signUpMode, setSignUpMode]       = useState<'signup' | 'signin' | null>(null)
@@ -140,6 +160,16 @@ function FeedInner() {
     const qs = params.toString()
     window.history.replaceState(null, '', qs ? `/feed?${qs}` : '/feed')
   }, [searchQuery])
+
+  // The open review lives in the URL too (?review=), so a reload keeps it
+  // open and closing it leaves a plain /feed.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (openReviewId) params.set('review', openReviewId)
+    else params.delete('review')
+    const qs = params.toString()
+    window.history.replaceState(null, '', qs ? `/feed?${qs}` : '/feed')
+  }, [openReviewId])
 
   // Stale-while-revalidate: show whatever we last fetched immediately, so a
   // repeat visit never has to sit on a blank spinner while the real fetch
@@ -177,10 +207,7 @@ function FeedInner() {
 
     const logsQuery = supabase
       .from('logged_shows')
-      // Likes and the comment count come with each log, one query, rather
-      // than a third round trip after it: a single list of every like on
-      // 200 logs also ran into the 1,000-row cap on a Supabase response.
-      .select('id, artist_id, artist_name, performance_rating, venue_rating, created_at, user_id, stage, day, venue, show_date, lat, lng, photo_url, media_urls, review, tags, show_tags(tagged_user_id), show_likes(user_id), show_comments(count)')
+      .select(LOG_COLUMNS)
       .order('created_at', { ascending: false })
       .limit(200)
 
@@ -228,7 +255,18 @@ function FeedInner() {
 
     if (!logs) { setLoading(false); timeMark('feed:load total (no logs)', loadStart); return }
 
-    // Posters and the people they tagged, in one profiles read.
+    const withUsernames = await withPeople(logs as unknown as LogRow[])
+    setGlobalFeed(withUsernames)
+    writeCache(FEED_CACHE_KEY, withUsernames)
+    // Comment changes made before this read began are in it now.
+    setCommentDeltas(prev => Object.fromEntries(Object.entries(prev).filter(([, d]) => d.at > loadStart)))
+    setLoading(false)
+    timeMark(`feed:load total (${logs.length} logs)`, loadStart)
+  }
+
+  // Each log's poster and the people they tagged (one profiles read), with
+  // its likes and comment count, in the shape the cards read.
+  async function withPeople(logs: LogRow[]): Promise<GlobalLog[]> {
     const taggedIdsOf = (l: { show_tags?: { tagged_user_id: string | null }[] | null }) =>
       (l.show_tags ?? []).map(t => t.tagged_user_id).filter((id): id is string => !!id)
     const userIds = Array.from(new Set([...logs.map(l => l.user_id), ...logs.flatMap(taggedIdsOf)]))
@@ -237,20 +275,14 @@ function FeedInner() {
     const profileMap: Record<string, { username: string; avatar_url: string | null }> = {}
     profiles?.forEach(p => { profileMap[p.id] = p })
 
-    const withUsernames: GlobalLog[] = logs.map(({ show_tags, show_likes, show_comments, ...l }) => ({
+    return logs.map(({ show_tags, show_likes, show_comments, ...l }) => ({
       ...l,
       username:   profileMap[l.user_id]?.username ?? null,
       avatar_url: profileMap[l.user_id]?.avatar_url ?? null,
       tagged:     taggedIdsOf({ show_tags }).flatMap(id => profileMap[id] ? [profileMap[id]] : []),
-      like_user_ids: (show_likes ?? []).map((r: { user_id: string }) => r.user_id),
-      comment_count: (show_comments as { count: number }[] | null)?.[0]?.count ?? 0,
+      like_user_ids: (show_likes ?? []).map(r => r.user_id),
+      comment_count: show_comments?.[0]?.count ?? 0,
     }))
-    setGlobalFeed(withUsernames)
-    writeCache(FEED_CACHE_KEY, withUsernames)
-    // Comment changes made before this read began are in it now.
-    setCommentDeltas(prev => Object.fromEntries(Object.entries(prev).filter(([, d]) => d.at > loadStart)))
-    setLoading(false)
-    timeMark(`feed:load total (${logs.length} logs)`, loadStart)
   }
 
   // A card's heart and counts: what the last read said, with this visit's own
@@ -342,7 +374,162 @@ function FeedInner() {
         && distanceInMiles(centre, { lat: item.lat, lng: item.lng }) <= nearby.radiusMiles)
     : byPeople
 
-  const artistImage = useArtistImages(visibleFeed.map(item => item.artist_name ?? ''))
+  // The open review, from the logs loaded here when it's among them.
+  const reviewInFeed = openReviewId ? globalFeed.find(item => item.id === openReviewId) ?? null : null
+
+  // Otherwise it's read on its own (older than the 200 newest, say), once
+  // the Feed has loaded without it. Missing means deleted, or hidden from
+  // this viewer by a block.
+  useEffect(() => {
+    setLoneReview(null)
+    if (!openReviewId || loading || reviewInFeed) return
+    let cancelled = false
+    ;(async () => {
+      const { data } = await supabase.from('logged_shows').select(LOG_COLUMNS).eq('id', openReviewId).maybeSingle()
+      if (cancelled) return
+      if (!data) { setLoneReview('missing'); return }
+      const [review] = await withPeople([data as unknown as LogRow])
+      if (!cancelled) setLoneReview(review)
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openReviewId, loading, !!reviewInFeed])
+
+  const openReview = reviewInFeed ?? loneReview
+
+  const artistImage = useArtistImages([
+    ...visibleFeed.map(item => item.artist_name ?? ''),
+    ...(openReview && openReview !== 'missing' ? [openReview.artist_name ?? ''] : []),
+  ])
+
+  // One log's card: in the Feed, and on its own in the open review.
+  function renderCard(item: GlobalLog, key: string) {
+    const name      = item.artist_name ?? 'Unknown'
+    const isMe      = item.user_id === user?.id
+    const username  = item.username ?? 'anonymous'
+    const hasScore  = item.performance_rating != null && item.venue_rating != null
+    const score     = hasScore
+      ? computeShowScore(item.performance_rating!, item.venue_rating!)
+      : null
+    const hasTags   = !!item.tags && item.tags.length > 0
+    const mediaUrls = resolveMediaUrls(item).map(resolvePhotoUrl)
+    const place     = placeOf(item)
+    const profileHref = isMe ? '/profile' : `/u/${username}`
+
+    const itemInteractions = interactionsOf(item)
+
+    return (
+      <Card key={key} className="overflow-hidden">
+        {mediaUrls.length > 0 && (
+          <div className="border-b-1.5 border-ink">
+            <MediaGrid urls={mediaUrls} maxHeight={170} />
+          </div>
+        )}
+
+        <div className="px-3.5 pt-2.5 pb-2.5 space-y-1.5">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Link href={profileHref} aria-label={`@${username}`} className="flex-shrink-0">
+                <PersonPhoto name={username} src={item.avatar_url} className="w-7 h-7 text-xs border border-ink/15" />
+              </Link>
+              <div className="min-w-0">
+                <Link href={profileHref} className={`block text-[10.7px] font-semibold truncate ${isMe ? 'text-accent' : 'text-ink'}`}>@{username}</Link>
+                {/* The time opens this review on its own, over the Feed. */}
+                {item.id ? (
+                  <button
+                    type="button"
+                    onClick={() => setOpenReviewId(item.id)}
+                    className="block text-[9.4px] text-ink-muted hover:text-accent"
+                  >
+                    {timeAgo(item.created_at)}
+                  </button>
+                ) : (
+                  <p className="text-[9.4px] text-ink-muted">{timeAgo(item.created_at)}</p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {/* Tap for Performance and Venue: the stars are their average. */}
+              {hasScore && <ScoreStars performance={item.performance_rating!} venue={item.venue_rating!} size={13} />}
+              {/* Anyone's review: text a link to it that opens it over the
+                  Feed (lib/share.ts, app/feed/[id]). */}
+              <button
+                type="button"
+                onClick={() => textReview({ logId: item.id, username: item.username, artist: name, place })}
+                aria-label={`Text @${username}'s review of ${name} to someone`}
+                className="p-1 -m-1 text-ink-faint hover:text-accent"
+              >
+                <MessageSquare className="w-3.5 h-3.5" strokeWidth={2} />
+              </button>
+              {isMe && item.username && (
+                <button
+                  type="button"
+                  onClick={() => setSharing({
+                    username: item.username!, showId: item.artist_id, artist: name, place,
+                    isoDate: item.show_date, imageUrl: artistImage(name), score, review: item.review,
+                  })}
+                  aria-label="Send this review to friends"
+                  className="p-1 -m-1 text-ink-faint hover:text-accent"
+                >
+                  <Share2 className="w-3.5 h-3.5" strokeWidth={2} />
+                </button>
+              )}
+              {/* Your own log: edit it here, as on You (lib/editLog.ts). */}
+              {isMe && (
+                <Link
+                  href={editLogHref({ ...item, artist_name: name }, '/feed')}
+                  aria-label={`Edit your log of ${name}`}
+                  className="p-1 -m-1 text-ink-faint hover:text-accent"
+                >
+                  <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
+                </Link>
+              )}
+              <ContentMenu kind="log" targetId={item.id} ownerId={item.user_id} ownerName={item.username} onBlocked={hidePerson} />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <div className="flex-1 min-w-0 space-y-0.5">
+              <Link href={`/artist/${item.artist_id}`} className="block font-display text-[17px] font-bold tracking-tight leading-tight">
+                {name}
+              </Link>
+              {place && (item.stage
+                ? <Link href={`/stage/${encodeURIComponent(item.stage)}`} className="block"><Place compact>{place}</Place></Link>
+                : <Place compact>{place}</Place>)}
+            </div>
+            <Link href={`/artist/${item.artist_id}`} aria-label={name} className="flex-shrink-0">
+              <ArtistPhoto name={name} src={artistImage(name)} className="w-[58px] h-[58px]" iconSize={20}>
+                <DateTag isoDate={item.show_date} />
+              </ArtistPhoto>
+            </Link>
+          </div>
+
+          {item.review && (
+            <PullQuote compact>
+              <ReviewText text={item.review} tagged={(item.tagged ?? []).map(p => p.username)} />
+            </PullQuote>
+          )}
+
+          {hasTags && (
+            <div className="flex flex-wrap gap-1">
+              {item.tags!.map(tag => <Chip key={tag} compact>{tag}</Chip>)}
+            </div>
+          )}
+
+          <WithLine people={item.tagged ?? []} />
+        </div>
+
+        <ReactionBar
+          likeCount={itemInteractions.likeCount}
+          likedByMe={itemInteractions.likedByMe}
+          commentCount={itemInteractions.commentCount}
+          onToggleLike={() => toggleLike(item)}
+          onOpenLikers={() => setActiveLikers(item.id)}
+          onOpenComments={() => setActiveComments(item.id)}
+        />
+      </Card>
+    )
+  }
 
   return (
     <div className="min-h-full bg-paper text-ink pb-6">
@@ -429,124 +616,25 @@ function FeedInner() {
           )
         )}
 
-        {visibleFeed.map((item, i) => {
-          const name      = item.artist_name ?? 'Unknown'
-          const isMe      = item.user_id === user?.id
-          const username  = item.username ?? 'anonymous'
-          const hasScore  = item.performance_rating != null && item.venue_rating != null
-          const score     = hasScore
-            ? computeShowScore(item.performance_rating!, item.venue_rating!)
-            : null
-          const hasTags   = !!item.tags && item.tags.length > 0
-          const mediaUrls = resolveMediaUrls(item).map(resolvePhotoUrl)
-          const place     = placeOf(item)
-
-          const itemInteractions = interactionsOf(item)
-
-          return (
-            <Card key={item.id || `${item.user_id}-${item.artist_id}-${i}`} className="overflow-hidden">
-              {mediaUrls.length > 0 && (
-                <div className="border-b-1.5 border-ink">
-                  <MediaGrid urls={mediaUrls} maxHeight={170} />
-                </div>
-              )}
-
-              <div className="px-3.5 pt-2.5 pb-2.5 space-y-1.5">
-                <div className="flex items-center justify-between gap-2.5">
-                  <Link href={isMe ? '/profile' : `/u/${username}`} className="flex items-center gap-2 min-w-0">
-                    <PersonPhoto name={username} src={item.avatar_url} className="w-7 h-7 text-xs border border-ink/15" />
-                    <div className="min-w-0">
-                      <p className={`text-[10.7px] font-semibold truncate ${isMe ? 'text-accent' : 'text-ink'}`}>@{username}</p>
-                      <p className="text-[9.4px] text-ink-muted">{timeAgo(item.created_at)}</p>
-                    </div>
-                  </Link>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    {/* Tap for Performance and Venue: the stars are their average. */}
-                    {hasScore && <ScoreStars performance={item.performance_rating!} venue={item.venue_rating!} size={13} />}
-                    {/* Anyone's show: text its page to someone (lib/share.ts). */}
-                    <button
-                      type="button"
-                      onClick={() => textShow({ artistId: item.artist_id, artist: name, place })}
-                      aria-label={`Text ${name} to someone`}
-                      className="p-1 -m-1 text-ink-faint hover:text-accent"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" strokeWidth={2} />
-                    </button>
-                    {isMe && item.username && (
-                      <button
-                        type="button"
-                        onClick={() => setSharing({
-                          username: item.username!, showId: item.artist_id, artist: name, place,
-                          isoDate: item.show_date, imageUrl: artistImage(name), score, review: item.review,
-                        })}
-                        aria-label="Send this review to friends"
-                        className="p-1 -m-1 text-ink-faint hover:text-accent"
-                      >
-                        <Share2 className="w-3.5 h-3.5" strokeWidth={2} />
-                      </button>
-                    )}
-                    {/* Your own log: edit it here, as on You (lib/editLog.ts). */}
-                    {isMe && (
-                      <Link
-                        href={editLogHref({ ...item, artist_name: name }, '/feed')}
-                        aria-label={`Edit your log of ${name}`}
-                        className="p-1 -m-1 text-ink-faint hover:text-accent"
-                      >
-                        <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
-                      </Link>
-                    )}
-                    <ContentMenu kind="log" targetId={item.id} ownerId={item.user_id} ownerName={item.username} onBlocked={hidePerson} />
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <div className="flex-1 min-w-0 space-y-0.5">
-                    <Link href={`/artist/${item.artist_id}`} className="block font-display text-[17px] font-bold tracking-tight leading-tight">
-                      {name}
-                    </Link>
-                    {place && (item.stage
-                      ? <Link href={`/stage/${encodeURIComponent(item.stage)}`} className="block"><Place compact>{place}</Place></Link>
-                      : <Place compact>{place}</Place>)}
-                  </div>
-                  <Link href={`/artist/${item.artist_id}`} aria-label={name} className="flex-shrink-0">
-                    <ArtistPhoto name={name} src={artistImage(name)} className="w-[58px] h-[58px]" iconSize={20}>
-                      <DateTag isoDate={item.show_date} />
-                    </ArtistPhoto>
-                  </Link>
-                </div>
-
-                {item.review && (
-                  <PullQuote compact>
-                    <ReviewText text={item.review} tagged={(item.tagged ?? []).map(p => p.username)} />
-                  </PullQuote>
-                )}
-
-                {hasTags && (
-                  <div className="flex flex-wrap gap-1">
-                    {item.tags!.map(tag => <Chip key={tag} compact>{tag}</Chip>)}
-                  </div>
-                )}
-
-                <WithLine people={item.tagged ?? []} />
-              </div>
-
-              <ReactionBar
-                likeCount={itemInteractions.likeCount}
-                likedByMe={itemInteractions.likedByMe}
-                commentCount={itemInteractions.commentCount}
-                onToggleLike={() => toggleLike(item)}
-                onOpenLikers={() => setActiveLikers(item.id)}
-                onOpenComments={() => setActiveComments(item.id)}
-              />
-            </Card>
-          )
-        })}
+        {visibleFeed.map((item, i) => renderCard(item, item.id || `${item.user_id}-${item.artist_id}-${i}`))}
       </main>}
 
       <BottomNav showLogTip={showLogTip} onDismissLogTip={() => setShowLogTip(false)} />
 
       {/* The Wrapped popup, once per person while it's switched on in /admin. */}
       <WrappedFlow nearby={nearby} />
+
+      {openReviewId && (
+        <ReviewPopup label="Review" onClose={closeReview}>
+          {openReview === null ? (
+            <Card><LoadingLabel /></Card>
+          ) : openReview === 'missing' ? (
+            <EmptyState>This review isn&apos;t on Gigl any more.</EmptyState>
+          ) : (
+            renderCard(openReview, `open-${openReview.id}`)
+          )}
+        </ReviewPopup>
+      )}
 
       {sharing && <ShareReviewSheet review={sharing} onClose={closeShare} />}
 

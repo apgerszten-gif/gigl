@@ -36,3 +36,19 @@ export function textShow(show: { artistId: string; artist: string; place: string
   const body = `${show.artist}${show.place ? ` at ${show.place}` : ''}: see what people are saying on Gigl ${url}`
   window.location.href = `sms:?&body=${encodeURIComponent(body)}`
 }
+
+// One review open on its own over the Feed: what a card's time opens, and
+// where a texted review link lands (app/feed/[id]).
+export function feedReviewPath(logId: string): string {
+  return `/feed?review=${encodeURIComponent(logId)}`
+}
+
+// Opens the phone's Messages with a link to one person's review from the
+// Feed. The link (/feed/<log id>) draws the same preview as the review's own
+// page and opens it over the Feed. Public, so it works without an account.
+export function textReview(review: { logId: string; username: string | null; artist: string; place: string | null }): void {
+  const url   = `${window.location.origin}/feed/${encodeURIComponent(review.logId)}`
+  const whose = review.username ? `@${review.username}'s` : 'A'
+  const body  = `${whose} take on ${review.artist}${review.place ? ` at ${review.place}` : ''}, on Gigl: ${url}`
+  window.location.href = `sms:?&body=${encodeURIComponent(body)}`
+}

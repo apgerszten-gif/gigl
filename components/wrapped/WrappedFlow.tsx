@@ -106,6 +106,9 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
       if (!live) return
       setSetting(next)
       if (!popupIsLive(next) || popupDone(next, user) || shownThisVisit(next, user)) return
+      // Someone opening a texted review (/feed/<log id>) came to read it, so
+      // the popup waits for their next visit rather than covering it.
+      if (new URLSearchParams(window.location.search).has('review')) return
       markShownThisVisit(next, user)
       recordWrappedStep('seen')
       setStage(s => (s === 'closed' ? 'popup' : s))
