@@ -32,7 +32,7 @@ export function ReviewPopup({ label, onClose, children }: {
       className={`fixed inset-0 z-[90] overflow-y-auto overscroll-contain transition-opacity duration-200 ${shown ? 'opacity-100' : 'opacity-0'}`}
     >
       <button type="button" aria-label="Close" onClick={onClose} className="fixed inset-0 bg-scrim" />
-      <div className="pointer-events-none relative mx-auto flex min-h-full max-w-md flex-col justify-center px-5 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(24px+env(safe-area-inset-bottom))]">
+      <div className="pointer-events-none relative mx-auto flex min-h-full max-w-md flex-col justify-center px-3 pt-[calc(12px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))]">
         <div className="mb-2 flex justify-end">
           <button
             type="button"

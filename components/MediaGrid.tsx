@@ -10,7 +10,7 @@ import { MediaViewer } from './MediaViewer'
 // A log's photos and videos on a card, cropped to fit. Tapping a photo opens
 // them all full screen and uncropped (MediaViewer); a video plays in place,
 // where a tap still mutes and unmutes it.
-export function MediaGrid({ urls, maxHeight = 220 }: { urls: string[]; maxHeight?: number }) {
+export function MediaGrid({ urls, maxHeight = 220, wide = false }: { urls: string[]; maxHeight?: number | string; wide?: boolean }) {
   const [open, setOpen] = useState<number | null>(null)
   const close = useCallback(() => setOpen(null), [])
   if (urls.length === 0) return null
@@ -36,10 +36,10 @@ export function MediaGrid({ urls, maxHeight = 220 }: { urls: string[]; maxHeight
       ) : (
         <div style={{ display: 'flex', gap: 2, overflowX: 'auto' }}>
           {urls.map((url, i) => (
-            <div key={i} style={{ flexShrink: 0, width: '78%', maxWidth: 280 }}>
+            <div key={i} style={{ flexShrink: 0, width: wide ? '88%' : '78%', maxWidth: wide ? 420 : 280 }}>
               {isVideoUrl(url)
                 ? <VideoPlayer src={url} style={{ height: maxHeight, objectFit: 'cover' }} />
-                : photo(url, i, '280px')}
+                : photo(url, i, wide ? '420px' : '280px')}
             </div>
           ))}
         </div>
