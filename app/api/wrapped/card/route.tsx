@@ -129,6 +129,10 @@ function SeenCard({ data }: { data: ShareCardData }) {
             style={{ display: 'flex', alignItems: 'center', gap: 36, marginTop: i === 0 ? 0 : 27, padding: '30px 36px', borderRadius: 42, background: 'rgba(237,228,209,0.06)', border: '3px solid rgba(237,228,209,0.14)' }}
           >
             <div style={{ display: 'flex', position: 'relative', width: 132, height: 132, borderRadius: 30, background: 'rgba(191,115,74,0.22)', flexShrink: 0 }}>
+              {show.image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={show.image} alt="" width={132} height={132} style={{ width: 132, height: 132, borderRadius: 30, objectFit: 'cover' }} />
+              )}
               {show.date && (
                 <div style={{ position: 'absolute', left: -12, bottom: -12, display: 'flex', background: TAPE, color: PAPER, fontFamily: MONO, fontWeight: 700, fontSize: 24, padding: '6px 12px', transform: `rotate(${i % 2 ? 3 : -4}deg)` }}>
                   {tapeText(show.date)}
