@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Pencil, Plus, Share2 } from 'lucide-react'
+import { MessageSquare, Pencil, Plus, Share2 } from 'lucide-react'
 import { editLogHref } from '@/lib/editLog'
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore } from '@/lib/rating'
+import { textShow } from '@/lib/share'
 import { ScoreStars } from '@/components/ScoreStars'
 import { resolveMediaUrls } from '@/lib/media'
 import { MediaGrid } from '@/components/MediaGrid'
@@ -462,6 +463,15 @@ function FeedInner() {
                   <div className="flex items-center gap-2 flex-shrink-0">
                     {/* Tap for Performance and Venue: the stars are their average. */}
                     {hasScore && <ScoreStars performance={item.performance_rating!} venue={item.venue_rating!} size={13} />}
+                    {/* Anyone's show: text its page to someone (lib/share.ts). */}
+                    <button
+                      type="button"
+                      onClick={() => textShow({ artistId: item.artist_id, artist: name, place })}
+                      aria-label={`Text ${name} to someone`}
+                      className="p-1 -m-1 text-ink-faint hover:text-accent"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" strokeWidth={2} />
+                    </button>
                     {isMe && item.username && (
                       <button
                         type="button"
