@@ -18,6 +18,10 @@ import {
 import { markInvocation, timeQuery, timeMark } from '@/lib/queryTiming'
 import { artistHref, venueHref } from '@/lib/showLinks'
 
+// Read fresh on every visit: Next 14 would otherwise keep the first answer
+// to every Supabase read here forever (see app/rankings/page.tsx).
+export const fetchCache = 'default-no-store'
+
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
 
 function resolvePhotoUrl(url: string): string {
