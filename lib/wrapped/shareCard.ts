@@ -4,7 +4,7 @@
 // both import it.
 //
 // Nothing is stored: the card is drawn from the address each time, and the
-// address carries only what's printed on it (artists, venues, dates, ranks,
+// address carries only what's printed on it (artists, venues, dates,
 // their own star ratings),
 // never a location or an account.
 
@@ -13,8 +13,6 @@ export interface ShareCardShow {
   date:   string
   artist: string
   venue:  string
-  // Place on their Wrapped, when the act is one of their top artists.
-  rank:   number | null
   // Their own rating of the show, out of 5 (drawn as stars), when rated.
   stars:  number | null
 }
@@ -53,9 +51,8 @@ export function readShareCard(raw: string | null): ShareCardData | null {
     const artist = clean(show?.artist)
     const date = typeof show?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(show.date) ? show.date : ''
     if (!artist) return []
-    const rank = typeof show?.rank === 'number' && show.rank >= 1 && show.rank <= 99 ? Math.round(show.rank) : null
     const stars = typeof show?.stars === 'number' && show.stars >= 0.5 && show.stars <= 5 ? show.stars : null
-    return [{ date, artist, venue: clean(show?.venue), rank, stars }]
+    return [{ date, artist, venue: clean(show?.venue), stars }]
   })
   const rest = (Array.isArray(input.rest) ? input.rest : []).slice(0, MAX_REST).map(clean).filter(Boolean)
 

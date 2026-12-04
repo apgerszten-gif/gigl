@@ -140,9 +140,6 @@ function SeenCard({ data }: { data: ShareCardData }) {
               {show.venue && <div style={{ ...ellipsis, fontSize: 34, color: MUTED, marginTop: 6 }}>{show.venue}</div>}
               {show.stars != null && <StarRow score={show.stars} />}
             </div>
-            {show.rank != null && (
-              <div style={{ display: 'flex', fontFamily: MONO, fontWeight: 700, fontSize: 30, color: ACCENT }}>#{show.rank}</div>
-            )}
           </div>
         ))}
       </div>
