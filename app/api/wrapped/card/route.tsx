@@ -129,6 +129,10 @@ function SeenCard({ data }: { data: ShareCardData }) {
             style={{ display: 'flex', alignItems: 'center', gap: 36, marginTop: i === 0 ? 0 : 27, padding: '30px 36px', borderRadius: 42, background: 'rgba(237,228,209,0.06)', border: '3px solid rgba(237,228,209,0.14)' }}
           >
             <div style={{ display: 'flex', position: 'relative', width: 132, height: 132, borderRadius: 30, background: 'rgba(191,115,74,0.22)', flexShrink: 0 }}>
+              {show.image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={show.image} alt="" width={132} height={132} style={{ width: 132, height: 132, borderRadius: 30, objectFit: 'cover' }} />
+              )}
               {show.date && (
                 <div style={{ position: 'absolute', left: -12, bottom: -12, display: 'flex', background: TAPE, color: PAPER, fontFamily: MONO, fontWeight: 700, fontSize: 24, padding: '6px 12px', transform: `rotate(${i % 2 ? 3 : -4}deg)` }}>
                   {tapeText(show.date)}
@@ -161,13 +165,34 @@ function SeenCard({ data }: { data: ShareCardData }) {
   )
 }
 
+// A tile's photo, fetched here and handed to the renderer inline: an address
+// that is slow, gone or not an image leaves that tile plain, where the
+// renderer fetching it itself would fail the whole card.
+const PHOTO_TIMEOUT_MS = 4000
+const PHOTO_MAX_BYTES = 3_000_000
+async function inlinePhoto(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS) })
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim()
+    if (!res.ok || !/^image\/(jpeg|png|webp)$/.test(type)) return null
+    const bytes = Buffer.from(await res.arrayBuffer())
+    if (bytes.length > PHOTO_MAX_BYTES) return null
+    return `data:${type};base64,${bytes.toString('base64')}`
+  } catch {
+    return null
+  }
+}
+
 export async function GET(req: NextRequest) {
   const card = readShareCard(req.nextUrl.searchParams.get('d'))
   if (!card) return NextResponse.json({ error: 'Nothing to draw.' }, { status: 400 })
 
-  const fonts = await loadFonts()
+  const [fonts, shows] = await Promise.all([
+    loadFonts(),
+    Promise.all(card.shows.map(async show => ({ ...show, image: show.image ? await inlinePhoto(show.image) : null }))),
+  ])
   return new ImageResponse(
-    <SeenCard data={card} />,
+    <SeenCard data={{ ...card, shows }} />,
     { width: W, height: H, fonts, headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=3600' } },
   )
 }

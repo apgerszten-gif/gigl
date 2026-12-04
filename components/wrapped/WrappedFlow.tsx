@@ -483,6 +483,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
           artist: s.artist,
           venue:  [s.venue, s.city].filter(Boolean).join(', '),
           stars:  log.performance_rating && log.venue_rating ? computeShowScore(log.performance_rating, log.venue_rating) : null,
+          image:  match?.artists.find(a => a.name === s.wrappedArtist)?.imageUrl ?? s.imageUrl ?? null,
         }
       }),
       rest: wrappedArtists.filter(a => !seen.has(a.name)).slice(0, MAX_REST).map(a => a.name),
