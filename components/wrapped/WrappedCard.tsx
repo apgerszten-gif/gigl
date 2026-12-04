@@ -8,6 +8,7 @@ import { useAuth } from '@/components/AuthProvider'
 import { ArtistPhoto, Card, Chip, DateTag, Place, btnPrimary, btnSecondary } from '@/components/ui'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { createClient } from '@/lib/supabase/client'
+import { artistKey, fetchArtistImagesByKey } from '@/lib/artistImages'
 import { nameKey } from '@/lib/nameKey'
 import { loadSavedShows, type SavedShow } from '@/lib/savedShows'
 import { fetchFollowedNames } from '@/lib/followedNames'
@@ -100,12 +101,17 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
     if (!user || !saved || preparing) return
     setPreparing(true)
     try {
-      const { data } = await createClient().from('logged_shows')
-        .select('artist_name, venue, city, show_date, performance_rating, venue_rating')
-        .eq('user_id', user.id)
-        .order('show_date', { ascending: false, nullsFirst: false })
-        .limit(200)
-      setShareData(buildShareData(saved, data ?? []))
+      const client = createClient()
+      const [{ data }, photos] = await Promise.all([
+        client.from('logged_shows')
+          .select('artist_name, venue, city, show_date, performance_rating, venue_rating')
+          .eq('user_id', user.id)
+          .order('show_date', { ascending: false, nullsFirst: false })
+          .limit(200),
+        // The artists' photos for the card's tiles; a miss is just the plain tile.
+        fetchArtistImagesByKey(client, saved.artists.map(a => artistKey(a.name))),
+      ])
+      setShareData(buildShareData(saved, data ?? [], photos))
     } finally {
       setPreparing(false)
     }
@@ -177,17 +183,22 @@ function buildShareData(
     artist_name: string; venue: string | null; city: string | null; show_date: string | null
     performance_rating: number | null; venue_rating: number | null
   }[],
+  photos: Record<string, string>,
 ): ShareCardData {
   const artists = saved.artists.map(a => a.name)
   const seenShows = logs.filter(l => artists.some(a => byArtist(l.artist_name, a)))
   const seen = new Set(artists.filter(a => seenShows.some(l => byArtist(l.artist_name, a))))
   return {
-    shows: seenShows.slice(0, MAX_SHOWS).map(l => ({
-      date:   l.show_date ?? '',
-      artist: artists.find(a => byArtist(l.artist_name, a)) ?? l.artist_name,
-      venue:  [l.venue, l.city].filter(Boolean).join(', '),
-      stars:  l.performance_rating != null && l.venue_rating != null ? computeShowScore(l.performance_rating, l.venue_rating) : null,
-    })),
+    shows: seenShows.slice(0, MAX_SHOWS).map(l => {
+      const artist = artists.find(a => byArtist(l.artist_name, a)) ?? l.artist_name
+      return {
+        date:   l.show_date ?? '',
+        artist,
+        venue:  [l.venue, l.city].filter(Boolean).join(', '),
+        stars:  l.performance_rating != null && l.venue_rating != null ? computeShowScore(l.performance_rating, l.venue_rating) : null,
+        image:  photos[artistKey(artist)] ?? null,
+      }
+    }),
     rest: artists.filter(a => !seen.has(a)).slice(0, MAX_REST),
   }
 }

@@ -35,13 +35,14 @@ const MAX_TEXT = 60
 
 export const SHARE_LINK = 'https://www.gigl.space'
 
-const PHOTO_HOSTS = ['s1.ticketm.net', 'djjqrjljgwnvwwzbbevp.supabase.co']
+const GIGL_STORAGE = 'djjqrjljgwnvwwzbbevp.supabase.co'
 
 function photo(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 300) return null
   try {
     const u = new URL(value)
-    return u.protocol === 'https:' && PHOTO_HOSTS.includes(u.hostname) ? u.toString() : null
+    const allowed = u.hostname === GIGL_STORAGE || u.hostname.endsWith('.ticketm.net')
+    return u.protocol === 'https:' && allowed ? u.toString() : null
   } catch {
     return null
   }

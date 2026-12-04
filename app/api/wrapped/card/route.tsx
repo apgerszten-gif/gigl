@@ -165,13 +165,34 @@ function SeenCard({ data }: { data: ShareCardData }) {
   )
 }
 
+// A tile's photo, fetched here and handed to the renderer inline: an address
+// that is slow, gone or not an image leaves that tile plain, where the
+// renderer fetching it itself would fail the whole card.
+const PHOTO_TIMEOUT_MS = 4000
+const PHOTO_MAX_BYTES = 3_000_000
+async function inlinePhoto(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS) })
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim()
+    if (!res.ok || !/^image\/(jpeg|png|webp)$/.test(type)) return null
+    const bytes = Buffer.from(await res.arrayBuffer())
+    if (bytes.length > PHOTO_MAX_BYTES) return null
+    return `data:${type};base64,${bytes.toString('base64')}`
+  } catch {
+    return null
+  }
+}
+
 export async function GET(req: NextRequest) {
   const card = readShareCard(req.nextUrl.searchParams.get('d'))
   if (!card) return NextResponse.json({ error: 'Nothing to draw.' }, { status: 400 })
 
-  const fonts = await loadFonts()
+  const [fonts, shows] = await Promise.all([
+    loadFonts(),
+    Promise.all(card.shows.map(async show => ({ ...show, image: show.image ? await inlinePhoto(show.image) : null }))),
+  ])
   return new ImageResponse(
-    <SeenCard data={card} />,
+    <SeenCard data={{ ...card, shows }} />,
     { width: W, height: H, fonts, headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=3600' } },
   )
 }
