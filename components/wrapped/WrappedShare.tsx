@@ -2,14 +2,15 @@
 
 import { useState } from 'react'
 import { Check, Download, Link2, Share2, Loader2 } from 'lucide-react'
-import { Segmented, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
-import { SHARE_LINK, shareCardUrl, type ShareCardData, type ShareCardKind } from '@/lib/wrapped/shareCard'
+import { btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
+import { Logo } from '@/components/Logo'
+import { SHARE_LINK, shareCardUrl, type ShareCardData } from '@/lib/wrapped/shareCard'
 import { FlowScreen } from './WrappedScreens'
 
 // The last screen of the Wrapped flow, after Done: the card to post to an
-// Instagram story, drawn by /api/wrapped/card from what they kept. Two
-// cards - the shows they were at, and their top artists - and three ways to
-// use one: the phone's share sheet with the picture (which lists Instagram
+// Instagram story, drawn by /api/wrapped/card from what they kept. One card
+// (the shows they were at, rated, and their other top artists), so every
+// story looks the same and carries the logo, and three ways to use it: the phone's share sheet with the picture (which lists Instagram
 // where it's installed), save the picture, or copy the link.
 //
 // Instagram only lets someone tap a link sticker they add themselves, so the
@@ -23,22 +24,13 @@ export function WrappedShare({ data, signedIn, onFinish }: {
   // Closes the flow; a guest goes on to make an account.
   onFinish:  () => void
 }) {
-  const hasSeen = data.shows.length > 0
-  const [kind, setKind]       = useState<ShareCardKind>(hasSeen ? 'seen' : 'top')
   const [loaded, setLoaded]   = useState(false)
   const [failed, setFailed]   = useState(false)
   const [busy, setBusy]       = useState(false)
   const [note, setNote]       = useState<string | null>(null)
   const [copied, setCopied]   = useState(false)
 
-  const url = shareCardUrl(kind, data)
-
-  function pick(next: ShareCardKind) {
-    setKind(next)
-    setLoaded(false)
-    setFailed(false)
-    setNote(null)
-  }
+  const url = shareCardUrl(data)
 
   async function copyLink(): Promise<boolean> {
     try {
@@ -112,7 +104,7 @@ export function WrappedShare({ data, signedIn, onFinish }: {
 
   return (
     <FlowScreen
-      title="Share your Wrapped"
+      title={<Logo />}
       onClose={onFinish}
       footer={
         <div className="space-y-2">
@@ -130,20 +122,12 @@ export function WrappedShare({ data, signedIn, onFinish }: {
     >
       <div className="space-y-1">
         <h2 className="font-display text-[26px] font-bold leading-tight tracking-tight">
-          Show your friends<span className="text-accent">.</span>
+          Share your Wrapped, live<span className="text-accent">.</span>
         </h2>
         <p className="text-[13px] leading-snug text-ink-muted">
-          Post your Wrapped shows to your story. Everyone who taps the link gets to find theirs.
+          Post it to your story. Everyone who taps the link gets to find theirs.
         </p>
       </div>
-
-      {hasSeen && data.top.length > 0 && (
-        <Segmented<ShareCardKind>
-          options={[{ value: 'seen', label: 'Shows I was at' }, { value: 'top', label: 'My top artists' }]}
-          value={kind}
-          onChange={pick}
-        />
-      )}
 
       <div className="mx-auto w-[210px] aspect-[9/16] rounded-card border-1.5 border-ink/20 bg-cream shadow-riso overflow-hidden relative">
         {!loaded && !failed && (
@@ -180,7 +164,7 @@ export function WrappedShare({ data, signedIn, onFinish }: {
 
       {note && <p role="status" className="text-center text-[12px] leading-snug text-ink-muted">{note}</p>}
       <p className="text-center text-[11px] leading-snug text-ink-faint">
-        The card shows artists, shows and dates. Never your location or phone number.
+        The card shows artists, shows, dates and your ratings. Never your location or phone number.
       </p>
     </FlowScreen>
   )

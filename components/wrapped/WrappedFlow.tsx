@@ -22,7 +22,8 @@ import { WrappedPopup } from './WrappedPopup'
 import { WrappedUpload } from './WrappedUpload'
 import { WrappedLogSheet } from './WrappedLogSheet'
 import { WrappedShare } from './WrappedShare'
-import { MAX_REST, MAX_SHOWS, MAX_TOP, type ShareCardData } from '@/lib/wrapped/shareCard'
+import { MAX_REST, MAX_SHOWS, type ShareCardData } from '@/lib/wrapped/shareCard'
+import { computeShowScore } from '@/lib/rating'
 import { CheckArtists, FlowScreen, ResultsFooter, WrappedResults, type ArtistCounts, type PlaceFilter, type ResultsTab } from './WrappedScreens'
 import { btnPrimary } from '@/components/ui'
 
@@ -470,26 +471,24 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   }
 
   // What the story card prints: the shows they marked "I was there" here,
-  // and their top artists with whether they've seen or saved a show of theirs.
+  // with the stars they gave each, and their other top artists.
   const shareData = useMemo<ShareCardData>(() => {
     const seenShows = (match?.past ?? []).filter(s => logs[s.id] && ticked.has(s.wrappedArtist))
     const seen = new Set(seenShows.map(s => s.wrappedArtist))
-    const going = new Set((match?.upcoming ?? []).filter(s => savedIds.has(s.id)).map(s => s.wrappedArtist))
     return {
-      total: seen.size,
-      shows: seenShows.slice(0, MAX_SHOWS).map(s => ({
-        date:   s.isoDate ?? '',
-        artist: s.artist,
-        venue:  [s.venue, s.city].filter(Boolean).join(', '),
-        rank:   rankOf(s.wrappedArtist),
-      })),
+      shows: seenShows.slice(0, MAX_SHOWS).map(s => {
+        const log = logs[s.id]
+        return {
+          date:   s.isoDate ?? '',
+          artist: s.artist,
+          venue:  [s.venue, s.city].filter(Boolean).join(', '),
+          rank:   rankOf(s.wrappedArtist),
+          stars:  log.performance_rating && log.venue_rating ? computeShowScore(log.performance_rating, log.venue_rating) : null,
+        }
+      }),
       rest: wrappedArtists.filter(a => !seen.has(a.name)).slice(0, MAX_REST).map(a => a.name),
-      top: wrappedArtists.slice(0, MAX_TOP).map(a => ({
-        artist: a.name,
-        status: seen.has(a.name) ? 'live' as const : going.has(a.name) ? 'going' as const : '' as const,
-      })),
     }
-  }, [match, logs, ticked, savedIds, wrappedArtists, rankOf])
+  }, [match, logs, ticked, wrappedArtists, rankOf])
 
   function done() {
     // Finished: it stops coming back this season (on this phone, and on the
@@ -497,7 +496,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     if (setting) markPopupDone(setting, user)
     if (!user) markStashDone()
     // Then the card to post to a story, when there's anything to put on it.
-    if (shareData.top.length > 0) { setStage('share'); return }
+    if (shareData.shows.length > 0 || shareData.rest.length > 0) { setStage('share'); return }
     finish()
   }
 
