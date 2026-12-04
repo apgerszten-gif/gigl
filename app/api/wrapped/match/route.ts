@@ -49,6 +49,23 @@ function searchWord(name: string): string | null {
 // Letters and digits only, so "Fontaines DC" and "Fontaines D.C." are one name.
 const bare = (name: string) => nameKey(name).replace(/[^a-z0-9]/g, '')
 
+// Whether Deezer knows an artist by exactly this name, with a real following,
+// so the read is right and only Gigl lacks them (a band that's split, or not
+// touring). Asked only before a spelling correction, which is rare. If Deezer
+// doesn't answer, the correction goes ahead as before.
+const REAL_ARTIST_FANS = 1000
+async function isRealArtist(read: string): Promise<boolean> {
+  try {
+    const res = await fetch(`https://api.deezer.com/search/artist?limit=5&q=${encodeURIComponent(read)}`, { signal: AbortSignal.timeout(5000) })
+    if (!res.ok) return false
+    const body = await res.json() as { data?: { name?: string; nb_fan?: number }[] }
+    const key = nameKey(read)
+    return (body.data ?? []).some(a => typeof a.name === 'string' && nameKey(a.name) === key && (a.nb_fan ?? 0) >= REAL_ARTIST_FANS)
+  } catch {
+    return false
+  }
+}
+
 // `fuzzy` is for names read off the Top Artists column, where a screenshot
 // can be misread by a letter. Names that came from a song lookup
 // (MusicBrainz or Deezer) are already spelled correctly, and correcting them
@@ -77,6 +94,9 @@ async function resolve(read: string, fuzzy: boolean): Promise<{ name: string; co
   if (samePunctuationKnown) return { name: samePunctuationKnown, corrected: true, imageUrl: null }
 
   if (!fuzzy || target.length < 7) return null
+  // A real artist Gigl has no shows for isn't a misread: "Steely Dan" is one
+  // letter from a "Steely Dane" in the catalogue, and was "corrected" to it.
+  if (await isRealArtist(read)) return null
   const near = (name: string) => editDistance(target, bare(name)) <= (target.length >= 12 ? 2 : 1)
   const byCatalogue = candidates.find(c => near(c.name))
   if (byCatalogue) return { name: byCatalogue.name, corrected: true, imageUrl: byCatalogue.imageUrl }
