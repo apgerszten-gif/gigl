@@ -10,6 +10,7 @@ import { supabase } from '../supabase'
 import { supabaseAdmin } from '../supabaseAdmin'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
+import { STATE_NAMES, parseTerms } from './searchTerms'
 import { boundingBox, distanceInMiles, type Coords, type NamedPlace } from '../geo'
 import { SYNC_CITIES } from './cities'
 import { KNOWN_ARTISTS } from './knownArtists'
@@ -97,6 +98,27 @@ export function apostropheVariants(keyword: string): string[] {
     if (word.length >= 4 && word.endsWith('s')) put(word.length - 1)
   })
   return Array.from(out).slice(0, 6)
+}
+
+// One .or() filter per search term: the term matches an artist, a venue, a
+// city or a state, or (for a date word) falls in the dates it names. Chained
+// .or() calls are ANDed, so every word of "geese fonda oct 2025" has to land
+// somewhere, and a word may land in a different column from the last.
+function termFilters(keyword: string): string[] {
+  return parseTerms(keyword).flatMap(term => {
+    const parts: string[] = []
+    if (term.text) {
+      for (const v of [term.text, ...apostropheVariants(term.text)]) {
+        parts.push(`artist.ilike.%${v}%`, `venue.ilike.%${v}%`, `city.ilike.%${v}%`)
+      }
+      const lower = term.text.toLowerCase()
+      if (lower.length === 2) parts.push(`state.ilike.${lower}`)
+      const code = STATE_NAMES[lower]
+      if (code) parts.push(`state.eq.${code}`)
+    }
+    for (const r of term.ranges) parts.push(`and(show_date.gte.${r.from},show_date.lte.${r.to})`)
+    return parts.length ? [parts.join(',')] : []
+  })
 }
 
 export interface NearbyFilter {
@@ -187,23 +209,14 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
     return query
   }
 
-  // Matches artist or venue - "bowery ballroom" is as plausible a search as
-  // an artist name, and the trigram indexes cover both columns.
+  // Every word has to match somewhere: the artist, the venue, the city, the
+  // state, or the date (termFilters). "oflynn sound" finds O'Flynn at Sound
+  // Nightclub though the two names sit in different columns, and "geese los
+  // angeles oct" finds October's Geese shows in LA. Chained .or() calls are
+  // ANDed.
   const terms = [trimmed, ...apostropheVariants(trimmed)]
-  // Each word has to match the artist or the venue, so "oflynn sound" finds
-  // O'Flynn at Sound Nightclub even though the two names sit in different
-  // columns. One word, or a name that is all in one column ("bowery
-  // ballroom"), behaves as before. Chained .or() calls are ANDed.
-  const words = trimmed.split(/\s+/).filter(Boolean).slice(0, 5)
   let main = base()
-  if (words.length > 1) {
-    for (const word of words) {
-      const variants = [word, ...apostropheVariants(word)]
-      main = main.or(variants.flatMap(v => [`artist.ilike.%${v}%`, `venue.ilike.%${v}%`]).join(','))
-    }
-  } else if (trimmed) {
-    main = main.or(terms.flatMap(term => [`artist.ilike.%${term}%`, `venue.ilike.%${term}%`]).join(','))
-  }
+  for (const group of termFilters(trimmed)) main = main.or(group)
 
   // And the support acts: Ticketmaster's attraction order isn't a billing
   // order and a festival lists its first act as the "artist" and the rest as
@@ -294,7 +307,7 @@ export async function upcomingShows(
       .gte('lat', box.minLat).lte('lat', box.maxLat)
       .gte('lng', box.minLng).lte('lng', box.maxLng)
   }
-  if (trimmed) query = query.or(`artist.ilike.%${trimmed}%,venue.ilike.%${trimmed}%`)
+  for (const group of termFilters(trimmed)) query = query.or(group)
 
   const { data, error } = await query
   if (error) throw new Error(`upcoming shows failed: ${error.message}`)
