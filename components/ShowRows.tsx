@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowUpRight, Bookmark, Check, Share2, Ticket } from 'lucide-react'
+import { ArrowUpRight, Bookmark, Check, Ticket } from 'lucide-react'
+import { TextBubble } from '@/components/icons/TextBubble'
 import { formatDistance } from '@/lib/geo'
 import { recordTicketClick } from '@/lib/visitor'
 import type { ShowRating } from '@/lib/showRatings'
@@ -193,7 +194,7 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefO
                     aria-label={`Share ${s.artist} with a friend`}
                     className={`${btnSecondary} p-1.5`}
                   >
-                    <Share2 className="w-3 h-3" strokeWidth={2.5} />
+                    <TextBubble className="w-3.5 h-3.5" strokeWidth={2.25} />
                   </button>
                 )}
                 <button

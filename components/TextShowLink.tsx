@@ -1,6 +1,6 @@
 'use client'
 
-import { MessageSquare } from 'lucide-react'
+import { TextBubble } from '@/components/icons/TextBubble'
 import { btnSecondary } from '@/components/ui'
 import { textShow } from '@/lib/share'
 
@@ -11,7 +11,7 @@ import { textShow } from '@/lib/share'
 export function TextShowLink({ artistId, artist, place }: { artistId: string; artist: string; place: string | null }) {
   return (
     <button type="button" onClick={() => textShow({ artistId, artist, place })} className={`${btnSecondary} w-full py-3 text-[11px]`}>
-      <MessageSquare className="w-4 h-4" strokeWidth={2.25} /> Text this show to someone
+      <TextBubble className="w-4 h-4" strokeWidth={2.25} /> Text this show to someone
     </button>
   )
 }

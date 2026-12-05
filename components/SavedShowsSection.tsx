@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Bookmark, Share2, X } from 'lucide-react'
+import { Bookmark, X } from 'lucide-react'
+import { TextBubble } from '@/components/icons/TextBubble'
 import { useAuth } from '@/components/AuthProvider'
 import { InviteSheet } from '@/components/InviteSheet'
 import { loadInviteRsvps } from '@/lib/invites'
@@ -78,7 +79,7 @@ export function SavedShowsSection() {
                 aria-label={`Invite friends to ${show.artist}`}
                 className="flex-shrink-0 p-1 text-ink-muted hover:text-accent"
               >
-                <Share2 className="w-4 h-4" strokeWidth={2} />
+                <TextBubble className="w-4 h-4" strokeWidth={2} />
               </button>
               <button
                 type="button"
