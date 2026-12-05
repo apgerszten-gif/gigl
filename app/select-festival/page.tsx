@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ImagePlus, Plus, Search } from 'lucide-react'
+import { ImagePlus, MapPin, Plus, Search } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { localTodayIso } from '@/lib/dates'
 import { matchesDates, splitDates } from '@/lib/shows/searchTerms'
@@ -12,7 +12,7 @@ import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
-import { EmptyState, ErrorNote, Label, btnSecondary, inputBox } from '@/components/ui'
+import { Chip, EmptyState, ErrorNote, Label, btnSecondary, inputBox } from '@/components/ui'
 
 type Show = ListedShow
 
@@ -23,6 +23,12 @@ const SEARCH_DEBOUNCE_MS = 350
 // See lib/setlistfm.ts.
 const PAST_DEBOUNCE_MS = 700
 const PAST_MIN_QUERY   = 3
+
+// The Near me button: shows within this many miles of the phone. Asked for on
+// the tap, never on arrival, and held for this visit only. Coordinates are
+// rounded to about a kilometre before they go in a URL.
+const NEAR_ME_MILES = 50
+const COORD_PRECISION = 2
 
 // Whether this device last agreed to text reminders. The saved row keeps the
 // actual record of consent; this only saves ticking the box every time.
@@ -50,6 +56,25 @@ export default function SelectShowPage() {
   // Every word of the search can be a name or a date (lib/shows/searchTerms.ts).
   // The names go to setlist.fm; the dates narrow what comes back from it.
   const typed = splitDates(query)
+
+  const [near, setNear] = useState<{ status: 'off' | 'locating' | 'on' | 'denied' | 'failed'; lat?: string; lng?: string }>({ status: 'off' })
+  function toggleNearMe() {
+    if (near.status === 'on' || near.status === 'locating') { setNear({ status: 'off' }); return }
+    if (!navigator.geolocation) { setNear({ status: 'failed' }); return }
+    setNear({ status: 'locating' })
+    navigator.geolocation.getCurrentPosition(
+      pos => setNear({
+        status: 'on',
+        lat: pos.coords.latitude.toFixed(COORD_PRECISION),
+        lng: pos.coords.longitude.toFixed(COORD_PRECISION),
+      }),
+      err => setNear({ status: err.code === err.PERMISSION_DENIED ? 'denied' : 'failed' }),
+      { maximumAge: 5 * 60 * 1000, timeout: 10_000 },
+    )
+  }
+  const nearLat = near.status === 'on' ? near.lat ?? null : null
+  const nearLng = near.status === 'on' ? near.lng ?? null : null
+  const area = nearLat && nearLng ? `within ${NEAR_ME_MILES} mi of you` : null
 
   // Shows you've already logged, so their rows say so (and open the log to
   // update it) instead of offering "+ Log" again. A log's artist_id is the
@@ -96,7 +121,7 @@ export default function SelectShowPage() {
   // "backspaced to empty" don't sit on an artificial delay.
   useEffect(() => {
     const trimmed = query.trim()
-    upcomingSearch.current = `${view}|${trimmed}|${retryToken}`
+    upcomingSearch.current = `${view}|${trimmed}|${nearLat}|${nearLng}|${retryToken}`
     setUpcomingNext(null)
     setUpcomingMoreLoading(false)
     const controller = new AbortController()
@@ -108,6 +133,11 @@ export default function SelectShowPage() {
         // The phone's date, so the evening's list ends tonight and not at UTC's tomorrow.
         params.set('today', localTodayIso())
         if (view === 'upcoming') params.set('when', 'upcoming')
+        if (nearLat && nearLng) {
+          params.set('lat', nearLat)
+          params.set('lng', nearLng)
+          params.set('radius', String(NEAR_ME_MILES))
+        }
         const res = await fetch(`/api/shows/search?${params.toString()}`, { signal: controller.signal })
         if (!res.ok) throw new Error(`search failed: ${res.status}`)
         const data = await res.json()
@@ -125,7 +155,7 @@ export default function SelectShowPage() {
     }, trimmed ? SEARCH_DEBOUNCE_MS : 0)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [query, view, retryToken])
+  }, [query, view, retryToken, nearLat, nearLng])
 
   async function loadMoreUpcoming() {
     if (upcomingNext == null || upcomingMoreLoading) return
@@ -133,6 +163,11 @@ export default function SelectShowPage() {
     setUpcomingMoreLoading(true)
     try {
       const params = new URLSearchParams({ q: query.trim(), when: 'upcoming', offset: String(upcomingNext) })
+      if (nearLat && nearLng) {
+        params.set('lat', nearLat)
+        params.set('lng', nearLng)
+        params.set('radius', String(NEAR_ME_MILES))
+      }
       const res = await fetch(`/api/shows/search?${params.toString()}`)
       const data = res.ok ? await res.json() : null
       if (upcomingSearch.current !== search) return
@@ -168,6 +203,11 @@ export default function SelectShowPage() {
   function pastUrl(q: string, cursor?: string) {
     const params = new URLSearchParams({ q })
     if (typed.year) params.set('year', typed.year)
+    if (nearLat && nearLng) {
+      params.set('lat', nearLat)
+      params.set('lng', nearLng)
+      params.set('radius', String(NEAR_ME_MILES))
+    }
     if (cursor) params.set('cursor', cursor)
     return `/api/shows/past?${params.toString()}`
   }
@@ -175,7 +215,7 @@ export default function SelectShowPage() {
   useEffect(() => {
     // The names in the search; its dates are applied to what comes back.
     const trimmed = typed.text
-    pastSearch.current = `${trimmed}|${typed.year}`
+    pastSearch.current = `${trimmed}|${typed.year}|${nearLat}|${nearLng}`
     setPast([])
     setPastNext(null)
     setMoreLoading(false)
@@ -200,7 +240,7 @@ export default function SelectShowPage() {
     }, PAST_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [typed.text, typed.year, view])
+  }, [typed.text, typed.year, view, nearLat, nearLng])
 
   async function loadEarlier() {
     if (!pastNext || moreLoading) return
@@ -282,12 +322,31 @@ export default function SelectShowPage() {
 
       {saveFailed && <div className="px-5 pt-2.5"><ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote></div>}
 
-      <Label className="px-5 pt-4 pb-2">
+      {/* Near me: shows within 50 miles. Off until tapped. */}
+      <div className="px-5 pt-4">
+        <button type="button" aria-pressed={near.status === 'on'} onClick={toggleNearMe}>
+          <Chip active={near.status === 'on'} tone="place" compact>
+            <span className="inline-flex items-center gap-1">
+              <MapPin className="w-3 h-3" strokeWidth={2.5} />
+              {near.status === 'locating' ? 'Locating…' : `Near me · ${NEAR_ME_MILES} mi`}
+            </span>
+          </Chip>
+        </button>
+        {(near.status === 'denied' || near.status === 'failed') && (
+          <p className="pt-1.5 text-[11px] leading-snug text-ink-faint">
+            {near.status === 'denied'
+              ? 'Gigl can’t see your location. Allow it in your browser’s site settings, then tap Near me again.'
+              : 'Couldn’t get your location. Check that location services are on, then tap Near me again.'}
+          </p>
+        )}
+      </div>
+
+      <Label className="px-5 pt-3 pb-2">
         {trimmedQuery
-          ? <>Results for &ldquo;{trimmedQuery}&rdquo;</>
+          ? <>Results for &ldquo;{trimmedQuery}&rdquo;{area ? ` · ${area}` : ''}</>
           : view === 'upcoming'
           ? 'Coming up'
-          : 'This past week'}
+          : area ? `This past week ${area}` : 'This past week'}
       </Label>
 
       <main className="px-5 space-y-3">
@@ -316,8 +375,8 @@ export default function SelectShowPage() {
                 ? <>Nothing coming up matched &ldquo;{trimmedQuery}&rdquo;.</>
                 : 'No upcoming shows to show right now.')
               : trimmedQuery
-              ? <>Nothing from the past year matched &ldquo;{trimmedQuery}&rdquo;. Try fewer words, or add the show yourself below.</>
-              : 'No shows from the past week to show right now.'}
+              ? <>Nothing from the past year matched &ldquo;{trimmedQuery}&rdquo;{area ? ` ${area}` : ''}. Try fewer words{area ? ', or turn Near me off' : ''}, or add the show yourself below.</>
+              : area ? `No shows in the past week ${area}. Turn Near me off to see everywhere.` : 'No shows from the past week to show right now.'}
           </EmptyState>
         )}
 
