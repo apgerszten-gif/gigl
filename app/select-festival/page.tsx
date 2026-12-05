@@ -383,7 +383,7 @@ export default function SelectShowPage() {
         {!loading && !error && results.length > 0 && (
           view === 'upcoming'
             ? <UpcomingShowRows shows={results} savedIds={savedIds} onToggleSave={toggleSave} />
-            : <PastShowRows shows={results} onLog={select} loggedIds={loggedIds} withYear />
+            : <PastShowRows shows={results} onLog={select} loggedIds={loggedIds} />
         )}
 
         {!loading && !error && view === 'upcoming' && upcomingNext != null && (
@@ -415,7 +415,7 @@ export default function SelectShowPage() {
             {pastLoading
               ? <ShimmerRows count={2} />
               : pastShown.length > 0
-              ? <PastShowRows shows={pastShown} onLog={select} loggedIds={loggedIds} withYear />
+              ? <PastShowRows shows={pastShown} onLog={select} loggedIds={loggedIds} />
               : <p className="text-[12px] text-ink-muted">Nothing that matches in what&apos;s loaded yet.</p>}
             {!pastLoading && pastNext && (
               <button
