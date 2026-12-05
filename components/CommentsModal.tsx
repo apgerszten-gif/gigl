@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Send } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
+import { useMyProfile } from '@/lib/useMyProfile'
 import { ContentMenu } from '@/components/ContentMenu'
 import { PeopleResults, usePeopleGraph } from '@/components/TagPeople'
 import { createClient } from '@/lib/supabase/client'
@@ -44,6 +45,9 @@ export function CommentsModal({
 }) {
   const supabase = createClient()
   const { user } = useAuth()
+  // Your own name and photo, so a comment you've just posted shows them
+  // straight away instead of "someone" and a placeholder.
+  const me = useMyProfile()
 
   const [shown, setShown] = useState(false)
   useEffect(() => {
@@ -163,7 +167,7 @@ export function CommentsModal({
     void learnNames([text])
     setComments(prev => [...prev, {
       id: data.id, body: text, created_at: data.created_at, user_id: user.id,
-      username: null, display_name: null, avatar_url: null,
+      username: me?.username ?? null, display_name: me?.display_name ?? null, avatar_url: me?.avatar_url ?? null,
     }])
     onCountChange(1)
   }
@@ -210,7 +214,7 @@ export function CommentsModal({
           <p className="py-2 text-center text-xs text-ink-faint">No comments yet. Be the first.</p>
         )}
         <div className="flex flex-col gap-3.5">
-          {comments.map(c => (
+          {comments.map(own => own.user_id === user?.id && !own.username && me ? { ...own, ...me } : own).map(c => (
             <div key={c.id} className="flex gap-2.5 items-start">
               {c.username ? (
                 <Link href={`/u/${c.username}`} aria-label={`@${c.username}'s profile`} className="flex-shrink-0">
