@@ -2,11 +2,13 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getAuthenticatedUserId } from './apiAuth'
 
 // Who can use /admin and the /api/admin routes: the owner's two accounts,
-// @gertrude (phone) and @a_p_gerszten (email). Ids aren't secrets; what keeps
-// everyone else out is the signed access token getAuthenticatedUserId checks.
+// @gertrude (phone) and @a_p_gerszten (email), and Cole's, @clcarrera. Ids
+// aren't secrets; what keeps everyone else out is the signed access token
+// getAuthenticatedUserId checks.
 const ADMIN_USER_IDS = new Set([
-  '0bfa6054-b790-401b-b65f-0e1873bae335',
-  '6913da75-a093-4887-bfad-56fcb275c656',
+  '0bfa6054-b790-401b-b65f-0e1873bae335', // @gertrude
+  '6913da75-a093-4887-bfad-56fcb275c656', // @a_p_gerszten
+  '02947ddf-7efa-4fa7-9e49-40dc3047176d', // @clcarrera (Cole)
 ])
 
 export function isAdminId(userId: string): boolean {
