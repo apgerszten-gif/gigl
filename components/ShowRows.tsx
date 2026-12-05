@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bookmark, Check, Share2, Ticket } from 'lucide-react'
+import { ArrowUpRight, Bookmark, Check, Share2, Ticket } from 'lucide-react'
 import { formatDistance } from '@/lib/geo'
 import type { ShowRating } from '@/lib/showRatings'
 import { ArtistPhoto, DateTag, Place, Stars, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
@@ -45,14 +45,24 @@ export function describeByArtist(show: ListedShow): RowText {
   }
 }
 
-function RowBody({ show, text, rating, withYear = false }: { show: ListedShow; text: RowText; rating?: ShowRating; withYear?: boolean }) {
+// `titleHref` makes the whole row open that page through a link stretched over
+// it from the title (the row must be `relative`), so `extra` can hold a link
+// of its own; an <a> inside another <a> isn't allowed.
+function RowBody({ show, text, rating, withYear = false, titleHref, extra }: {
+  show: ListedShow; text: RowText; rating?: ShowRating; withYear?: boolean
+  titleHref?: string; extra?: React.ReactNode
+}) {
   return (
     <>
       <ArtistPhoto name={show.artist} src={show.imageUrl} className="w-14 h-14" iconSize={18}>
         <DateTag isoDate={show.isoDate} withYear={withYear} />
       </ArtistPhoto>
       <div className="flex-1 min-w-0">
-        <h3 className="font-display text-[15px] font-bold leading-tight truncate">{text.title}</h3>
+        <h3 className="font-display text-[15px] font-bold leading-tight truncate">
+          {titleHref
+            ? <Link href={titleHref} className="after:absolute after:inset-0">{text.title}</Link>
+            : text.title}
+        </h3>
         {text.place && <Place className="mt-0.5">{text.place}</Place>}
         {text.note && <p className="mt-0.5 text-[11px] text-ink-faint truncate">{text.note}</p>}
         {rating && (
@@ -63,6 +73,7 @@ function RowBody({ show, text, rating, withYear = false }: { show: ListedShow; t
             </span>
           </span>
         )}
+        {extra}
       </div>
     </>
   )
@@ -139,10 +150,10 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
 // they can be followed).
 export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, onTicketClick, hrefOf, describe = describeByArtist }: {
   shows:        ListedShow[]
-  onTicketClick?: (show: ListedShow) => void
   savedIds:     Set<string>
   onToggleSave: (show: ListedShow) => void
   onShare?:     (show: ListedShow) => void
+  onTicketClick?: (show: ListedShow) => void
   hrefOf?:      (show: ListedShow) => string
   describe?:    (show: ListedShow) => RowText
 }) {
@@ -150,27 +161,28 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, onTic
     <RowsCard>
       {shows.map((s, i) => {
         const saved = savedIds.has(s.id)
-        const body = <RowBody show={s} text={describe(s)} />
+        // "Get tickets" sits under the venue, where the text column has room,
+        // as a tinted pill so it reads as something to tap.
+        const tickets = s.ticketUrl ? (
+          <a
+            href={s.ticketUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onTicketClick?.(s)}
+            aria-label={`Get tickets for ${s.artist} (opens the seller's site)`}
+            className="relative z-10 mt-1.5 inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[10px] font-bold text-accent hover:bg-accent/20"
+          >
+            <Ticket className="w-3 h-3" strokeWidth={2.5} />
+            Get tickets
+            <ArrowUpRight className="w-3 h-3" strokeWidth={2.5} />
+          </a>
+        ) : null
         return (
-          <div key={s.id} className={`${rowClass(i)} ${hrefOf ? 'hover:bg-accent/5' : ''}`}>
-            {hrefOf
-              ? <Link href={hrefOf(s)} className="flex-1 min-w-0 flex items-center gap-3">{body}</Link>
-              : body}
-            <div className="flex-shrink-0 flex flex-col items-end gap-1">
+          <div key={s.id} className={`${rowClass(i)} relative ${hrefOf ? 'hover:bg-accent/5' : ''}`}>
+            <RowBody show={s} text={describe(s)} titleHref={hrefOf?.(s)} extra={tickets} />
+            <div className="relative z-10 flex-shrink-0 flex flex-col items-end gap-1">
               <Distance miles={s.distanceMiles} />
               <div className="flex items-center gap-1.5">
-                {s.ticketUrl && TICKET_STYLE === 'icon' && (
-                  <a
-                    href={s.ticketUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => onTicketClick?.(s)}
-                    aria-label={`Tickets for ${s.artist} (opens the seller's site)`}
-                    className={`${btnSecondary} p-1.5`}
-                  >
-                    <Ticket className="w-3 h-3" strokeWidth={2.5} />
-                  </a>
-                )}
                 {onShare && s.isoDate && (
                   <button
                     type="button"
@@ -191,18 +203,6 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, onTic
                   {saved ? 'Saved' : 'Save'}
                 </button>
               </div>
-              {s.ticketUrl && TICKET_STYLE === 'stacked' && (
-                <a
-                  href={s.ticketUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => onTicketClick?.(s)}
-                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-label text-accent"
-                >
-                  <Ticket className="w-3 h-3" strokeWidth={2.5} />
-                  Tickets
-                </a>
-              )}
             </div>
           </div>
         )
@@ -210,9 +210,6 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, onTic
     </RowsCard>
   )
 }
-
-// Mockup choice, pending: 'stacked' puts Tickets under Save, 'icon' beside Share.
-const TICKET_STYLE: 'stacked' | 'icon' = 'stacked'
 
 export function ShimmerRows({ count }: { count: number }) {
   return (
