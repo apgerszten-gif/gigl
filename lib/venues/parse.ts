@@ -33,6 +33,10 @@ export interface VenueEvent {
   lat:          number | null
   lng:          number | null
   imageUrl:     string | null
+  // The listing's own page, where its tickets are sold: the ticket offer's
+  // address when the format gives one, else the event's page. Null when the
+  // format has neither; never the calendar page itself.
+  eventUrl:     string | null
   types:        string[]         // schema.org @type values; [] when the format has none
   categories:   string[]         // plugin categories and tags, lower-cased
   cancelled:    boolean
@@ -197,7 +201,28 @@ function imageOf(value: unknown): string | null {
   return null
 }
 
-function eventFromJsonLd(node: Record<string, unknown>, tz: string): VenueEvent | null {
+// An http(s) address, resolved against the page it came from when relative.
+function linkOf(value: unknown, base?: string): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  try {
+    const url = base ? new URL(decodeEntities(value.trim()), base) : new URL(decodeEntities(value.trim()))
+    return /^https?:$/.test(url.protocol) ? url.toString() : null
+  } catch {
+    return null
+  }
+}
+
+function offerLink(value: unknown, base?: string): string | null {
+  for (const offer of asArray(value as unknown)) {
+    if (offer && typeof offer === 'object') {
+      const link = linkOf((offer as Record<string, unknown>).url, base)
+      if (link) return link
+    }
+  }
+  return null
+}
+
+function eventFromJsonLd(node: Record<string, unknown>, tz: string, base?: string): VenueEvent | null {
   const isoDate = localIsoDate(node.startDate, tz)
   const title = nameOf(node.name)
   if (!isoDate || !title) return null
@@ -226,20 +251,21 @@ function eventFromJsonLd(node: Record<string, unknown>, tz: string): VenueEvent 
     lat:          plausibleUsCoords(lat, lng) ? lat : null,
     lng:          plausibleUsCoords(lat, lng) ? lng : null,
     imageUrl:     imageOf(node.image),
+    eventUrl:     offerLink(node.offers, base) ?? linkOf(node.url, base),
     types:        typesOf(node),
     categories:   [],
     cancelled:    /Cancelled|Postponed/i.test(status),
   }
 }
 
-export function extractJsonLdEvents(html: string, tz: string): VenueEvent[] {
+export function extractJsonLdEvents(html: string, tz: string, base?: string): VenueEvent[] {
   const nodes: Record<string, unknown>[] = []
   let match: RegExpExecArray | null
   LD_SCRIPT.lastIndex = 0
   while ((match = LD_SCRIPT.exec(html)) !== null) {
     collectEventNodes(parseJsonLoosely(match[1]), nodes)
   }
-  return nodes.map(node => eventFromJsonLd(node, tz)).filter((e): e is VenueEvent => e !== null)
+  return nodes.map(node => eventFromJsonLd(node, tz, base)).filter((e): e is VenueEvent => e !== null)
 }
 
 // ── The Events Calendar (WordPress) ──────────────────────────────────────────
@@ -265,6 +291,8 @@ interface TribeEvent {
   utc_start_date?: string
   venue?: { venue?: string; city?: string; state?: string; province?: string; stateprovince?: string; geo_lat?: number | string; geo_lng?: number | string } | unknown[]
   image?: { url?: string } | false
+  url?: string
+  website?: string
   categories?: { name?: string }[]
   tags?: { name?: string }[]
 }
@@ -290,6 +318,8 @@ export function eventsFromTribe(payload: unknown): VenueEvent[] {
       lat:          plausibleUsCoords(lat, lng) ? lat : null,
       lng:          plausibleUsCoords(lat, lng) ? lng : null,
       imageUrl:     e.image && typeof e.image === 'object' && typeof e.image.url === 'string' ? e.image.url : null,
+      // `website` is the plugin's ticket or external link; `url` the event's page.
+      eventUrl:     linkOf(e.website) ?? linkOf(e.url),
       types:        [],
       categories:   [...(e.categories ?? []), ...(e.tags ?? [])].map(c => cleanText(c?.name).toLowerCase()).filter(Boolean),
       cancelled:    /\b(cancel+ed|postponed)\b/i.test(title),
@@ -308,6 +338,7 @@ interface SquarespaceItem {
   title?: string
   startDate?: number
   assetUrl?: string
+  fullUrl?: string
   location?: { addressTitle?: string; addressLine2?: string; mapLat?: number; mapLng?: number; markerLat?: number; markerLng?: number }
   tags?: string[]
   categories?: string[]
@@ -315,7 +346,7 @@ interface SquarespaceItem {
 
 // An events collection answers ?format=json with `upcoming` and `past`. Any
 // other kind of page answers without them, which is how this tells.
-export function eventsFromSquarespace(payload: unknown, tz: string): VenueEvent[] | null {
+export function eventsFromSquarespace(payload: unknown, tz: string, base?: string): VenueEvent[] | null {
   if (!payload || typeof payload !== 'object') return null
   const p = payload as { upcoming?: SquarespaceItem[]; past?: SquarespaceItem[] }
   if (!Array.isArray(p.upcoming) && !Array.isArray(p.past)) return null
@@ -339,6 +370,7 @@ export function eventsFromSquarespace(payload: unknown, tz: string): VenueEvent[
       lat:          plausibleUsCoords(lat, lng) ? lat : null,
       lng:          plausibleUsCoords(lat, lng) ? lng : null,
       imageUrl:     typeof item.assetUrl === 'string' && /^https?:\/\//.test(item.assetUrl) ? item.assetUrl : null,
+      eventUrl:     base ? linkOf(item.fullUrl, base) : null,
       types:        [],
       categories:   [...(item.tags ?? []), ...(item.categories ?? [])].map(c => cleanText(c).toLowerCase()).filter(Boolean),
       cancelled:    /\b(cancel+ed|postponed)\b/i.test(title),
@@ -421,6 +453,7 @@ function eventFromIcsFields(f: Record<string, { params: string; value: string }>
     lat:          plausibleUsCoords(geoLat ?? null, geoLng ?? null) ? geoLat ?? null : null,
     lng:          plausibleUsCoords(geoLat ?? null, geoLng ?? null) ? geoLng ?? null : null,
     imageUrl:     null,
+    eventUrl:     linkOf(unescapeIcs(f.URL?.value ?? '')),
     types:        [],
     categories:   unescapeIcs(f.CATEGORIES?.value ?? '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
     cancelled:    /CANCELLED/i.test(f.STATUS?.value ?? '') || /\b(cancel+ed|postponed)\b/i.test(title),

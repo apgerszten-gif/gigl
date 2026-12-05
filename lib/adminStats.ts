@@ -45,6 +45,9 @@ export interface AdminStats {
     returningPhoneSignIns: number
     logs: number
     preludeEur: number
+    // Taps on "Get tickets" (site_events kind 'ticket') and the phones they came from.
+    ticketTaps: number
+    ticketPhones: number
   }
   totals: {
     accounts: number

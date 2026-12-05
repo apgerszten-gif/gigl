@@ -493,7 +493,7 @@ function UpcomingScreen({ onProfile }: { onProfile: () => void }) {
         {COMING_UP.map(group => (
           <section key={group.day}>
             <Label tone={group.today ? 'accent' : 'ink'} className="mb-2">{group.day}</Label>
-            <UpcomingShowRows shows={group.shows} savedIds={saved} onToggleSave={toggle} onShare={() => {}} />
+            <UpcomingShowRows shows={group.shows} savedIds={saved} onToggleSave={toggle} onShare={() => {}} hrefOf={s => `/artists?name=${encodeURIComponent(s.artist)}`} />
           </section>
         ))}
       </main>

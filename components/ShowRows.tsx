@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ArrowUpRight, Bookmark, Check, Share2, Ticket } from 'lucide-react'
 import { formatDistance } from '@/lib/geo'
+import { recordTicketClick } from '@/lib/visitor'
 import type { ShowRating } from '@/lib/showRatings'
 import { ArtistPhoto, DateTag, Place, Stars, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
 
@@ -143,17 +144,17 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
   )
 }
 
-// Shows that haven't happened: nothing to log yet, so Save is the action.
+// Shows that haven't happened: nothing to log yet, so Save is the action,
+// and "Get tickets" opens the seller's page when the catalogue has one.
 // The Upcoming tab and the artist and venue pages also pass `onShare`, a
 // small share button beside Save that sends a friend the show, and the
 // Upcoming tab passes `hrefOf` so a row opens that artist's page (where
 // they can be followed).
-export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, onTicketClick, hrefOf, describe = describeByArtist }: {
+export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefOf, describe = describeByArtist }: {
   shows:        ListedShow[]
   savedIds:     Set<string>
   onToggleSave: (show: ListedShow) => void
   onShare?:     (show: ListedShow) => void
-  onTicketClick?: (show: ListedShow) => void
   hrefOf?:      (show: ListedShow) => string
   describe?:    (show: ListedShow) => RowText
 }) {
@@ -162,13 +163,15 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, onTic
       {shows.map((s, i) => {
         const saved = savedIds.has(s.id)
         // "Get tickets" sits under the venue, where the text column has room,
-        // as a tinted pill so it reads as something to tap.
-        const tickets = s.ticketUrl ? (
+        // as a tinted pill so it reads as something to tap. Each tap is
+        // counted for /admin. Venue links are read off venues' own sites, so
+        // only an http(s) address is ever made a link.
+        const tickets = s.ticketUrl && /^https?:\/\//i.test(s.ticketUrl) ? (
           <a
             href={s.ticketUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => onTicketClick?.(s)}
+            onClick={() => recordTicketClick(s.id)}
             aria-label={`Get tickets for ${s.artist} (opens the seller's site)`}
             className="relative z-10 mt-1.5 inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[10px] font-bold text-accent hover:bg-accent/20"
           >

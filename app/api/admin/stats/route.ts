@@ -249,6 +249,7 @@ export async function GET(req: NextRequest) {
     const distinct = (rows: EventRow[]) => new Set(rows.map(r => r.visitor_id)).size
     const scans = events.filter(e => e.kind === 'scan')
     const visits = events.filter(e => e.kind === 'visit')
+    const ticketTaps = events.filter(e => e.kind === 'ticket')
 
     // The newest accounts. From the full list when it loaded; when auth's
     // list fails (it did, after the database ran out of memory) from the
@@ -309,6 +310,8 @@ export async function GET(req: NextRequest) {
         returningPhoneSignIns: returningPhoneSignIns.length,
         logs: logsToday,
         preludeEur: (newNumbers.length + returningPhoneSignIns.length) * PRELUDE_EUR_PER_CODE,
+        ticketTaps: ticketTaps.length,
+        ticketPhones: distinct(ticketTaps),
       },
       totals: {
         accounts: users.filter(finished).length,
