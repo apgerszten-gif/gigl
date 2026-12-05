@@ -440,10 +440,10 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
 
 const COMING_UP: { day: string; today?: boolean; shows: ListedShow[] }[] = [
   { day: 'Tonight · Mon, Nov 16', today: true, shows: [
-    { id: 'u1', artist: 'Japanese Breakfast', venue: 'The Fillmore', city: 'San Francisco', state: 'CA', isoDate: '2026-11-16', imageUrl: null, distanceMiles: 2.1 },
+    { id: 'u1', artist: 'Japanese Breakfast', venue: 'The Fillmore', city: 'San Francisco', state: 'CA', isoDate: '2026-11-16', imageUrl: null, distanceMiles: 2.1, ticketUrl: 'https://www.ticketmaster.com/' },
   ] },
   { day: 'Fri, Nov 20', shows: [
-    { id: 'u2', artist: 'Turnstile', venue: 'The Warfield', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 1.4 },
+    { id: 'u2', artist: 'Turnstile', venue: 'The Warfield', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 1.4, ticketUrl: 'https://www.ticketmaster.com/' },
     { id: 'u3', artist: 'Four Tet', venue: 'Bill Graham Civic Auditorium', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 0.9 },
   ] },
 ]

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bookmark, Check, Share2 } from 'lucide-react'
+import { Bookmark, Check, Share2, Ticket } from 'lucide-react'
 import { formatDistance } from '@/lib/geo'
 import type { ShowRating } from '@/lib/showRatings'
 import { ArtistPhoto, DateTag, Place, Stars, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
@@ -25,6 +25,9 @@ export interface ListedShow {
   // False for a show that can be read about but not logged from a list: a
   // festival set, which is logged from its lineup instead.
   canLog?:  boolean
+  // Where to buy tickets: the event's Ticketmaster page, or the venue's own
+  // page for a show read from its website. Only upcoming rows use it.
+  ticketUrl?: string | null
 }
 
 export interface RowText {
@@ -134,8 +137,9 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
 // small share button beside Save that sends a friend the show, and the
 // Upcoming tab passes `hrefOf` so a row opens that artist's page (where
 // they can be followed).
-export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefOf, describe = describeByArtist }: {
+export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, onTicketClick, hrefOf, describe = describeByArtist }: {
   shows:        ListedShow[]
+  onTicketClick?: (show: ListedShow) => void
   savedIds:     Set<string>
   onToggleSave: (show: ListedShow) => void
   onShare?:     (show: ListedShow) => void
@@ -155,6 +159,18 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefO
             <div className="flex-shrink-0 flex flex-col items-end gap-1">
               <Distance miles={s.distanceMiles} />
               <div className="flex items-center gap-1.5">
+                {s.ticketUrl && TICKET_STYLE === 'icon' && (
+                  <a
+                    href={s.ticketUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => onTicketClick?.(s)}
+                    aria-label={`Tickets for ${s.artist} (opens the seller's site)`}
+                    className={`${btnSecondary} p-1.5`}
+                  >
+                    <Ticket className="w-3 h-3" strokeWidth={2.5} />
+                  </a>
+                )}
                 {onShare && s.isoDate && (
                   <button
                     type="button"
@@ -175,6 +191,18 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefO
                   {saved ? 'Saved' : 'Save'}
                 </button>
               </div>
+              {s.ticketUrl && TICKET_STYLE === 'stacked' && (
+                <a
+                  href={s.ticketUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onTicketClick?.(s)}
+                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-label text-accent"
+                >
+                  <Ticket className="w-3 h-3" strokeWidth={2.5} />
+                  Tickets
+                </a>
+              )}
             </div>
           </div>
         )
@@ -182,6 +210,9 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefO
     </RowsCard>
   )
 }
+
+// Mockup choice, pending: 'stacked' puts Tickets under Save, 'icon' beside Share.
+const TICKET_STYLE: 'stacked' | 'icon' = 'stacked'
 
 export function ShimmerRows({ count }: { count: number }) {
   return (
