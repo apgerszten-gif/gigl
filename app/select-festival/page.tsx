@@ -14,7 +14,7 @@ import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
-import { Chip, EmptyState, ErrorNote, Label, Segmented, btnSecondary, inputBox } from '@/components/ui'
+import { Chip, EmptyState, ErrorNote, Label, btnSecondary, inputBox } from '@/components/ui'
 
 type Show = ListedShow
 
@@ -70,7 +70,9 @@ export default function SelectShowPage() {
   const select = useStartLogging()
 
   const [query, setQuery] = useState('')
-  const [view, setView]   = useState<View>('past')
+  // Upcoming shows have their own tab in the dock (/upcoming), so this screen
+  // only logs shows that happened. The upcoming list code below is dormant.
+  const [view]   = useState<View>('past')
   const nearby = useNearby()
 
   const [when, setWhen] = useState<When>({ kind: 'any' })
@@ -95,17 +97,8 @@ export default function SelectShowPage() {
   const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving(textOptIn)
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('view') === 'upcoming') setView('upcoming')
     try { setTextOptIn(localStorage.getItem(TEXT_OPT_IN_KEY) === '1') } catch { /* blocked storage: stays unticked */ }
   }, [])
-
-  function changeView(next: View) {
-    if (next === view) return
-    // Clear now, so a past row is never on screen wearing an Upcoming button.
-    setResults([])
-    setLoading(true)
-    setView(next)
-  }
 
   function changeTextOptIn(next: boolean) {
     setTextOptIn(next)
@@ -342,14 +335,6 @@ export default function SelectShowPage() {
       </AppHeader>
 
       <div className="px-5 pt-3">
-        <div className="pb-2.5">
-          <Segmented
-            options={[{ value: 'past', label: 'Been to' }, { value: 'upcoming', label: 'Upcoming' }]}
-            value={view}
-            onChange={changeView}
-          />
-        </div>
-
         {view === 'past' && <Link href="/photos" className="mb-2.5 flex items-center gap-3 rounded-card border-1.5 border-accent bg-accent/5 px-3.5 py-3">
           <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
             <ImagePlus className="w-4 h-4" strokeWidth={2} />
