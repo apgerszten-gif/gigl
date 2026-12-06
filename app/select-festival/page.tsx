@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { localTodayIso } from '@/lib/dates'
 import { matchesDates, splitDates } from '@/lib/shows/searchTerms'
 import { useShowSaving } from '@/lib/useShowSaving'
+import { TextReminderNote } from '@/components/TextReminderNote'
 import { useStartLogging } from '@/lib/useStartLogging'
 import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
@@ -29,10 +30,6 @@ const PAST_MIN_QUERY   = 3
 // rounded to about a kilometre before they go in a URL.
 const NEAR_ME_MILES = 50
 const COORD_PRECISION = 2
-
-// Whether this device last agreed to text reminders. The saved row keeps the
-// actual record of consent; this only saves ticking the box every time.
-const TEXT_OPT_IN_KEY = 'gigl.text-reminders.v1'
 
 type View = 'past' | 'upcoming'
 
@@ -91,17 +88,7 @@ export default function SelectShowPage() {
 
   // Saving, on the Upcoming list. Tapping Save signed out opens the sign-up
   // sheet, and the save finishes once it hands back an account.
-  const [textOptIn, setTextOptIn] = useState(false)
-  const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving(textOptIn)
-
-  useEffect(() => {
-    try { setTextOptIn(localStorage.getItem(TEXT_OPT_IN_KEY) === '1') } catch { /* blocked storage: stays unticked */ }
-  }, [])
-
-  function changeTextOptIn(next: boolean) {
-    setTextOptIn(next)
-    try { localStorage.setItem(TEXT_OPT_IN_KEY, next ? '1' : '0') } catch { /* this session still has it */ }
-  }
+  const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving()
 
   const [results, setResults] = useState<Show[]>([])
   const [loading, setLoading] = useState(true)
@@ -306,19 +293,9 @@ export default function SelectShowPage() {
 
       </div>
 
-      {/* Only offered to accounts with a phone number. Unticked by default,
-          and nothing is texted until the reminders are switched on. */}
-      {view === 'upcoming' && user?.phone && (
-        <label className="mx-5 mt-2.5 flex items-start gap-2 text-[11px] leading-snug text-ink-muted">
-          <input
-            type="checkbox"
-            checked={textOptIn}
-            onChange={e => changeTextOptIn(e.target.checked)}
-            className="mt-0.5 flex-shrink-0 accent-accent"
-          />
-          <span>Also text me to review shows I save, once text reminders start. Message and data rates may apply. Reply STOP to opt out.</span>
-        </label>
-      )}
+      {/* Saving now always means a review text the morning after, for phone
+          accounts; this line is how people know before they tap Save. */}
+      {view === 'upcoming' && <TextReminderNote className="mx-5 mt-2.5" />}
 
       {saveFailed && <div className="px-5 pt-2.5"><ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote></div>}
 

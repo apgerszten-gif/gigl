@@ -8,6 +8,7 @@ import type { ShowRating } from '@/lib/showRatings'
 import { shareLink } from '@/lib/share'
 import { useShowSaving } from '@/lib/useShowSaving'
 import { useShowSharing } from '@/lib/useShowSharing'
+import { TextReminderNote } from '@/components/TextReminderNote'
 import { useStartLogging } from '@/lib/useStartLogging'
 import { FollowNameButton } from '@/components/FollowNameButton'
 import { Logo } from '@/components/Logo'
@@ -206,6 +207,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
           ) : (
             <div className="space-y-3">
               <UpcomingShowRows shows={upcoming.slice(0, upcomingShown)} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} describe={describe} />
+              <TextReminderNote />
               {upcoming.length > upcomingShown && (
                 <button type="button" onClick={() => setUpcomingShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
                   Show more

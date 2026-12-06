@@ -10,6 +10,7 @@ import { UpcomingSearchResults } from '@/components/UpcomingSearch'
 import { PlaceFilter } from '@/components/PlaceFilter'
 import { ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SignUpSheet } from '@/components/SignUpSheet'
+import { TextReminderNote } from '@/components/TextReminderNote'
 import { Chip, EmptyState, ErrorNote, Label, Segmented, btnSecondary } from '@/components/ui'
 import { localIso } from '@/lib/dates'
 import { artistHref } from '@/lib/showLinks'
@@ -300,6 +301,11 @@ export default function UpcomingPage() {
           </>
         )}
       </div>
+
+      {/* Saving means a review text the morning after (lib/reviewTexts.ts):
+          this line is how people know before they tap Save, here and on
+          every other list of Save buttons. */}
+      <TextReminderNote className="mx-5 mt-2.5" />
 
       {saveFailed && <div className="px-5 pt-2.5"><ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote></div>}
 
