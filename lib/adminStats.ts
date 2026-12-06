@@ -83,3 +83,24 @@ export interface WrappedSummary {
   logged: number
   signedUp: number
 }
+
+// One day of /admin as it stood when that Pacific day ended
+// (lib/adminSnapshots.ts). stats.today is that whole day; the totals and the
+// latest lists are as they stood when the copy was taken, just after midnight.
+export interface AdminSnapshot {
+  day: string // YYYY-MM-DD, Pacific
+  takenAt: string
+  stats: AdminStats
+  // Reports still waiting on a decision then; null when it couldn't be read.
+  openReports: number | null
+}
+
+// A row in /admin/history's list of days.
+export interface AdminSnapshotDay {
+  day: string
+  takenAt: string
+  scans: number
+  visitors: number
+  signups: number
+  logs: number
+}
