@@ -114,6 +114,7 @@ function toWrappedShow(show: Show, wrappedArtist: string): WrappedShow {
     state:         show.state,
     isoDate:       show.isoDate ?? null,
     imageUrl:      show.imageUrl ?? null,
+    ticketUrl:     show.ticketUrl ?? null,
     distanceMiles: show.distanceMiles,
     wrappedArtist,
   }

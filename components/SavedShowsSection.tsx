@@ -6,6 +6,8 @@ import { Bookmark, X } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { useAuth } from '@/components/AuthProvider'
 import { InviteSheet } from '@/components/InviteSheet'
+import { TicketPill } from '@/components/TicketPill'
+import { fetchTicketUrls } from '@/lib/ticketLinks'
 import { loadInviteRsvps } from '@/lib/invites'
 import { loadSavedShows, unsaveShow, type SavableShow, type SavedShow } from '@/lib/savedShows'
 import { ArtistPhoto, Chip, DateTag, Label, Place } from '@/components/ui'
@@ -19,13 +21,21 @@ export function SavedShowsSection() {
   // Who said "I'm in" through your invites, by show id (lib/invites.ts).
   const [goingWith, setGoingWith] = useState<Record<string, string[]>>({})
   const [inviting, setInviting]   = useState<SavableShow | null>(null)
+  // Where to buy tickets, by show id, read from the catalogue (lib/ticketLinks.ts).
+  const [tickets, setTickets]     = useState<Record<string, string>>({})
   const closeInvite = useCallback(() => setInviting(null), [])
 
   useEffect(() => {
     if (!user) return
     let cancelled = false
     loadSavedShows(user.id)
-      .then(result => { if (!cancelled) setShows(result.upcoming) })
+      .then(result => {
+        if (cancelled) return
+        setShows(result.upcoming)
+        fetchTicketUrls(result.upcoming.map(show => show.show_id))
+          .then(found => { if (!cancelled) setTickets(found) })
+          .catch(err => console.error('ticket links failed:', err))
+      })
       .catch(err => {
         console.error('saved shows failed:', err)
         if (!cancelled) setShows([])
@@ -64,6 +74,7 @@ export function SavedShowsSection() {
               <div className="flex-1 min-w-0">
                 <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist}</h3>
                 <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
+                <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
                 {goingWith[show.show_id] && goingWith[show.show_id].length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {goingWith[show.show_id].map(name => <Chip key={name} active>{name}&apos;s in</Chip>)}
