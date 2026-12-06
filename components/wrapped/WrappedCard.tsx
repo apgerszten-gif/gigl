@@ -155,7 +155,8 @@ export function WrappedShareHero({ saved, logs, onShare, sharing = false }: {
           </p>
         </div>
         <div aria-hidden="true" className="rotate-3 h-[128px] rounded-[9px] px-[7px] py-[9px] overflow-hidden shadow-riso" style={{ background: '#1B1612', color: '#EDE4D1', border: '1px solid rgba(237,228,209,0.14)' }}>
-          <p className="font-display text-[9px] font-bold">Gigl<span style={{ color: '#BF734A' }}>/</span></p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-neon.png" alt="" height={20} style={{ height: 20, width: 'auto', margin: '-4px 0 -3px -3px' }} />
           <p className="font-display text-[9px] font-bold leading-[1.1] my-1.5">
             {seen.length > 0 ? `${seen.length} of my top artists.` : 'My top artists.'}
             <br /><span style={{ color: '#BF734A' }}>{seen.length > 0 ? 'Seen live.' : 'Now on stage.'}</span>

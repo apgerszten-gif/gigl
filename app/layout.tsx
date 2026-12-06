@@ -23,6 +23,8 @@ export const metadata: Metadata = {
     type: 'website',
   },
   manifest: '/manifest.json',
+  // The home-screen icon (the logo's G). iPhones use the apple-touch-icon.
+  icons: { icon: [{ url: '/icon-192.png', sizes: '192x192', type: 'image/png' }], apple: '/apple-touch-icon.png' },
 }
 
 // Declared here rather than as a <meta> in <head>: Next always emits its own
