@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from './supabase/client'
 import { localIso } from './dates'
 import { mentionedUsernames } from './tags'
+import { fetchTicketUrls } from './ticketLinks'
 
 // Notifications: the list on You (components/NotificationsSection.tsx) and
 // the count on the dock's You tab (components/BottomNav.tsx).
@@ -45,6 +46,10 @@ export interface NotificationLog {
 
 export interface NotificationShow {
   id:        string
+  // The catalogue's id for the show, and where to buy a ticket (read when the
+  // list loads; lib/ticketLinks.ts). Optional so a sample row needs neither.
+  show_id?:  string
+  ticketUrl?: string | null
   artist:    string
   venue:     string
   city:      string
@@ -146,7 +151,7 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
     supabase.from('show_tags').select(`logged_show_id, created_at, ${logJoin}`)
       .eq('tagged_user_id', userId).neq('logged_shows.user_id', userId).gte('created_at', since)
       .order('created_at', { ascending: false }).limit(ROW_LIMIT),
-    supabase.from('saved_shows').select('id, artist, venue, city, state, show_date, image_url')
+    supabase.from('saved_shows').select('id, show_id, artist, venue, city, state, show_date, image_url')
       .eq('user_id', userId).is('dismissed_at', null)
       .gte('show_date', todayIso).lte('show_date', tomorrowIso),
   ])
@@ -253,7 +258,13 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
 
   // A saved show is a reminder from the start of the day before, and again
   // from the start of its own day, so each is new once.
-  const reminders: Notification[] = ((saved.data ?? []) as NotificationShow[]).map(show => {
+  const savedShows = (saved.data ?? []) as NotificationShow[]
+  // One small read, only when something is due; a failure just means no links.
+  const ticketUrls = savedShows.length > 0
+    ? await fetchTicketUrls(savedShows.map(show => show.show_id ?? '')).catch(() => ({} as Record<string, string>))
+    : {}
+  const reminders: Notification[] = savedShows.map(row => {
+    const show: NotificationShow = { ...row, ticketUrl: row.show_id ? ticketUrls[row.show_id] ?? null : null }
     const when = show.show_date === todayIso ? 'tonight' : 'tomorrow'
     const at = today.toISOString()
     return { kind: 'show', key: `show:${show.id}:${when}`, at, unseen: isNew(at), show, when }

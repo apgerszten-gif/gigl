@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowUpRight, Bookmark, Check, Ticket } from 'lucide-react'
+import { Bookmark, Check } from 'lucide-react'
+import { TicketPill } from '@/components/TicketPill'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { formatDistance } from '@/lib/geo'
-import { recordTicketClick } from '@/lib/visitor'
 import type { ShowRating } from '@/lib/showRatings'
 import { ArtistPhoto, DateTag, Place, Stars, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
 
@@ -167,20 +167,7 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefO
         // as a tinted pill so it reads as something to tap. Each tap is
         // counted for /admin. Venue links are read off venues' own sites, so
         // only an http(s) address is ever made a link.
-        const tickets = s.ticketUrl && /^https?:\/\//i.test(s.ticketUrl) ? (
-          <a
-            href={s.ticketUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => recordTicketClick(s.id)}
-            aria-label={`Get tickets for ${s.artist} (opens the seller's site)`}
-            className="relative z-10 mt-1.5 inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[10px] font-bold text-accent hover:bg-accent/20"
-          >
-            <Ticket className="w-3 h-3" strokeWidth={2.5} />
-            Get tickets
-            <ArrowUpRight className="w-3 h-3" strokeWidth={2.5} />
-          </a>
-        ) : null
+        const tickets = <TicketPill showId={s.id} artist={s.artist} url={s.ticketUrl} />
         return (
           <div key={s.id} className={`${rowClass(i)} relative ${hrefOf ? 'hover:bg-accent/5' : ''}`}>
             <RowBody show={s} text={describe(s)} titleHref={hrefOf?.(s)} extra={tickets} />
