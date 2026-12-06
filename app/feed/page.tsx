@@ -113,9 +113,9 @@ function FeedInner() {
   const [battleCardDismissed, setBattleCardDismissed] = useState(false)
   // The /admin switch (lib/battleMode.ts): off hides the card for everyone.
   const battleMode = useBattleMode()
-  // Carried in the URL only when arriving from Rankings, which is a route
-  // rather than state - see components/FeedTabs.tsx. Read once on mount;
-  // every other change to this comes from the control itself.
+  // Read from the URL once on mount, for older links: Rankings used to carry
+  // this choice here (?filter=following) when it had the same bar. Every
+  // other change to this comes from the control itself.
   const searchParams = useSearchParams()
   const [filterMode, setFilterMode]       = useState<'all' | 'following'>(
     searchParams.get('filter') === 'following' ? 'following' : 'all',

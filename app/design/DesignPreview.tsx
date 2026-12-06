@@ -193,22 +193,6 @@ function RankingsScreen({ onProfile }: { onProfile: () => void }) {
       </DemoHeader>
 
       <div className="px-5 pt-3 space-y-2.5">
-        <Segmented
-          options={[
-            { value: 'all', label: 'All activity' },
-            { value: 'following', label: 'Following' },
-          ]}
-          value="all"
-          onChange={() => {}}
-        />
-        <Segmented
-          options={[
-            { value: 'rankings', label: 'Artist rankings' },
-            { value: 'venues', label: 'Venue rankings' },
-          ]}
-          value="rankings"
-          onChange={() => {}}
-        />
         <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
           <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
           <input placeholder="Search artists" className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none" />
