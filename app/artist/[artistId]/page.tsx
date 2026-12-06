@@ -95,11 +95,15 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
   const avgVenue       = rated.length > 0 ? rated.reduce((a, l) => a + l.venue_rating!,       0) / rated.length : 0
   const reviews = rated.filter(l => l.review)
 
-  const photos = logs
+  // Everyone's photos and videos from the night. Up to six, and videos aren't
+  // crowded out by photos: the first three videos are kept, then photos fill
+  // the rest, all in the order they were posted.
+  const everyMedia = logs
     .flatMap(l => resolveMediaUrls(l).map(resolvePhotoUrl))
-    .filter(u => !isVideoUrl(u))
     .filter((u, i, arr) => arr.indexOf(u) === i)
-    .slice(0, 3)
+  const keptVideos = new Set(everyMedia.filter(isVideoUrl).slice(0, 3))
+  const keptPhotos = new Set(everyMedia.filter(u => !isVideoUrl(u)).slice(0, 6 - keptVideos.size))
+  const photos = everyMedia.filter(u => keptVideos.has(u) || keptPhotos.has(u))
 
   const place = stage
     ? [stage, day ? dayLabel(day) : null].filter(Boolean).join(' · ')

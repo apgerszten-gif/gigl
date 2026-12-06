@@ -46,7 +46,7 @@ export function MediaViewer({ urls, start, onClose }: {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Photos"
+      aria-label="Photos and videos"
       className="fixed inset-0 z-[120] bg-black text-white"
       onClick={e => e.stopPropagation()}
     >
@@ -68,6 +68,9 @@ export function MediaViewer({ urls, start, onClose }: {
               <video
                 src={url}
                 controls
+                // The one that was tapped starts at once, with sound: the tap
+                // that opened this is the person asking to watch it.
+                autoPlay={i === start}
                 playsInline
                 onClick={e => e.stopPropagation()}
                 className="max-w-full max-h-full"
