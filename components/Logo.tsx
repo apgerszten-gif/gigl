@@ -15,27 +15,30 @@ import Link from 'next/link'
 // BackHeader instead, which is its own route home.
 const HEIGHT = { sm: 32, md: 40, hero: 150 } as const
 
-// The letters sit above the middle of the picture (the glow and the slash hang
-// below them), so in a header it is dropped by this share of its height to put
-// the letters level with the profile photo or the button beside it.
-const DROP = 0.07
+// The G sits above the middle of the picture (the glow and the slash hang below
+// it): its middle is 43.4% of the way down, so in a header the picture is dropped
+// by the remaining 6.6% of its height to put the middle of the G level with the
+// profile photo or the button beside it. Measured on the live header.
+const DROP = 0.066
 
 export function Logo({ size = 'md', className = '', href }: {
   size?: keyof typeof HEIGHT; className?: string; href?: string
 }) {
   const height = HEIGHT[size]
+  // `flex`, not inline-flex: an inline box sits on its line's baseline, which
+  // left the logo about 7px above the middle of the header.
   const mark = (
-    <span className={`logo-plate inline-flex ${size === 'hero' ? '' : '-my-2'} ${className}`}>
+    <span className={`logo-plate ${size === 'hero' ? 'inline-flex' : 'flex -my-2'} ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/logo-neon.png"
         alt="Gigl"
         height={height}
-        style={{ height, width: 'auto', ...(size === 'hero' ? {} : { transform: `translateY(${Math.round(height * DROP)}px)` }) }}
+        style={{ height, width: 'auto', ...(size === 'hero' ? {} : { transform: `translateY(${+(height * DROP).toFixed(2)}px)` }) }}
         decoding="async"
       />
     </span>
   )
 
-  return href ? <Link href={href} aria-label="Go to your feed">{mark}</Link> : mark
+  return href ? <Link href={href} aria-label="Go to your feed" className={size === 'hero' ? undefined : 'flex items-center'}>{mark}</Link> : mark
 }
