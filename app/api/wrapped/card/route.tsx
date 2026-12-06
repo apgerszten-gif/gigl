@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ImageResponse } from 'next/og'
 import { loadFonts } from '@/lib/ogCard'
+import { LOGO_ASPECT, LOGO_DATA_URL } from '@/lib/logoData'
 import { readShareCard, type ShareCardData } from '@/lib/wrapped/shareCard'
 
 // GET /api/wrapped/card?d=<json> - the 1080×1920 story card
@@ -51,11 +52,11 @@ function LinkIcon({ color }: { color: string }) {
   )
 }
 
-function Header({ slash, label }: { slash: string; label: string }) {
+function Header({ label }: { label: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-      <div style={{ display: 'flex', fontFamily: DISPLAY, fontWeight: 700, fontSize: 78, letterSpacing: -1 }}>
-        Gigl<span style={{ color: slash }}>/</span>
+      <div style={{ display: 'flex' }}>
+        <img src={LOGO_DATA_URL} width={Math.round(150 * LOGO_ASPECT)} height={150} />
       </div>
       <div style={{ display: 'flex', fontFamily: MONO, fontWeight: 700, fontSize: 30, letterSpacing: 4, textTransform: 'uppercase', color: label }}>
         Wrapped, live
@@ -120,7 +121,7 @@ function SeenCard({ data }: { data: ShareCardData }) {
     <div style={{ display: 'flex', flexDirection: 'column', width: W, height: H, padding: '288px 84px 270px', background: PAPER, color: INK, fontFamily: SANS, position: 'relative' }}>
       <div style={{ position: 'absolute', right: -330, top: 180, width: 1140, height: 1140, backgroundImage: 'radial-gradient(circle, rgba(191,115,74,0.30), rgba(191,115,74,0) 66%)' }} />
 
-      <Header slash={ACCENT} label={MUTED} />
+      <Header label={MUTED} />
 
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: 72 }}>
         {data.shows.map((show, i) => (

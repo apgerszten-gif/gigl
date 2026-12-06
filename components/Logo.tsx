@@ -1,19 +1,28 @@
 import Link from 'next/link'
 
-// The Gigl wordmark: "Gigl" in Space Grotesk with a sienna slash. `size` is
-// the font-size class, kept separate so it never fights the default.
+// The Gigl logo: the neon "Gigl/" (public/logo-neon.png, background removed so
+// the glow sits straight on the page). `size` is a step, not a font size:
+// `md` for headers, `sm` where the header is tighter (the Wrapped popup),
+// `hero` for the sign-in and username screens, where it is the top of the screen.
+//
+// The glow only reads on the dark look. In the light look (the /admin switch)
+// it sits on a small dark pill instead (.logo-plate in app/globals.css).
 //
 // `href` makes it a link home. Opt-in rather than always-on because the
-// wordmark also appears where navigating would be wrong: the sign-in and
+// logo also appears where navigating would be wrong: the sign-in and
 // username screens (no feed to go to yet), the intro demo, and the style
 // guide. Headers that already have a back control pass the logo to
 // BackHeader instead, which is its own route home.
-export function Logo({ size = 'text-[23px]', className = '', href }: {
-  size?: string; className?: string; href?: string
+const HEIGHT = { sm: 36, md: 44, hero: 150 } as const
+
+export function Logo({ size = 'md', className = '', href }: {
+  size?: keyof typeof HEIGHT; className?: string; href?: string
 }) {
+  const height = HEIGHT[size]
   const mark = (
-    <span className={`font-display font-bold tracking-[-0.5px] text-ink ${size} ${className}`}>
-      Gigl<span className="text-accent">/</span>
+    <span className={`logo-plate inline-flex ${size === 'hero' ? '' : '-my-2'} ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo-neon.png" alt="Gigl" height={height} style={{ height, width: 'auto' }} decoding="async" />
     </span>
   )
 

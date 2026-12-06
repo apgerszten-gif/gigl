@@ -60,7 +60,7 @@ export function WrappedPopup({ signedIn, onStart, onDismiss }: {
 function Lockup() {
   return (
     <div className="flex items-center justify-center gap-2.5 pr-6" aria-label="Gigl and Spotify">
-      <Logo size="text-[22px]" />
+      <Logo size="sm" />
       <span className="font-mono text-[13px] font-bold text-ink-faint" aria-hidden="true">×</span>
       <span className="flex items-center gap-1.5 text-accent-light" aria-hidden="true">
         <SpotifyMark className="w-[22px] h-[22px]" />
