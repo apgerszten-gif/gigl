@@ -13,7 +13,12 @@ import Link from 'next/link'
 // username screens (no feed to go to yet), the intro demo, and the style
 // guide. Headers that already have a back control pass the logo to
 // BackHeader instead, which is its own route home.
-const HEIGHT = { sm: 36, md: 44, hero: 150 } as const
+const HEIGHT = { sm: 32, md: 40, hero: 150 } as const
+
+// The letters sit above the middle of the picture (the glow and the slash hang
+// below them), so in a header it is dropped by this share of its height to put
+// the letters level with the profile photo or the button beside it.
+const DROP = 0.07
 
 export function Logo({ size = 'md', className = '', href }: {
   size?: keyof typeof HEIGHT; className?: string; href?: string
@@ -22,7 +27,13 @@ export function Logo({ size = 'md', className = '', href }: {
   const mark = (
     <span className={`logo-plate inline-flex ${size === 'hero' ? '' : '-my-2'} ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo-neon.png" alt="Gigl" height={height} style={{ height, width: 'auto' }} decoding="async" />
+      <img
+        src="/logo-neon.png"
+        alt="Gigl"
+        height={height}
+        style={{ height, width: 'auto', ...(size === 'hero' ? {} : { transform: `translateY(${Math.round(height * DROP)}px)` }) }}
+        decoding="async"
+      />
     </span>
   )
 
