@@ -1246,3 +1246,16 @@ alter table public.shows add column if not exists ticket_url text;
 alter table public.site_events drop constraint if exists site_events_kind_check;
 alter table public.site_events add constraint site_events_kind_check
   check (kind in ('scan', 'visit', 'wrapped', 'ticket'));
+
+-- A copy of /admin as each Pacific day ended, for /admin/history. Written
+-- just after midnight Pacific by /api/cron/admin-snapshot with the service
+-- role. RLS is on with no policies, so nobody else can read it: it holds
+-- usernames, reviews and sign-up numbers. Until this runs, the nightly job
+-- fails (and logs why) and /admin/history says to run it.
+create table if not exists public.admin_snapshots (
+  day      date primary key,
+  taken_at timestamptz not null default now(),
+  snapshot jsonb not null
+);
+alter table public.admin_snapshots enable row level security;
+revoke all on public.admin_snapshots from anon, authenticated;

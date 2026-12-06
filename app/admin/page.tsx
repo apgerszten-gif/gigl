@@ -471,6 +471,11 @@ export default function AdminPage() {
           </div>
         </Card>
 
+        <Link href="/admin/history" className="flex items-center justify-between px-1 text-[12px] font-semibold text-accent">
+          <span>Earlier days, as this page looked at the end of each</span>
+          <span>&rarr;</span>
+        </Link>
+
         <section className="space-y-2">
           <Label className="px-1">Latest sign-ups</Label>
           <Card flat className="divide-y divide-ink/10">
