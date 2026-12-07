@@ -70,7 +70,7 @@ export function EmailAuthPage() {
     <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col">
       <header className="pt-5 flex items-center justify-between">
         <Logo size="hero" />
-        <Label>Be the critic</Label>
+        <Label>Live music, logged</Label>
       </header>
 
       {/* A cut-and-paste collage of the app's own cards. */}
