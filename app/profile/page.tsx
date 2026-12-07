@@ -34,6 +34,7 @@ import { useArtistImages } from '@/lib/useArtistImages'
 import { SUPPORT_MAILTO } from '@/lib/contact'
 import { TaggedInList } from '@/components/TagDisplay'
 import { ShareReviewSheet, type SharedReview } from '@/components/ShareReviewSheet'
+import { TextBubble } from '@/components/icons/TextBubble'
 import { HistoryControls, NoHistoryMatches, TimelineList, useShowHistory, type HistoryPerson } from '@/components/ShowHistory'
 import { loadTagsForLogs, loadTaggedIn, type TaggedInLog } from '@/lib/tags'
 import { readCache, writeCache } from '@/lib/staleCache'
@@ -584,10 +585,10 @@ export default function ProfilePage() {
                             username: profile.username, showId: show.artist_id, artist: show.artist_name, place,
                             isoDate: show.show_date, imageUrl: artistImage(show.artist_name), score, review: show.review,
                           })}
-                          aria-label="Send this review to friends"
+                          aria-label={`Text your review of ${show.artist_name} to friends`}
                           className="p-1.5 flex-shrink-0 text-ink-faint hover:text-accent"
                         >
-                          <Share2 className="w-4 h-4" strokeWidth={2} />
+                          <TextBubble className="w-4 h-4" strokeWidth={2} />
                         </button>
                       )}
                       <button

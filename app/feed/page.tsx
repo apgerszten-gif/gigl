@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Pencil, Plus, Share2 } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { editLogHref } from '@/lib/editLog'
 import { createClient } from '@/lib/supabase/client'
@@ -452,29 +452,23 @@ function FeedInner() {
             <div className="flex items-center gap-2 flex-shrink-0">
               {/* Tap for Performance and Venue: the stars are their average. */}
               {hasScore && <ScoreStars performance={item.performance_rating!} venue={item.venue_rating!} size={13} />}
-              {/* Anyone's review: text a link to it that opens it over the
-                  Feed (lib/share.ts, app/feed/[id]). */}
+              {/* Text a review to someone. Anyone else's goes straight to
+                  Messages with a link that opens it over the Feed (lib/share.ts,
+                  app/feed/[id]); your own opens "Text your take" first, for
+                  its hide-my-stars switch (components/ShareReviewSheet.tsx). */}
               <button
                 type="button"
-                onClick={() => textReview({ logId: item.id, username: item.username, artist: name, place })}
-                aria-label={`Text @${username}'s review of ${name} to someone`}
+                onClick={() => isMe && item.username
+                  ? setSharing({
+                    username: item.username, showId: item.artist_id, artist: name, place,
+                    isoDate: item.show_date, imageUrl: artistImage(name), score, review: item.review,
+                  })
+                  : textReview({ logId: item.id, username: item.username, artist: name, place })}
+                aria-label={isMe ? `Text your review of ${name} to friends` : `Text @${username}'s review of ${name} to someone`}
                 className="p-1 -m-1 text-ink-faint hover:text-accent"
               >
                 <TextBubble className="w-3.5 h-3.5" strokeWidth={2} />
               </button>
-              {isMe && item.username && (
-                <button
-                  type="button"
-                  onClick={() => setSharing({
-                    username: item.username!, showId: item.artist_id, artist: name, place,
-                    isoDate: item.show_date, imageUrl: artistImage(name), score, review: item.review,
-                  })}
-                  aria-label="Send this review to friends"
-                  className="p-1 -m-1 text-ink-faint hover:text-accent"
-                >
-                  <Share2 className="w-3.5 h-3.5" strokeWidth={2} />
-                </button>
-              )}
               {/* Your own log: edit it here, as on You (lib/editLog.ts). */}
               {isMe && (
                 <Link

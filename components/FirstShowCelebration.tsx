@@ -43,7 +43,7 @@ export function FirstShowCelebration({ username, onShareReview }: { username: st
         </p>
 
         <button type="button" onClick={onShareReview ?? handleShare} className={`${btnPrimary} w-full py-3.5 text-xs mb-2.5`}>
-          {onShareReview ? 'Send it to friends' : copied ? 'Link copied!' : 'Share with friends'}
+          {onShareReview ? 'Text it to friends' : copied ? 'Link copied!' : 'Share with friends'}
         </button>
         <button type="button" onClick={() => router.push('/select-festival')} className={`${btnSecondary} w-full py-3.5 text-xs mb-2.5`}>
           Log another show

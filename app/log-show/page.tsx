@@ -735,7 +735,7 @@ function LogShowInner() {
           <div className="space-y-2.5">
             {logged.username && (
               <button type="button" onClick={() => setSharing(true)} className={`${btnPrimary} w-full py-3.5 text-xs`}>
-                Send to friends
+                Text to friends
               </button>
             )}
             <button type="button" onClick={leave} className={`${btnSecondary} w-full py-3 text-[11px]`}>Back to feed</button>

@@ -3,7 +3,8 @@
 import { useCallback, useState } from 'react'
 import { Sheet, Toggle } from '@/components/Sheet'
 import { ArtistPhoto, DateTag, ErrorNote, Place, PullQuote, Stars, btnPrimary } from '@/components/ui'
-import { reviewPath, shareLink } from '@/lib/share'
+import { TextBubble } from '@/components/icons/TextBubble'
+import { openMessages, reviewPath } from '@/lib/share'
 
 export interface SharedReview {
   username: string
@@ -16,27 +17,38 @@ export interface SharedReview {
   review:   string | null
 }
 
-// "Send your take": a review's link (/r/<handle>/<show>) out to friends, who
-// can read it without an account and rate the show themselves. "Hide my
-// stars" keeps your stars off the link's preview and page until they've
-// rated, then shows both side by side.
+// "Text your take": your review's link (/r/<handle>/<show>) out to friends
+// by text, who can read it without an account and rate the show themselves.
+// "Hide my stars" keeps your stars off the link's preview and page until
+// they've rated, then shows both side by side. Sending a review is always a
+// text (the speech bubble on Feed cards and on You, lib/share.ts); "Copy
+// link" is the way out for a computer, which has no Messages to open.
 export function ShareReviewSheet({ review, onClose }: { review: SharedReview; onClose: () => void }) {
   const [hideStars, setHideStars] = useState(false)
   const [status, setStatus]       = useState<'copied' | 'failed' | null>(null)
   const close = useCallback(() => onClose(), [onClose])
 
-  async function send() {
+  const url = () => `${window.location.origin}${reviewPath(review.username, review.showId, hideStars)}`
+  const at = review.place ? ` at ${review.place}` : ''
+
+  function send() {
     setStatus(null)
-    const result = await shareLink({
-      title: `${review.artist}${review.place ? ` at ${review.place}` : ''}`,
-      text:  hideStars ? `I rated ${review.artist}. What would you give it?` : `My take on ${review.artist}`,
-      url:   `${window.location.origin}${reviewPath(review.username, review.showId, hideStars)}`,
-    })
-    if (result === 'copied' || result === 'failed') setStatus(result)
+    openMessages(hideStars
+      ? `I rated ${review.artist}${at} on Gigl. What would you give it? ${url()}`
+      : `My take on ${review.artist}${at}, on Gigl: ${url()}`)
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url())
+      setStatus('copied')
+    } catch {
+      setStatus('failed')
+    }
   }
 
   return (
-    <Sheet title="Send your take" blurb="Friends can read it without an account, and rate the show if they were there." onClose={close}>
+    <Sheet title="Text your take" blurb="Friends can read it without an account, and rate the show if they were there." onClose={close}>
       <div className="space-y-4">
         <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso p-3 space-y-2.5">
           <div className="flex items-center gap-3">
@@ -58,11 +70,16 @@ export function ShareReviewSheet({ review, onClose }: { review: SharedReview; on
 
         <Toggle label="Hide my stars until they rate" checked={hideStars} onChange={setHideStars} />
 
-        {status === 'failed' && <ErrorNote>Couldn&apos;t share or copy the link. Try again.</ErrorNote>}
+        {status === 'failed' && <ErrorNote>Couldn&apos;t copy the link. Try again.</ErrorNote>}
 
-        <button type="button" onClick={send} className={`${btnPrimary} w-full py-3.5 text-xs`}>
-          {status === 'copied' ? 'Link copied' : 'Share'}
-        </button>
+        <div className="space-y-2">
+          <button type="button" onClick={send} className={`${btnPrimary} w-full py-3.5 text-xs`}>
+            <TextBubble className="w-4 h-4" strokeWidth={2.25} /> Text it
+          </button>
+          <button type="button" onClick={copy} className="block w-full p-1 text-center text-[12px] text-ink-muted underline underline-offset-[3px]">
+            {status === 'copied' ? 'Link copied' : 'Copy link'}
+          </button>
+        </div>
       </div>
     </Sheet>
   )
