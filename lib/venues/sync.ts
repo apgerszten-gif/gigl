@@ -98,14 +98,14 @@ async function readPage(page: Fetched, venue: Venue, from: string, to: string): 
       const jsonUrl = new URL(page.url)
       jsonUrl.search = '?format=json'
       const res = await fetchIfAllowed(jsonUrl.toString(), 'application/json')
-      const events = res.status < 400 ? eventsFromSquarespace(parseJson(res.body), venue.tz) : null
+      const events = res.status < 400 ? eventsFromSquarespace(parseJson(res.body), venue.tz, page.url) : null
       if (events && events.length > 0) return { method: 'squarespace', pageUrl: page.url, events }
     } catch {
       // fall through
     }
   }
 
-  const jsonLd = extractJsonLdEvents(html, venue.tz)
+  const jsonLd = extractJsonLdEvents(html, venue.tz, page.url)
   if (jsonLd.length > 0) return { method: 'jsonld', pageUrl: page.url, events: jsonLd }
 
   const ics = findIcsLink(html, page.url)
@@ -208,6 +208,7 @@ function toRow(event: VenueEvent, venue: Venue, artist: string, support: string[
       lng:       away.lng,
       metro:     away.metro,
       image_url: event.imageUrl,
+      ticket_url: event.eventUrl,
     }
   }
   return {
@@ -224,6 +225,7 @@ function toRow(event: VenueEvent, venue: Venue, artist: string, support: string[
     lng:       event.lng ?? (elsewhere ? null : venue.lng),
     metro:     venue.metro,
     image_url: event.imageUrl,
+    ticket_url: event.eventUrl,
   }
 }
 

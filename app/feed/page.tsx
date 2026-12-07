@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { MessageSquare, Pencil, Plus, Share2 } from 'lucide-react'
+import { Pencil, Plus, Share2 } from 'lucide-react'
+import { TextBubble } from '@/components/icons/TextBubble'
 import { editLogHref } from '@/lib/editLog'
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore } from '@/lib/rating'
@@ -112,9 +113,9 @@ function FeedInner() {
   const [battleCardDismissed, setBattleCardDismissed] = useState(false)
   // The /admin switch (lib/battleMode.ts): off hides the card for everyone.
   const battleMode = useBattleMode()
-  // Carried in the URL only when arriving from Rankings, which is a route
-  // rather than state - see components/FeedTabs.tsx. Read once on mount;
-  // every other change to this comes from the control itself.
+  // Read from the URL once on mount, for older links: Rankings used to carry
+  // this choice here (?filter=following) when it had the same bar. Every
+  // other change to this comes from the control itself.
   const searchParams = useSearchParams()
   const [filterMode, setFilterMode]       = useState<'all' | 'following'>(
     searchParams.get('filter') === 'following' ? 'following' : 'all',
@@ -459,7 +460,7 @@ function FeedInner() {
                 aria-label={`Text @${username}'s review of ${name} to someone`}
                 className="p-1 -m-1 text-ink-faint hover:text-accent"
               >
-                <MessageSquare className="w-3.5 h-3.5" strokeWidth={2} />
+                <TextBubble className="w-3.5 h-3.5" strokeWidth={2} />
               </button>
               {isMe && item.username && (
                 <button

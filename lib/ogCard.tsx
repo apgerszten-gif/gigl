@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { ImageResponse } from 'next/og'
 import { supabase } from '@/lib/supabase'
 import type { Theme } from '@/lib/theme-setting'
+import { LOGO_ASPECT, LOGO_DATA_URL } from '@/lib/logoData'
 
 // The 1200×630 link preview for shared reviews and invites, drawn as the
 // share sheet's review card (components/ShareReviewSheet.tsx) at link-preview
@@ -226,12 +227,15 @@ function Tape({ text, c }: { text: string; c: Palette }) {
   )
 }
 
-function Wordmark({ size, c }: { size: number; c: Palette }) {
-  return (
-    <div style={{ display: 'flex', fontFamily: DISPLAY, fontWeight: 700, fontSize: size, letterSpacing: -size * 0.02, color: c.ink, lineHeight: 1 }}>
-      Gigl<span style={{ color: c.accent }}>/</span>
-    </div>
-  )
+function Wordmark({ size, c, theme }: { size: number; c: Palette; theme: Theme }) {
+  // The neon logo (lib/logoData.ts). `size` was a font size for the old text
+  // wordmark; the logo is drawn about 1.8 times that tall. On the light look it
+  // sits on a dark pill, as in the app (.logo-plate), since the glow washes out.
+  const height = Math.round(size * 1.8)
+  const logo = <img src={LOGO_DATA_URL} width={Math.round(height * LOGO_ASPECT)} height={height} />
+  return theme === 'dark'
+    ? <div style={{ display: 'flex' }}>{logo}</div>
+    : <div style={{ display: 'flex', background: '#1B1612', borderRadius: 999, padding: `0 ${Math.round(height * 0.2)}px` }}>{logo}</div>
 }
 
 // ── The card ─────────────────────────────────────────────────────────────────
@@ -315,14 +319,14 @@ export async function ogCard(content: OgCardContent, options: { theme?: Theme } 
                 </div>
               </div>
             )}
-            {bare && <div style={{ display: 'flex', marginTop: title ? 28 : 0 }}><Wordmark size={title ? 44 : 120} c={c} /></div>}
+            {bare && <div style={{ display: 'flex', marginTop: title ? 28 : 0 }}><Wordmark size={title ? 44 : 120} c={c} theme={theme} /></div>}
           </div>
         </div>
 
         {!bare && (
           // In the card's top-right corner, clear of the text column.
           <div style={{ position: 'absolute', right: MARGIN + 44, top: MARGIN + 36, display: 'flex' }}>
-            <Wordmark size={38} c={c} />
+            <Wordmark size={38} c={c} theme={theme} />
           </div>
         )}
       </div>

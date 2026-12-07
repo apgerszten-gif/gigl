@@ -87,6 +87,17 @@ export function recordWrappedStep(step: WrappedStep) {
   }).catch(() => { /* a lost count is not worth an error */ })
 }
 
+// A tap on "Get tickets" (components/ShowRows.tsx), counted on /admin. The
+// show's id says whose link it was; nothing else is sent.
+export function recordTicketClick(showId: string) {
+  fetch('/api/tickets/click', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ visitorId: visitorId(), showId }),
+    keepalive: true,
+  }).catch(() => { /* a lost count is not worth an error */ })
+}
+
 // Stored on the account as user metadata at sign-up: auth.users is already
 // an exact count of sign-ups, and this says which door each one came in by.
 export function signupMetadata() {

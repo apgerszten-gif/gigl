@@ -11,6 +11,8 @@ import { SetlistPanel } from '@/components/SetlistPanel'
 import { LogThisShow } from '@/components/LogThisShow'
 import { ShowRatingsCard } from '@/components/ShowRatingsCard'
 import { TextShowLink } from '@/components/TextShowLink'
+import { TicketPill } from '@/components/TicketPill'
+import { hasTicketColumn } from '@/lib/shows/ticketColumn'
 import { PhotoRow } from '@/components/PhotoRow'
 import {
   ArtistPhoto, BackHeader, Card, Chip, DateTag, EmptyState, Label, PersonPhoto, Place, PullQuote, Stars,
@@ -73,6 +75,14 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
       : Promise.resolve({ data: null }),
   ])
 
+  // A show that hasn't happened yet (tonight's, logged early) can still be
+  // bought: the pill sits under the venue. Only asked for when the column
+  // exists (lib/shows/ticketColumn.ts), since naming it before then fails.
+  const aheadOfToday = !!showDate && showDate >= new Date().toISOString().slice(0, 10)
+  const ticketUrl: string | null = aheadOfToday && await hasTicketColumn()
+    ? (await supabase.from('shows').select('ticket_url').eq('id', params.artistId).maybeSingle()).data?.ticket_url ?? null
+    : null
+
   const rated = logs
     .filter(l => l.performance_rating != null && l.venue_rating != null)
     .map(l => ({ ...l, score: computeShowScore(l.performance_rating!, l.venue_rating!) }))
@@ -85,11 +95,15 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
   const avgVenue       = rated.length > 0 ? rated.reduce((a, l) => a + l.venue_rating!,       0) / rated.length : 0
   const reviews = rated.filter(l => l.review)
 
-  const photos = logs
+  // Everyone's photos and videos from the night. Up to six, and videos aren't
+  // crowded out by photos: the first three videos are kept, then photos fill
+  // the rest, all in the order they were posted.
+  const everyMedia = logs
     .flatMap(l => resolveMediaUrls(l).map(resolvePhotoUrl))
-    .filter(u => !isVideoUrl(u))
     .filter((u, i, arr) => arr.indexOf(u) === i)
-    .slice(0, 3)
+  const keptVideos = new Set(everyMedia.filter(isVideoUrl).slice(0, 3))
+  const keptPhotos = new Set(everyMedia.filter(u => !isVideoUrl(u)).slice(0, 6 - keptVideos.size))
+  const photos = everyMedia.filter(u => keptVideos.has(u) || keptPhotos.has(u))
 
   const place = stage
     ? [stage, day ? dayLabel(day) : null].filter(Boolean).join(' · ')
@@ -115,6 +129,7 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
             {place && (listing
               ? <Link href={venueHref({ name: listing.venue, city: listing.city, state: listing.state })} className="block hover:text-accent"><Place>{place}</Place></Link>
               : <Place>{place}</Place>)}
+            <TicketPill showId={params.artistId} artist={artistName} url={ticketUrl} className="!mt-0" />
             {rated.length > 0 && <Stars score={avgScore} size={20} />}
           </div>
         </div>

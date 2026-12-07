@@ -53,6 +53,7 @@ export interface WrappedShow {
   state:     string
   isoDate:   string | null
   imageUrl:  string | null
+  ticketUrl?: string | null
   // From where the person is, when the flow knows that.
   distanceMiles?: number
   // Which of their Wrapped artists this show is for (WrappedArtist.name).

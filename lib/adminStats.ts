@@ -45,6 +45,9 @@ export interface AdminStats {
     returningPhoneSignIns: number
     logs: number
     preludeEur: number
+    // Taps on "Get tickets" (site_events kind 'ticket') and the phones they came from.
+    ticketTaps: number
+    ticketPhones: number
   }
   totals: {
     accounts: number
@@ -63,6 +66,14 @@ export interface AdminStats {
   wrapped: WrappedSummary
   // The Battle Mode switch (lib/battleMode.ts); off when never set.
   battleMode: boolean
+  // The morning-after review texts (lib/reviewTexts.ts). Missing from
+  // /admin/history copies saved before they existed.
+  reviewTexts?: {
+    mode:       'off' | 'live'
+    // Whether PRELUDE_API_KEY and PRELUDE_REVIEW_TEMPLATE_ID are set.
+    configured: boolean
+    lastRun:    import('./reviewTexts').ReviewTextsReport | null
+  }
   // Set when the account list couldn't be read; sign-up and texting numbers
   // are then missing, not zero.
   usersError: string | null
@@ -79,4 +90,25 @@ export interface WrappedSummary {
   added: number
   logged: number
   signedUp: number
+}
+
+// One day of /admin as it stood when that Pacific day ended
+// (lib/adminSnapshots.ts). stats.today is that whole day; the totals and the
+// latest lists are as they stood when the copy was taken, just after midnight.
+export interface AdminSnapshot {
+  day: string // YYYY-MM-DD, Pacific
+  takenAt: string
+  stats: AdminStats
+  // Reports still waiting on a decision then; null when it couldn't be read.
+  openReports: number | null
+}
+
+// A row in /admin/history's list of days.
+export interface AdminSnapshotDay {
+  day: string
+  takenAt: string
+  scans: number
+  visitors: number
+  signups: number
+  logs: number
 }

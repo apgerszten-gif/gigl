@@ -10,10 +10,12 @@ import { supabase } from '../supabase'
 import { supabaseAdmin } from '../supabaseAdmin'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
+import { STATE_NAMES, parseTerms } from './searchTerms'
 import { boundingBox, distanceInMiles, type Coords, type NamedPlace } from '../geo'
 import { SYNC_CITIES } from './cities'
 import { KNOWN_ARTISTS } from './knownArtists'
 import type { Show, SyncShow } from '../ticketmaster'
+import { hasTicketColumn } from './ticketColumn'
 
 // Matches the `shows` table's columns; the API layer maps this to the `Show`
 // shape the client already consumes, so switching search from Ticketmaster to
@@ -33,9 +35,18 @@ interface ShowRow {
   // so it never appears in a nearby search - see searchStoredShows.
   lat:       number | null
   lng:       number | null
+  // Where to buy tickets; absent until the column exists (lib/shows/ticketColumn.ts).
+  ticket_url?: string | null
 }
 
-const SHOW_COLUMNS = 'id, artist, support, venue, city, state, show_date, emoji, image_url, lat, lng'
+const BASE_COLUMNS = 'id, artist, support, venue, city, state, show_date, emoji, image_url, lat, lng'
+
+// The columns every catalogue read asks for, with ticket_url once it exists.
+// Typed as the base list so supabase-js still types the rows; ShowRow already
+// allows ticket_url to be there or not.
+async function showColumns(): Promise<typeof BASE_COLUMNS> {
+  return ((await hasTicketColumn()) ? `${BASE_COLUMNS}, ticket_url` : BASE_COLUMNS) as typeof BASE_COLUMNS
+}
 
 // Ticketmaster's own browse list returned 20; keeping the same ceiling so the
 // results list doesn't suddenly grow a scroll region it was never designed for.
@@ -57,6 +68,7 @@ function toShow(row: ShowRow, from?: Coords): Show {
     isoDate: row.show_date,
     emoji:   row.emoji,
     imageUrl: row.image_url,
+    ticketUrl: row.ticket_url ?? null,
     distanceMiles,
   }
 }
@@ -86,6 +98,27 @@ export function apostropheVariants(keyword: string): string[] {
     if (word.length >= 4 && word.endsWith('s')) put(word.length - 1)
   })
   return Array.from(out).slice(0, 6)
+}
+
+// One .or() filter per search term: the term matches an artist, a venue, a
+// city or a state, or (for a date word) falls in the dates it names. Chained
+// .or() calls are ANDed, so every word of "geese fonda oct 2025" has to land
+// somewhere, and a word may land in a different column from the last.
+function termFilters(keyword: string): string[] {
+  return parseTerms(keyword).flatMap(term => {
+    const parts: string[] = []
+    if (term.text) {
+      for (const v of [term.text, ...apostropheVariants(term.text)]) {
+        parts.push(`artist.ilike.%${v}%`, `venue.ilike.%${v}%`, `city.ilike.%${v}%`)
+      }
+      const lower = term.text.toLowerCase()
+      if (lower.length === 2) parts.push(`state.ilike.${lower}`)
+      const code = STATE_NAMES[lower]
+      if (code) parts.push(`state.eq.${code}`)
+    }
+    for (const r of term.ranges) parts.push(`and(show_date.gte.${r.from},show_date.lte.${r.to})`)
+    return parts.length ? [parts.join(',')] : []
+  })
 }
 
 export interface NearbyFilter {
@@ -144,12 +177,13 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
   const { limit = DEFAULT_LIMIT, nearby, range, today } = options
   const trimmed = escapeForOrFilter(keyword)
   const upper = range ? range.to : clampLocalToday(today)
+  const columns = await showColumns()
 
   // Everything but the text match, so the support-act query below can reuse it.
   const base = () => {
     let query = supabase
       .from('shows')
-      .select(SHOW_COLUMNS)
+      .select(columns)
       // The upper bound matters as much as the lower one: a show that hasn't
       // happened yet is not something anyone can have been to.
       .gte('show_date', range ? range.from : trimmed ? retainStartIso() : windowStartIso())
@@ -175,23 +209,14 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
     return query
   }
 
-  // Matches artist or venue - "bowery ballroom" is as plausible a search as
-  // an artist name, and the trigram indexes cover both columns.
+  // Every word has to match somewhere: the artist, the venue, the city, the
+  // state, or the date (termFilters). "oflynn sound" finds O'Flynn at Sound
+  // Nightclub though the two names sit in different columns, and "geese los
+  // angeles oct" finds October's Geese shows in LA. Chained .or() calls are
+  // ANDed.
   const terms = [trimmed, ...apostropheVariants(trimmed)]
-  // Each word has to match the artist or the venue, so "oflynn sound" finds
-  // O'Flynn at Sound Nightclub even though the two names sit in different
-  // columns. One word, or a name that is all in one column ("bowery
-  // ballroom"), behaves as before. Chained .or() calls are ANDed.
-  const words = trimmed.split(/\s+/).filter(Boolean).slice(0, 5)
   let main = base()
-  if (words.length > 1) {
-    for (const word of words) {
-      const variants = [word, ...apostropheVariants(word)]
-      main = main.or(variants.flatMap(v => [`artist.ilike.%${v}%`, `venue.ilike.%${v}%`]).join(','))
-    }
-  } else if (trimmed) {
-    main = main.or(terms.flatMap(term => [`artist.ilike.%${term}%`, `venue.ilike.%${term}%`]).join(','))
-  }
+  for (const group of termFilters(trimmed)) main = main.or(group)
 
   // And the support acts: Ticketmaster's attraction order isn't a billing
   // order and a festival lists its first act as the "artist" and the rest as
@@ -268,7 +293,7 @@ export async function upcomingShows(
 
   let query = supabase
     .from('shows')
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     // Today counts: tonight's show is both loggable and still worth saving.
     .gte('show_date', bounds.from)
     .lte('show_date', bounds.until)
@@ -282,7 +307,7 @@ export async function upcomingShows(
       .gte('lat', box.minLat).lte('lat', box.maxLat)
       .gte('lng', box.minLng).lte('lng', box.maxLng)
   }
-  if (trimmed) query = query.or(`artist.ilike.%${trimmed}%,venue.ilike.%${trimmed}%`)
+  for (const group of termFilters(trimmed)) query = query.or(group)
 
   const { data, error } = await query
   if (error) throw new Error(`upcoming shows failed: ${error.message}`)
@@ -335,17 +360,17 @@ export async function followedUpcoming(options: {
   for (const artist of artists) {
     const exact = exactPattern(artist)
     if (!exact) continue
-    reads.push(windowed(supabase.from('shows').select(SHOW_COLUMNS).ilike('artist', exact)).limit(FOLLOWED_ROWS))
+    reads.push(windowed(supabase.from('shows').select(await showColumns()).ilike('artist', exact)).limit(FOLLOWED_ROWS))
     // Same caveat as showsByArtist: a name with a comma or brace can't be
     // matched inside the support array, so those only match as headliners.
     if (!/[,{}"\\]/.test(artist)) {
-      reads.push(windowed(supabase.from('shows').select(SHOW_COLUMNS).contains('support', [artist.trim()])).limit(FOLLOWED_ROWS))
+      reads.push(windowed(supabase.from('shows').select(await showColumns()).contains('support', [artist.trim()])).limit(FOLLOWED_ROWS))
     }
   }
   for (const venue of venues) {
     const exact = exactPattern(venue.name)
     if (!exact) continue
-    let q = windowed(supabase.from('shows').select(SHOW_COLUMNS).ilike('venue', exact))
+    let q = windowed(supabase.from('shows').select(await showColumns()).ilike('venue', exact))
     if (venue.city) q = q.ilike('city', exactPattern(venue.city))
     if (venue.state) q = q.eq('state', venue.state)
     reads.push(q.limit(FOLLOWED_ROWS))
@@ -507,10 +532,10 @@ async function artistShowRows(name: string): Promise<ShowRow[]> {
   const supportable = !/[,{}"\\]/.test(name)
 
   const [headlining, supporting] = await Promise.all([
-    pageWindow(supabase.from('shows').select(SHOW_COLUMNS).ilike('artist', exact))
+    pageWindow(supabase.from('shows').select(await showColumns()).ilike('artist', exact))
       .order('show_date', { ascending: true }).order('id', { ascending: true }).limit(NAME_SAMPLE_ROWS),
     supportable
-      ? pageWindow(supabase.from('shows').select(SHOW_COLUMNS).contains('support', [name.trim()])).limit(200)
+      ? pageWindow(supabase.from('shows').select(await showColumns()).contains('support', [name.trim()])).limit(200)
       : Promise.resolve({ data: [] as ShowRow[], error: null }),
   ])
   if (headlining.error) throw new Error(`artist shows failed: ${headlining.error.message}`)
@@ -529,7 +554,7 @@ export async function showsAtVenue(venue: string, city?: string | null, state?: 
   const exact = exactPattern(venue)
   if (!exact) return []
 
-  let query = pageWindow(supabase.from('shows').select(SHOW_COLUMNS).ilike('venue', exact))
+  let query = pageWindow(supabase.from('shows').select(await showColumns()).ilike('venue', exact))
   if (city) query = query.ilike('city', exactPattern(city))
   if (state) query = query.eq('state', state)
 
@@ -630,7 +655,7 @@ export async function findCities(input: string): Promise<NamedPlace[]> {
 export async function festivalShows(idPrefix: string): Promise<Show[]> {
   const { data, error } = await supabase
     .from('shows')
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     .like('id', `${idPrefix}%`)
     .order('show_date', { ascending: true })
     .order('artist', { ascending: true })
@@ -654,6 +679,7 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
   if (shows.length === 0) return { upserted: 0, failed: 0 }
 
   const now = new Date().toISOString()
+  const withTickets = await hasTicketColumn()
   const rows = shows.map(s => ({
     id:           s.id,
     source:       'ticketmaster',
@@ -669,6 +695,7 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
     metro:        s.metro,
     image_url:    s.imageUrl,
     last_seen_at: now,
+    ...(withTickets ? { ticket_url: s.ticketUrl ?? null } : {}),
   }))
 
   let upserted = 0
@@ -711,16 +738,19 @@ export interface VenueShowRow {
   lng:       number | null
   metro:     string
   image_url: string | null
+  ticket_url: string | null
 }
 
 export async function upsertVenueShows(rows: VenueShowRow[]): Promise<UpsertResult> {
   const now = new Date().toISOString()
+  const withTickets = await hasTicketColumn()
   let upserted = 0
   let failed   = 0
 
   for (let i = 0; i < rows.length; i += UPSERT_BATCH_SIZE) {
-    const batch = rows.slice(i, i + UPSERT_BATCH_SIZE).map(row => ({
+    const batch = rows.slice(i, i + UPSERT_BATCH_SIZE).map(({ ticket_url, ...row }) => ({
       ...row,
+      ...(withTickets ? { ticket_url } : {}),
       source:       'venue',
       emoji:        '🎵',
       last_seen_at: now,
@@ -955,7 +985,7 @@ export async function suggestValues(field: SuggestField, keyword: string, limit 
 export async function showsOnDate(isoDate: string, from?: Coords | null, state?: string): Promise<Show[]> {
   let query = supabase
     .from('shows')
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     .eq('show_date', isoDate)
     .order('id')
     .limit(1000)
@@ -979,7 +1009,7 @@ export async function showsOnDateNear(isoDate: string, centre: Coords, miles: nu
   const box = boundingBox(centre, miles)
   const { data, error } = await supabase
     .from('shows')
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     .eq('show_date', isoDate)
     .gte('lat', box.minLat).lte('lat', box.maxLat)
     .gte('lng', box.minLng).lte('lng', box.maxLng)
@@ -1035,7 +1065,7 @@ export async function insertUserShow(input: UserShowInput): Promise<Show> {
   const { data, error } = await supabaseAdmin()
     .from('shows')
     .insert(row)
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     .single()
 
   if (error) throw new Error(`user show insert failed: ${error.message}`)

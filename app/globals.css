@@ -198,3 +198,13 @@ body::after {
 @media (prefers-reduced-motion: reduce) {
   .stick-body, .stick-limb, .stick-torso, .stick-figure { animation: none !important; }
 }
+
+
+/* The neon logo (components/Logo.tsx) reads on the dark look; on the light
+   paper it would wash out, so there it sits on a small dark pill, the dark
+   look's own background colour. */
+[data-theme='light'] .logo-plate {
+  background: rgb(27 22 18);
+  border-radius: 9999px;
+  padding: 0 14px;
+}

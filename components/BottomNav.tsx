@@ -19,8 +19,7 @@ export type DockTab = 'feed' | 'upcoming' | 'log' | 'rankings' | 'profile'
 // the interviews found the job Gigl wasn't doing: working out what to see
 // next. Upcoming (/upcoming) is that, a destination of its own rather than a
 // spacer, and with it in the dock Rankings came back as a tab too, so Log
-// keeps the middle and Feed is only the stream. Rankings still shares Feed's
-// All activity / Following choice (components/FeedTabs.tsx).
+// keeps the middle and Feed is only the stream.
 const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?: string }[] = [
   { id: 'feed',     label: 'Feed',     href: '/feed',            Icon: Newspaper },
   { id: 'upcoming', label: 'Upcoming', href: '/upcoming',        Icon: CalendarDays },

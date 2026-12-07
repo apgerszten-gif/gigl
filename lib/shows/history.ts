@@ -31,6 +31,7 @@ function listed(show: Show): ListedShow {
     state:    show.state,
     isoDate:  show.isoDate,
     imageUrl: show.imageUrl,
+    ticketUrl: show.ticketUrl ?? null,
   }
 }
 

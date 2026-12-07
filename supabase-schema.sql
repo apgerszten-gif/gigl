@@ -1232,3 +1232,42 @@ grant update (body) on public.show_comments to authenticated;
 drop policy if exists "show_comments_update" on public.show_comments;
 create policy "show_comments_update" on public.show_comments for update
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Ticket links for upcoming shows. ticket_url is the event's Ticketmaster
+-- page, or the venue's own page for a show read from its website; the nightly
+-- syncs fill it in as they next see each show. The app checks for the column
+-- before naming it (lib/shows/ticketColumn.ts), so nothing breaks before this
+-- runs, and links appear within five minutes after.
+alter table public.shows add column if not exists ticket_url text;
+
+-- Taps on "Get tickets" are site_events of a fourth kind, 'ticket', with the
+-- show's id in `source` (app/api/tickets/click). Until this runs those inserts
+-- fail and are only logged, and /admin counts zero.
+alter table public.site_events drop constraint if exists site_events_kind_check;
+alter table public.site_events add constraint site_events_kind_check
+  check (kind in ('scan', 'visit', 'wrapped', 'ticket'));
+
+-- A copy of /admin as each Pacific day ended, for /admin/history. Written
+-- just after midnight Pacific by /api/cron/admin-snapshot with the service
+-- role. RLS is on with no policies, so nobody else can read it: it holds
+-- usernames, reviews and sign-up numbers. Until this runs, the nightly job
+-- fails (and logs why) and /admin/history says to run it.
+create table if not exists public.admin_snapshots (
+  day      date primary key,
+  taken_at timestamptz not null default now(),
+  snapshot jsonb not null
+);
+alter table public.admin_snapshots enable row level security;
+revoke all on public.admin_snapshots from anon, authenticated;
+
+-- ── Review texts ─────────────────────────────────────────────────────────────
+-- The morning after a saved show, /api/cron/review-texts texts its owner to
+-- review it, through Prelude Notify (lib/reviewTexts.ts). Saving a show with a
+-- phone account records consent in saved_shows.text_opt_in_at (the line under
+-- Save says so); review_texted_at stops a second text; and
+-- profiles.review_texts_off_at, set from You or by a STOP reply that Prelude
+-- reports, stops them all. Nothing sends until /admin says Live.
+alter table public.saved_shows add column if not exists review_texted_at timestamp with time zone;
+alter table public.profiles add column if not exists review_texts_off_at timestamp with time zone;
+insert into public.app_settings (key, value) values ('review_texts_mode', '"off"')
+on conflict (key) do nothing;

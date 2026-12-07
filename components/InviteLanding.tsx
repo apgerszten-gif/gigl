@@ -7,11 +7,14 @@ import { useAuth } from '@/components/AuthProvider'
 import { FollowButton } from '@/components/FollowButton'
 import { Logo } from '@/components/Logo'
 import { SignUpSheet } from '@/components/SignUpSheet'
+import { TicketPill } from '@/components/TicketPill'
+import { fetchTicketUrls } from '@/lib/ticketLinks'
 import { ArtistPhoto, EmptyState, ErrorNote, LoadingLabel, PersonPhoto, Place, TopBar, btnPrimary } from '@/components/ui'
 import { formatShowDate } from '@/lib/dates'
 import { getInvite, hasRsvped, rsvp, type ShowInvite } from '@/lib/invites'
 import { saveShow } from '@/lib/savedShows'
 import { venueHref } from '@/lib/showLinks'
+import { TextReminderNote } from '@/components/TextReminderNote'
 
 // What a friend sees from an invite link: who's going, the show, and one big
 // "I'm going too". Works signed out; the tap asks for an account in place,
@@ -24,10 +27,22 @@ export function InviteLanding({ token }: { token: string }) {
   const [busy, setBusy]       = useState(false)
   const [failed, setFailed]   = useState(false)
   const [asking, setAsking]   = useState(false)
+  const [ticketUrl, setTicketUrl] = useState<string | null>(null)
 
   useEffect(() => {
     getInvite(token).then(setInvite).catch(err => { console.error('invite lookup failed:', err); setInvite(null) })
   }, [token])
+
+  // Where to buy a ticket, from the catalogue (lib/ticketLinks.ts). The
+  // invite itself keeps only a copy of the show, never a link.
+  useEffect(() => {
+    if (!invite) return
+    let cancelled = false
+    fetchTicketUrls([invite.show_id])
+      .then(found => { if (!cancelled) setTicketUrl(found[invite.show_id] ?? null) })
+      .catch(err => console.error('ticket link failed:', err))
+    return () => { cancelled = true }
+  }, [invite])
 
   useEffect(() => {
     if (!user || !invite) return
@@ -44,7 +59,7 @@ export function InviteLanding({ token }: { token: string }) {
       await saveShow(userId, {
         id: invite.show_id, artist: invite.artist, venue: invite.venue, city: invite.city, state: invite.state,
         isoDate: invite.show_date, imageUrl: invite.image_url,
-      }, false)
+      }, true)
     } catch (err) {
       console.error('saving the invited show failed:', err)
       setFailed(true)
@@ -62,6 +77,7 @@ export function InviteLanding({ token }: { token: string }) {
   }
 
   const who = invite?.owner_name ?? 'A friend'
+  const tickets = invite ? <TicketPill block showId={invite.show_id} artist={invite.artist} url={ticketUrl} /> : null
   const isOwner = !!user && !!invite && user.id === invite.owner_id
 
   return (
@@ -104,10 +120,14 @@ export function InviteLanding({ token }: { token: string }) {
             {failed && <ErrorNote>Couldn&apos;t save that. Try again.</ErrorNote>}
 
             {isOwner ? (
-              <p className="text-[13px] text-ink-muted leading-snug">This is your invite. Friends who open it can tap &ldquo;I&apos;m going too&rdquo;, and you&apos;ll see them on your saved show.</p>
+              <div className="space-y-3">
+                <p className="text-[13px] text-ink-muted leading-snug">This is your invite. Friends who open it can tap &ldquo;I&apos;m going too&rdquo;, and you&apos;ll see them on your saved show.</p>
+                {tickets}
+              </div>
             ) : going ? (
               <div className="space-y-3">
                 <div className={`${btnPrimary} w-full py-3.5 text-xs`}><Check className="w-4 h-4" strokeWidth={2.5} /> You&apos;re in</div>
+                {tickets}
                 <p className="text-center text-[12px] text-ink-muted">Saved. {invite.owner_name ? `${invite.owner_name} will see you're in.` : "They'll see you're in."} We&apos;ll remind you to review it after.</p>
                 {invite.owner_id && (
                   <div className="flex items-center justify-between gap-3 rounded-card border-1.5 border-ink/15 bg-cream px-3 py-2.5">
@@ -126,7 +146,9 @@ export function InviteLanding({ token }: { token: string }) {
                 >
                   {busy ? 'One sec…' : "I'm going too"}
                 </button>
+                {tickets}
                 <Link href="/feed" className="block text-center text-[12px] text-ink-muted underline underline-offset-[3px]">Not for me</Link>
+                <TextReminderNote className="text-center pt-1" />
               </div>
             )}
           </div>

@@ -18,6 +18,9 @@ export interface Show {
   isoDate: string | null // 'YYYY-MM-DD', carried through so a picked show can be logged with a real show_date
   emoji: string
   imageUrl: string | null // Ticketmaster's photo for the headliner (or the event), see pickImage
+  // Where to buy tickets: Ticketmaster's page for the event, or a venue
+  // site's own listing. Null when the catalogue has none (shows.ticket_url).
+  ticketUrl?: string | null
   // Miles from the searcher, present only on a "near me" search of the
   // stored catalogue (see lib/shows/repository.ts). Live Ticketmaster
   // results never carry it, since that path has no location filter.
@@ -54,6 +57,7 @@ interface TMVenue {
 interface TMEvent {
   id: string
   name: string
+  url?: string
   dates?: { start?: { localDate?: string }; status?: { code?: string } }
   classifications?: TMClassification[]
   images?: TMImage[]
@@ -141,6 +145,7 @@ function toShow(event: TMEvent): Show {
     isoDate: event.dates?.start?.localDate ?? null,
     emoji:   emojiFor(event, headliner),
     imageUrl: pickImage(headliner?.images) ?? pickImage(event.images),
+    ticketUrl: event.url && /^https:\/\//.test(event.url) ? event.url : null,
   }
 }
 

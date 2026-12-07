@@ -6,6 +6,7 @@ import { AtSign, CalendarDays, Heart, MessageCircle, UserPlus } from 'lucide-rea
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { CommentsModal } from '@/components/CommentsModal'
+import { TicketPill } from '@/components/TicketPill'
 import { ArtistPhoto, Label, PersonPhoto, btnPrimary, btnSecondary } from '@/components/ui'
 import { createClient } from '@/lib/supabase/client'
 import { loadNotifications, markNotificationsSeen, type Notification, type NotificationPerson } from '@/lib/notifications'
@@ -263,7 +264,8 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
   onOpenComments: (loggedShowId: string) => void
 }) {
   const KindIcon = KIND_ICONS[item.kind]
-  const rowClass = `flex items-center gap-3 px-3 py-2.5 ${index % 2 ? 'bg-cream-alt' : ''} ${index > 0 ? 'border-t border-ink/10' : ''}`
+  const wrapClass = `${index % 2 ? 'bg-cream-alt' : ''} ${index > 0 ? 'border-t border-ink/10' : ''}`
+  const rowClass = 'flex items-center gap-3 px-3 py-2.5'
 
   const photo = item.kind === 'show'
     ? <ArtistPhoto name={item.show.artist} src={item.show.image_url} className="w-10 h-10" iconSize={14} />
@@ -353,6 +355,7 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
   }
 
   return (
+    <div className={wrapClass}>
     <div className={rowClass}>
       {main}
       {item.kind === 'follow' ? (
@@ -366,6 +369,13 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
       ) : item.unseen ? (
         <span className="flex-shrink-0 w-2 h-2 rounded-full bg-accent" aria-label="New" />
       ) : null}
+    </div>
+    {/* A show you're going to, tomorrow or tonight: a ticket, if you haven't one. */}
+    {item.kind === 'show' && item.show.ticketUrl && (
+      <div className="px-3 pb-2.5 pl-[64px] -mt-1">
+        <TicketPill showId={item.show.show_id ?? item.show.id} artist={item.show.artist} url={item.show.ticketUrl} className="!mt-0" />
+      </div>
+    )}
     </div>
   )
 }

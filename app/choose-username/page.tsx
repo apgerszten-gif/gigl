@@ -91,7 +91,7 @@ export default function ChooseUsernamePage() {
   return (
     <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col">
       <header className="pt-5 flex items-center justify-between">
-        <Logo size="text-[28px]" />
+        <Logo size="hero" />
         <Label>One last step</Label>
       </header>
 

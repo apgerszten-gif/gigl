@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { Bookmark, Check, Share2 } from 'lucide-react'
+import { Bookmark, Check } from 'lucide-react'
+import { TicketPill } from '@/components/TicketPill'
+import { TextBubble } from '@/components/icons/TextBubble'
 import { formatDistance } from '@/lib/geo'
 import type { ShowRating } from '@/lib/showRatings'
 import { ArtistPhoto, DateTag, Place, Stars, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
@@ -25,6 +27,9 @@ export interface ListedShow {
   // False for a show that can be read about but not logged from a list: a
   // festival set, which is logged from its lineup instead.
   canLog?:  boolean
+  // Where to buy tickets: the event's Ticketmaster page, or the venue's own
+  // page for a show read from its website. Only upcoming rows use it.
+  ticketUrl?: string | null
 }
 
 export interface RowText {
@@ -42,14 +47,24 @@ export function describeByArtist(show: ListedShow): RowText {
   }
 }
 
-function RowBody({ show, text, rating, withYear = false }: { show: ListedShow; text: RowText; rating?: ShowRating; withYear?: boolean }) {
+// `titleHref` makes the whole row open that page through a link stretched over
+// it from the title (the row must be `relative`), so `extra` can hold a link
+// of its own; an <a> inside another <a> isn't allowed.
+function RowBody({ show, text, rating, withYear = false, titleHref, extra }: {
+  show: ListedShow; text: RowText; rating?: ShowRating; withYear?: boolean
+  titleHref?: string; extra?: React.ReactNode
+}) {
   return (
     <>
       <ArtistPhoto name={show.artist} src={show.imageUrl} className="w-14 h-14" iconSize={18}>
         <DateTag isoDate={show.isoDate} withYear={withYear} />
       </ArtistPhoto>
       <div className="flex-1 min-w-0">
-        <h3 className="font-display text-[15px] font-bold leading-tight truncate">{text.title}</h3>
+        <h3 className="font-display text-[15px] font-bold leading-tight truncate">
+          {titleHref
+            ? <Link href={titleHref} className="after:absolute after:inset-0">{text.title}</Link>
+            : text.title}
+        </h3>
         {text.place && <Place className="mt-0.5">{text.place}</Place>}
         {text.note && <p className="mt-0.5 text-[11px] text-ink-faint truncate">{text.note}</p>}
         {rating && (
@@ -60,6 +75,7 @@ function RowBody({ show, text, rating, withYear = false }: { show: ListedShow; t
             </span>
           </span>
         )}
+        {extra}
       </div>
     </>
   )
@@ -129,7 +145,8 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
   )
 }
 
-// Shows that haven't happened: nothing to log yet, so Save is the action.
+// Shows that haven't happened: nothing to log yet, so Save is the action,
+// and "Get tickets" opens the seller's page when the catalogue has one.
 // The Upcoming tab and the artist and venue pages also pass `onShare`, a
 // small share button beside Save that sends a friend the show, and the
 // Upcoming tab passes `hrefOf` so a row opens that artist's page (where
@@ -146,13 +163,15 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefO
     <RowsCard>
       {shows.map((s, i) => {
         const saved = savedIds.has(s.id)
-        const body = <RowBody show={s} text={describe(s)} />
+        // "Get tickets" sits under the venue, where the text column has room,
+        // as a tinted pill so it reads as something to tap. Each tap is
+        // counted for /admin. Venue links are read off venues' own sites, so
+        // only an http(s) address is ever made a link.
+        const tickets = <TicketPill showId={s.id} artist={s.artist} url={s.ticketUrl} />
         return (
-          <div key={s.id} className={`${rowClass(i)} ${hrefOf ? 'hover:bg-accent/5' : ''}`}>
-            {hrefOf
-              ? <Link href={hrefOf(s)} className="flex-1 min-w-0 flex items-center gap-3">{body}</Link>
-              : body}
-            <div className="flex-shrink-0 flex flex-col items-end gap-1">
+          <div key={s.id} className={`${rowClass(i)} relative ${hrefOf ? 'hover:bg-accent/5' : ''}`}>
+            <RowBody show={s} text={describe(s)} titleHref={hrefOf?.(s)} extra={tickets} />
+            <div className="relative z-10 flex-shrink-0 flex flex-col items-end gap-1">
               <Distance miles={s.distanceMiles} />
               <div className="flex items-center gap-1.5">
                 {onShare && s.isoDate && (
@@ -162,7 +181,7 @@ export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefO
                     aria-label={`Share ${s.artist} with a friend`}
                     className={`${btnSecondary} p-1.5`}
                   >
-                    <Share2 className="w-3 h-3" strokeWidth={2.5} />
+                    <TextBubble className="w-3.5 h-3.5" strokeWidth={2.25} />
                   </button>
                 )}
                 <button

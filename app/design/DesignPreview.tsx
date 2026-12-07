@@ -193,22 +193,6 @@ function RankingsScreen({ onProfile }: { onProfile: () => void }) {
       </DemoHeader>
 
       <div className="px-5 pt-3 space-y-2.5">
-        <Segmented
-          options={[
-            { value: 'all', label: 'All activity' },
-            { value: 'following', label: 'Following' },
-          ]}
-          value="all"
-          onChange={() => {}}
-        />
-        <Segmented
-          options={[
-            { value: 'rankings', label: 'Artist rankings' },
-            { value: 'venues', label: 'Venue rankings' },
-          ]}
-          value="rankings"
-          onChange={() => {}}
-        />
         <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
           <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
           <input placeholder="Search artists" className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none" />
@@ -440,10 +424,10 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
 
 const COMING_UP: { day: string; today?: boolean; shows: ListedShow[] }[] = [
   { day: 'Tonight · Mon, Nov 16', today: true, shows: [
-    { id: 'u1', artist: 'Japanese Breakfast', venue: 'The Fillmore', city: 'San Francisco', state: 'CA', isoDate: '2026-11-16', imageUrl: null, distanceMiles: 2.1 },
+    { id: 'u1', artist: 'Japanese Breakfast', venue: 'The Fillmore', city: 'San Francisco', state: 'CA', isoDate: '2026-11-16', imageUrl: null, distanceMiles: 2.1, ticketUrl: 'https://www.ticketmaster.com/' },
   ] },
   { day: 'Fri, Nov 20', shows: [
-    { id: 'u2', artist: 'Turnstile', venue: 'The Warfield', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 1.4 },
+    { id: 'u2', artist: 'Turnstile', venue: 'The Warfield', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 1.4, ticketUrl: 'https://www.ticketmaster.com/' },
     { id: 'u3', artist: 'Four Tet', venue: 'Bill Graham Civic Auditorium', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 0.9 },
   ] },
 ]
@@ -493,7 +477,7 @@ function UpcomingScreen({ onProfile }: { onProfile: () => void }) {
         {COMING_UP.map(group => (
           <section key={group.day}>
             <Label tone={group.today ? 'accent' : 'ink'} className="mb-2">{group.day}</Label>
-            <UpcomingShowRows shows={group.shows} savedIds={saved} onToggleSave={toggle} onShare={() => {}} />
+            <UpcomingShowRows shows={group.shows} savedIds={saved} onToggleSave={toggle} onShare={() => {}} hrefOf={s => `/artists?name=${encodeURIComponent(s.artist)}`} />
           </section>
         ))}
       </main>
