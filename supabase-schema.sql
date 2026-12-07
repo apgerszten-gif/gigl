@@ -927,3 +927,347 @@ create policy "show_tags_delete" on public.show_tags for delete using (
 );
 -- "Tagged in" reads by the person tagged.
 create index if not exists show_tags_tagged_user_idx on public.show_tags (tagged_user_id, created_at desc);
+
+-- ── Show invites ("Alex is going, you in?") ─────────────────────────────────
+-- Sharing a show you've saved makes a link, /i/<token>, that tells friends
+-- you're going and lets them say they're in (lib/invites.ts). The invite
+-- copies the one show it's for and never reads saved_shows, which stay
+-- private: the link shows that show and your first name, nothing else.
+-- It stops working the day after the show, or when you turn it off.
+create table if not exists public.show_invites (
+  token      text primary key,
+  owner_id   uuid references public.profiles(id) on delete cascade not null,
+  show_id    text not null,
+  artist     text not null,
+  venue      text not null,
+  city       text not null default '',
+  state      text not null default '',
+  show_date  date not null,
+  image_url  text,
+  -- "A friend is going" instead of your name.
+  anonymous  boolean not null default false,
+  created_at timestamp with time zone not null default now(),
+  revoked_at timestamp with time zone
+);
+create index if not exists show_invites_owner_show_idx on public.show_invites (owner_id, show_id);
+alter table public.show_invites enable row level security;
+-- Only the owner reads or changes their invites directly; everyone else
+-- reaches one only by its token, through get_show_invite() below.
+drop policy if exists "show_invites_owner" on public.show_invites;
+create policy "show_invites_owner" on public.show_invites for all
+  using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
+
+-- Who said "I'm going too". Readable by the person who said it and by the
+-- invite's owner, who sees "Richard's in" on their saved show.
+create table if not exists public.invite_rsvps (
+  token      text references public.show_invites(token) on delete cascade not null,
+  user_id    uuid references public.profiles(id) on delete cascade not null,
+  created_at timestamp with time zone not null default now(),
+  primary key (token, user_id)
+);
+alter table public.invite_rsvps enable row level security;
+drop policy if exists "invite_rsvps_read" on public.invite_rsvps;
+create policy "invite_rsvps_read" on public.invite_rsvps for select using (
+  auth.uid() = user_id
+  or exists (select 1 from public.show_invites i where i.token = invite_rsvps.token and i.owner_id = auth.uid())
+);
+drop policy if exists "invite_rsvps_insert" on public.invite_rsvps;
+create policy "invite_rsvps_insert" on public.invite_rsvps for insert with check (
+  auth.uid() = user_id
+  and exists (
+    select 1 from public.show_invites i
+    where i.token = invite_rsvps.token and i.revoked_at is null and i.show_date >= current_date - 1
+  )
+);
+
+-- One invite by its token, while it's live: not turned off, and not past the
+-- day after the show. The owner's first name comes with it unless they chose
+-- to stay anonymous. Security definer so a link works for anyone holding it
+-- without making the table readable.
+create or replace function public.get_show_invite(invite_token text)
+returns table (
+  token text, owner_id uuid, owner_name text, owner_username text, owner_avatar text,
+  show_id text, artist text, venue text, city text, state text, show_date date, image_url text
+)
+language sql stable security definer set search_path = public as $$
+  select i.token,
+         case when i.anonymous then null else i.owner_id end,
+         case when i.anonymous then null
+              else split_part(coalesce(nullif(trim(p.display_name), ''), p.username), ' ', 1) end,
+         case when i.anonymous then null else p.username end,
+         case when i.anonymous then null else p.avatar_url end,
+         i.show_id, i.artist, i.venue, i.city, i.state, i.show_date, i.image_url
+  from public.show_invites i
+  join public.profiles p on p.id = i.owner_id
+  where i.token = invite_token
+    and i.revoked_at is null
+    and i.show_date >= current_date - 1
+$$;
+grant execute on function public.get_show_invite(text) to anon, authenticated;
+
+-- Saying "I'm in" to an invite. The insert policy on invite_rsvps checks the
+-- invite is live, but the person saying yes can't read someone else's
+-- show_invites row, so that check always failed. This function does the same
+-- check with the owner's rights and records the yes for whoever is signed in.
+create or replace function public.join_show_invite(invite_token text)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return false; end if;
+  if not exists (
+    select 1 from public.show_invites
+    where token = invite_token and revoked_at is null and show_date >= current_date - 1
+  ) then return false; end if;
+  insert into public.invite_rsvps (token, user_id) values (invite_token, auth.uid())
+  on conflict do nothing;
+  return true;
+end
+$$;
+revoke all on function public.join_show_invite(text) from public;
+grant execute on function public.join_show_invite(text) to authenticated;
+
+-- Where each logged show happened, at city level, for Near me on the Feed.
+-- A log used to keep only the venue's name. lib/shows/locate.ts works out
+-- the city and its coordinates from the show's id (catalogue row, festival
+-- lineup or setlist.fm venue), and lib/pendingLogs.ts saves them once a log
+-- syncs; scripts/backfill-log-places.mjs fills in logs made before this.
+-- These are a venue's or a city's coordinates, never anyone's own location.
+alter table public.logged_shows
+  add column if not exists city text,
+  add column if not exists lat  double precision,
+  add column if not exists lng  double precision;
+
+-- Artists and venues someone follows, for the Upcoming tab's Following view
+-- (app/upcoming, lib/followedNames.ts). Run by hand in the SQL editor, like
+-- everything else in this file; until it has run, Follow buttons fail with a
+-- note and Following shows nothing.
+--
+-- A follow is a name, not an id: the catalogue has no artist or venue table,
+-- and /artists?name= and /venues?name=&city=&state= are matched on names
+-- ignoring case, so a follow is too. A venue is its name and its city, the
+-- way the venue pages count rooms. Owner-only, like saved_shows: what you
+-- follow says where you'll likely be.
+create table if not exists public.artist_venue_follows (
+  id         uuid default gen_random_uuid() primary key,
+  user_id    uuid references public.profiles(id) on delete cascade not null,
+  kind       text not null check (kind in ('artist', 'venue')),
+  name       text not null,
+  city       text not null default '',
+  state      text not null default '',
+  created_at timestamp with time zone not null default now()
+);
+create unique index if not exists artist_venue_follows_unique
+  on public.artist_venue_follows (user_id, kind, lower(name), lower(city), state);
+alter table public.artist_venue_follows enable row level security;
+drop policy if exists "artist_venue_follows_read" on public.artist_venue_follows;
+create policy "artist_venue_follows_read" on public.artist_venue_follows for select using (auth.uid() = user_id);
+drop policy if exists "artist_venue_follows_insert" on public.artist_venue_follows;
+create policy "artist_venue_follows_insert" on public.artist_venue_follows for insert with check (auth.uid() = user_id);
+drop policy if exists "artist_venue_follows_delete" on public.artist_venue_follows;
+create policy "artist_venue_follows_delete" on public.artist_venue_follows for delete using (auth.uid() = user_id);
+
+-- Notifications (components/NotificationsSection.tsx, lib/notifications.ts).
+-- There is no notifications table: the list is worked out on each load from
+-- follows, show_likes, show_comments, show_tags and saved_shows, the way
+-- saved-show reminders are. This is the one thing it stores: when you last
+-- opened the list on You. The dock's badge counts what's newer than it. The
+-- existing profiles_update policy already limits the write to your own row.
+-- Until this has run, the app keeps the time in the browser instead.
+alter table public.profiles add column if not exists notifications_seen_at timestamp with time zone;
+
+-- The Wrapped popup (components/wrapped/, lib/wrapped/).
+--
+-- Its switch is the wrapped_popup row in app_settings, written by /admin
+-- ({ "on": true, "since": "<when it was switched on>" }), so no table of
+-- its own. It runs to the end of that December (lib/wrapped/popup.ts).
+--
+-- The admin page's funnel for it (saw it, added screenshots, logged a show,
+-- signed up) is site_events rows of a third kind, 'wrapped', with the step
+-- in `source` (app/api/wrapped/event). Until this has run, those inserts
+-- fail and are only logged, and the funnel reads zero.
+alter table public.site_events drop constraint if exists site_events_kind_check;
+alter table public.site_events add constraint site_events_kind_check
+  check (kind in ('scan', 'visit', 'wrapped'));
+create index if not exists site_events_wrapped_idx on public.site_events (created_at) where kind = 'wrapped';
+
+-- Support-act search (lib/shows/repository.ts searchStoredShows; docs/show-coverage-audit.md, gap 9).
+--
+-- The Log screen's search matched only a show's headliner and venue, so a
+-- name further down the bill (a support act, or any festival act but the
+-- first) found nothing even though the show was stored. `support` is a
+-- text[], which a trigram index can't search, so this keeps a plain-text copy
+-- of it, maintained by a trigger because array_to_string isn't immutable
+-- enough for a generated column.
+--
+-- Until this has run, the app works exactly as before: the support query
+-- fails once per server instance, is logged, and the search carries on
+-- without it. Safe to re-run. The backfill touches every row that has a
+-- support list once, and the index build can take a little while on a large
+-- table; run it outside peak hours.
+alter table public.shows add column if not exists support_text text;
+
+create or replace function public.shows_set_support_text() returns trigger
+language plpgsql as $$
+begin
+  new.support_text := array_to_string(new.support, ' | ');
+  return new;
+end;
+$$;
+
+drop trigger if exists shows_support_text on public.shows;
+create trigger shows_support_text
+  before insert or update of support on public.shows
+  for each row execute function public.shows_set_support_text();
+
+update public.shows
+   set support_text = array_to_string(support, ' | ')
+ where support is not null and support_text is null;
+
+create index if not exists shows_support_text_trgm_idx on public.shows using gin (support_text gin_trgm_ops);
+
+-- Retiring email accounts after the move to phone sign-up.
+--
+-- An old email account keeps its profile, and so its username. Someone who
+-- comes back and signs up by phone is a brand-new auth user, picks the same
+-- name at "Who's at the show?", and hits "That username is taken" because the
+-- old profile still holds it. This retires those accounts so the person
+-- starts fresh: the profile (and, by cascade, their logs, saved shows,
+-- follows and the rest) is deleted, which frees the username. The auth.users
+-- row stays, so their email is still in Supabase for you, and it is banned so
+-- the old email login can't be used by mistake.
+--
+-- Before anything is deleted, the profile and every log are copied to
+-- retired_profiles / retired_logged_shows (no RLS policies, so only the
+-- dashboard and service role can read them). Nothing else is snapshotted.
+--
+-- Run it by hand, dry first:
+--   select * from public.retire_email_accounts('2026-11-11', true);   -- lists who
+--   select * from public.retire_email_accounts('2026-11-11', false);  -- does it
+-- The date is the day phone sign-up went live: only email accounts created
+-- BEFORE it are touched, so anyone who signed up by email through the /admin
+-- "email" fallback since then is left alone. Accounts with a phone number
+-- are never touched. One person can be retired by passing their email as the
+-- third argument.
+create table if not exists public.retired_profiles (
+  like public.profiles including defaults,
+  email text,
+  retired_at timestamptz not null default now()
+);
+create table if not exists public.retired_logged_shows (
+  like public.logged_shows including defaults,
+  retired_at timestamptz not null default now()
+);
+alter table public.retired_profiles enable row level security;
+alter table public.retired_logged_shows enable row level security;
+
+create or replace function public.retire_email_accounts(
+  created_before date,
+  dry_run boolean default true,
+  only_email text default null
+)
+returns table (user_id uuid, email text, username text, logs bigint, action text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  create temporary table _targets on commit drop as
+    select u.id, u.email::text as email, p.username,
+           (select count(*) from public.logged_shows l where l.user_id = u.id) as logs
+      from auth.users u
+      join public.profiles p on p.id = u.id
+     where u.email is not null and u.email <> ''
+       and coalesce(u.phone, '') = ''
+       and u.created_at < created_before
+       and (only_email is null or lower(u.email) = lower(only_email));
+
+  if not dry_run then
+    insert into public.retired_profiles
+      select p.*, t.email, now() from public.profiles p join _targets t on t.id = p.id;
+    insert into public.retired_logged_shows
+      select l.*, now() from public.logged_shows l join _targets t on t.id = l.user_id;
+    update auth.users set banned_until = 'infinity' where id in (select id from _targets);
+    delete from public.profiles where id in (select id from _targets);
+  end if;
+
+  return query
+    select t.id, t.email, t.username, t.logs,
+           case when dry_run then 'would retire' else 'retired' end
+      from _targets t order by t.email;
+end;
+$$;
+revoke all on function public.retire_email_accounts(date, boolean, text) from public, anon, authenticated;
+
+-- The admin page's account list (app/api/admin/stats). It used to ask auth's
+-- own list-users endpoint, which answered 500 when the database was short of
+-- memory; this reads the same columns straight from auth.users. Service role
+-- only: it returns every account's phone number.
+create or replace function public.admin_users()
+returns table (
+  id uuid,
+  phone text,
+  created_at timestamptz,
+  phone_confirmed_at timestamptz,
+  last_sign_in_at timestamptz,
+  signup_source text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select u.id, u.phone::text, u.created_at, u.phone_confirmed_at, u.last_sign_in_at,
+         u.raw_user_meta_data ->> 'signup_source'
+  from auth.users u
+  order by u.created_at, u.id
+$$;
+revoke all on function public.admin_users() from public, anon, authenticated;
+grant execute on function public.admin_users() to service_role;
+
+-- Comments can be edited by their author (delete was already allowed by
+-- "show_comments_delete"). Only the body may change, so a comment can't be
+-- moved to another log or handed to another user.
+revoke update on public.show_comments from anon, authenticated;
+grant update (body) on public.show_comments to authenticated;
+drop policy if exists "show_comments_update" on public.show_comments;
+create policy "show_comments_update" on public.show_comments for update
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Ticket links for upcoming shows. ticket_url is the event's Ticketmaster
+-- page, or the venue's own page for a show read from its website; the nightly
+-- syncs fill it in as they next see each show. The app checks for the column
+-- before naming it (lib/shows/ticketColumn.ts), so nothing breaks before this
+-- runs, and links appear within five minutes after.
+alter table public.shows add column if not exists ticket_url text;
+
+-- Taps on "Get tickets" are site_events of a fourth kind, 'ticket', with the
+-- show's id in `source` (app/api/tickets/click). Until this runs those inserts
+-- fail and are only logged, and /admin counts zero.
+alter table public.site_events drop constraint if exists site_events_kind_check;
+alter table public.site_events add constraint site_events_kind_check
+  check (kind in ('scan', 'visit', 'wrapped', 'ticket'));
+
+-- A copy of /admin as each Pacific day ended, for /admin/history. Written
+-- just after midnight Pacific by /api/cron/admin-snapshot with the service
+-- role. RLS is on with no policies, so nobody else can read it: it holds
+-- usernames, reviews and sign-up numbers. Until this runs, the nightly job
+-- fails (and logs why) and /admin/history says to run it.
+create table if not exists public.admin_snapshots (
+  day      date primary key,
+  taken_at timestamptz not null default now(),
+  snapshot jsonb not null
+);
+alter table public.admin_snapshots enable row level security;
+revoke all on public.admin_snapshots from anon, authenticated;
+
+-- ── Review texts ─────────────────────────────────────────────────────────────
+-- The morning after a saved show, /api/cron/review-texts texts its owner to
+-- review it, through Prelude Notify (lib/reviewTexts.ts). Saving a show with a
+-- phone account records consent in saved_shows.text_opt_in_at (the line under
+-- Save says so); review_texted_at stops a second text; and
+-- profiles.review_texts_off_at, set from You or by a STOP reply that Prelude
+-- reports, stops them all. Nothing sends until /admin says Live.
+alter table public.saved_shows add column if not exists review_texted_at timestamp with time zone;
+alter table public.profiles add column if not exists review_texts_off_at timestamp with time zone;
+insert into public.app_settings (key, value) values ('review_texts_mode', '"off"')
+on conflict (key) do nothing;

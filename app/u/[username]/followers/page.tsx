@@ -2,6 +2,10 @@ import { supabase } from '@/lib/supabase'
 import { notFound } from 'next/navigation'
 import { PeopleListPage } from '@/components/PeopleList'
 
+// Read fresh on every visit: Next 14 would otherwise keep the first answer
+// to every Supabase read here forever (see app/rankings/page.tsx).
+export const fetchCache = 'default-no-store'
+
 export default async function FollowersPage({ params }: { params: { username: string } }) {
   const { data: profile } = await supabase
     .from('profiles')

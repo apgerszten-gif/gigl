@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Camera, Check, ImagePlus, Loader2, Pencil, Share2 } from 'lucide-react'
@@ -10,7 +10,12 @@ import { resolveMediaUrls } from '@/lib/media'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
+import { NotificationsSection } from '@/components/NotificationsSection'
+import { WrappedCard } from '@/components/wrapped/WrappedCard'
+import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
+import { editLogHref } from '@/lib/editLog'
+import { useBattleMode } from '@/lib/battleMode'
 import { VideoPlayer } from '@/components/VideoPlayer'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { useAuth } from '@/components/AuthProvider'
@@ -19,15 +24,19 @@ import BottomNav from '@/components/BottomNav'
 import { Logo } from '@/components/Logo'
 import {
   ArtistPhoto, Card, Chip, DateTag, EmptyState, ErrorNote, Label, PersonPhoto, Place, PullQuote, Stars, Stat, placeOf,
-  btnPrimary, btnQuiet, btnSecondary, inputBox,
+  btnPrimary, btnQuiet, btnSecondary, fieldInput, inputBox,
 } from '@/components/ui'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
+import { USERNAME_RULES_TEXT, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
 import { uploadAvatar, removeAvatar } from '@/lib/avatar'
 import { updateMyProfile } from '@/lib/useMyProfile'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { SUPPORT_MAILTO } from '@/lib/contact'
 import { TaggedInList } from '@/components/TagDisplay'
-import { loadTaggedIn, type TaggedInLog } from '@/lib/tags'
+import { ShareReviewSheet, type SharedReview } from '@/components/ShareReviewSheet'
+import { HistoryControls, NoHistoryMatches, TimelineList, useShowHistory, type HistoryPerson } from '@/components/ShowHistory'
+import { loadTagsForLogs, loadTaggedIn, type TaggedInLog } from '@/lib/tags'
+import { readCache, writeCache } from '@/lib/staleCache'
 
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
 const TAGS = ['transcendent', 'intimate', 'chaotic', 'nostalgic', 'epic', 'euphoric', 'sleeper hit', 'top 3', 'made me cry', 'peak performance']
@@ -77,6 +86,18 @@ interface Profile {
   battle_mode_unlocked: boolean
 }
 
+// Last visit's You, per account, shown instantly on the next one
+// (lib/staleCache.ts) while the fresh read runs.
+const PROFILE_CACHE_KEY = 'gigl_profile_cache'
+interface ProfileCache {
+  profile:    Profile
+  shows:      Show[]
+  followers:  number
+  following:  number
+  taggedIn:   TaggedInLog[]
+  withPeople: Record<string, HistoryPerson[]>
+}
+
 export default function ProfilePage() {
   const router = useRouter()
   const supabase = createClient()
@@ -87,6 +108,8 @@ export default function ProfilePage() {
   const [loading, setLoading]               = useState(true)
   const [copied, setCopied]                 = useState(false)
   const [editingId, setEditingId]           = useState<string | null>(null)
+  const [sharing, setSharing]               = useState<SharedReview | null>(null)
+  const closeShare = useCallback(() => setSharing(null), [])
   const [editReview, setEditReview]         = useState('')
   const [editTags, setEditTags]             = useState<string[]>([])
   const [editSaving, setEditSaving]         = useState(false)
@@ -94,13 +117,23 @@ export default function ProfilePage() {
   const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [battleMap, setBattleMap] = useState<Record<string, { wins: number; losses: number }>>({})
+  // The /admin switch (lib/battleMode.ts): off hides the win-loss badges.
+  const battleMode = useBattleMode()
   const [followerCount, setFollowerCount]   = useState(0)
   const [followingCount, setFollowingCount] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [avatarBusy, setAvatarBusy]         = useState(false)
   const [avatarError, setAvatarError]       = useState<string | null>(null)
+  // The name and username editor under the photo.
+  const [editingName, setEditingName]       = useState(false)
+  const [nameDraft, setNameDraft]           = useState('')
+  const [handleDraft, setHandleDraft]       = useState('')
+  const [nameError, setNameError]           = useState<string | null>(null)
+  const [nameBusy, setNameBusy]             = useState(false)
   const [taggedIn, setTaggedIn]             = useState<TaggedInLog[]>([])
+  // Who you went with, per log, for the Timeline's "with" line.
+  const [withPeople, setWithPeople]         = useState<Record<string, HistoryPerson[]>>({})
 
   // Taking yourself off someone else's log. If their review still has your
   // @name, saving that log again would tag you again.
@@ -118,41 +151,85 @@ export default function ProfilePage() {
     if (authLoading) return
     if (!user) { router.push('/auth'); return }
 
+    let live = true
+    const cacheKey = `${PROFILE_CACHE_KEY}:${user.id}`
+
+    // What this phone saw last time, straight away, while the fresh read
+    // below is in flight (the Feed does the same, lib/staleCache.ts).
+    const cached = readCache<ProfileCache>(cacheKey)
+    if (cached) {
+      setProfile(cached.profile)
+      setShows(cached.shows)
+      setFollowerCount(cached.followers)
+      setFollowingCount(cached.following)
+      setTaggedIn(cached.taggedIn)
+      setWithPeople(cached.withPeople)
+      setLoading(false)
+    }
+
     async function load(userId: string) {
       const loadStart = Date.now()
-      console.log(`[perf] profile:load start userId=${userId}`)
 
-      const [{ data: prof }, { data: showData }] = await Promise.all([
-        timeQuery('profile:profiles', supabase.from('profiles').select('username, display_name, avatar_url, battle_mode_unlocked').eq('id', userId).single()),
-        timeQuery('profile:logged_shows', supabase.from('logged_shows').select('*').eq('user_id', userId)),
-      ])
-      setProfile(prof)
-      setShows((showData || []).slice().sort((a, b) => showScore(b) - showScore(a)))
-
+      // Everything at once rather than one after another: this used to be
+      // eight round trips back to back, and the page waited for all of them.
+      const profileQ = timeQuery('profile:profiles', supabase.from('profiles').select('username, display_name, avatar_url, battle_mode_unlocked').eq('id', userId).single())
+      const showsQ = timeQuery('profile:logged_shows', supabase.from('logged_shows').select('*').eq('user_id', userId))
+      const followersQ = timeQuery('profile:followers', supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', userId))
+      const followingQ = timeQuery('profile:following', supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId))
+      const taggedQ = loadTaggedIn(supabase, userId).catch(() => [] as TaggedInLog[])
+      // Who you went with needs the log ids, so it starts as soon as the logs
+      // arrive, alongside everything else.
+      const peopleQ = showsQ.then(({ data }) => loadWithPeople((data || []).map(s => s.id))).catch(() => ({}))
       // This viewer's own battle record per artist - never another user's,
       // and never blended into performance_rating/venue_rating/crowd_rating.
-      const { data: battleRows } = await timeQuery('profile:battle_records', supabase
-        .from('battle_records')
-        .select('artist_id, wins, losses')
-        .eq('user_id', userId))
+      const battleQ = timeQuery('profile:battle_records', supabase.from('battle_records').select('artist_id, wins, losses').eq('user_id', userId))
+
+      // The page shows as soon as the profile and the logs are in; the rest
+      // fills in behind it.
+      const [{ data: prof }, { data: showData }] = await Promise.all([profileQ, showsQ])
+      if (!live) return
+      const sorted = (showData || []).slice().sort((a, b) => showScore(b) - showScore(a))
+      setProfile(prof)
+      setShows(sorted)
+      setLoading(false)
+      timeMark(`profile:first paint (${sorted.length} shows)`, loadStart)
+
+      const [{ count: followers }, { count: following }, tagged, people, { data: battleRows }] =
+        await Promise.all([followersQ, followingQ, taggedQ, peopleQ, battleQ])
+      if (!live) return
       const map: Record<string, { wins: number; losses: number }> = {}
       battleRows?.forEach(r => { map[r.artist_id] = { wins: r.wins, losses: r.losses } })
       setBattleMap(map)
-
-      const [{ count: followers }, { count: following }] = await Promise.all([
-        timeQuery('profile:followers', supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', userId)),
-        timeQuery('profile:following', supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId)),
-      ])
       setFollowerCount(followers ?? 0)
       setFollowingCount(following ?? 0)
+      setTaggedIn(tagged)
+      setWithPeople(people)
+      timeMark(`profile:load total (${sorted.length} shows)`, loadStart)
 
-      setTaggedIn(await loadTaggedIn(supabase, userId))
-
-      setLoading(false)
-      timeMark(`profile:load total (${(showData || []).length} shows)`, loadStart)
+      if (prof) {
+        writeCache<ProfileCache>(cacheKey, {
+          profile: prof, shows: sorted, followers: followers ?? 0, following: following ?? 0,
+          taggedIn: tagged, withPeople: people,
+        })
+      }
     }
     load(user.id)
+    return () => { live = false }
   }, [authLoading, user, router])
+
+  // The people tagged on each of your logs, with their handles and photos.
+  async function loadWithPeople(logIds: string[]): Promise<Record<string, HistoryPerson[]>> {
+    const tagged = await loadTagsForLogs(supabase, logIds)
+    const ids = Array.from(new Set(Object.values(tagged).flat()))
+    if (ids.length === 0) return {}
+    const { data: people } = await supabase.from('profiles').select('id, username, avatar_url').in('id', ids)
+    const personOf = new Map((people ?? []).map(p => [p.id as string, { username: p.username as string, avatar_url: p.avatar_url as string | null }]))
+    const result: Record<string, HistoryPerson[]> = {}
+    for (const [logId, userIds] of Object.entries(tagged)) {
+      result[logId] = userIds.flatMap(id => personOf.get(id) ?? [])
+    }
+    return result
+  }
 
   // Your own profile link rather than the home page, so whoever joins from it
   // lands on someone to follow.
@@ -204,6 +281,9 @@ export default function ProfilePage() {
         if (!uploadError) {
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
           photoUrl = urlData.publicUrl
+        } else {
+          console.error('profile: photo upload failed:', uploadError.message)
+          alert("Your changes are saved, but the photo didn't upload. Check your connection and try again; very large files (over 50 MB) can't be uploaded.")
         }
       }
     } else if (editPhotoPreview === null) {
@@ -241,7 +321,7 @@ export default function ProfilePage() {
     }
   }
 
-  const ratedShows = shows.filter(s => s.performance_rating != null && s.venue_rating != null && s.crowd_rating != null)
+  const ratedShows = shows.filter(s => s.performance_rating != null && s.venue_rating != null)
   const avgScore = ratedShows.length > 0
     ? ratedShows.reduce((acc, s) => acc + showScore(s), 0) / ratedShows.length
     : 0
@@ -263,6 +343,36 @@ export default function ProfilePage() {
     }
   }
 
+  function startEditingName() {
+    setNameDraft(profile?.display_name ?? '')
+    setHandleDraft(profile?.username ?? '')
+    setNameError(null)
+    setEditingName(true)
+  }
+
+  async function saveName() {
+    if (!user || !profile) return
+    const display = normalizeFullName(nameDraft)
+    const handle = normalizeUsername(handleDraft)
+    if (!display) { setNameError('Add your name so friends can find you.'); return }
+    if (!handle) { setNameError('Pick a username.'); return }
+    if (!isValidUsername(handle)) { setNameError(USERNAME_RULES_TEXT); return }
+    setNameBusy(true)
+    setNameError(null)
+    const { error } = await supabase
+      .from('profiles')
+      .update({ display_name: display, username: handle, username_set: true })
+      .eq('id', user.id)
+    setNameBusy(false)
+    if (error) {
+      setNameError(error.code === '23505' ? 'That username is taken. Try another.' : "Couldn't save that. Try again.")
+      return
+    }
+    setProfile(p => p ? { ...p, display_name: display, username: handle } : p)
+    updateMyProfile(user.id, { display_name: display, username: handle })
+    setEditingName(false)
+  }
+
   async function clearAvatar() {
     if (!user || !profile) return
     setAvatarBusy(true)
@@ -279,6 +389,7 @@ export default function ProfilePage() {
   }
 
   const artistImage = useArtistImages([...shows.map(s => s.artist_name), ...taggedIn.map(t => t.artistName)])
+  const history = useShowHistory(shows)
 
   if (loading) return (
     <div className="min-h-screen bg-paper flex items-center justify-center">
@@ -289,7 +400,7 @@ export default function ProfilePage() {
   const name = profile?.display_name || profile?.username || ''
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-28">
+    <div className="min-h-full bg-paper text-ink pb-6">
       {/* Your own profile, so the header carries an invite button rather than your photo. */}
       <AppHeader showProfile={false}>
         <Logo href="/feed" />
@@ -322,7 +433,7 @@ export default function ProfilePage() {
             </button>
             <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={changeAvatar} />
             <div className="flex-1 min-w-0">
-              <h1 className="font-display text-xl font-bold tracking-tight leading-tight truncate">{profile?.display_name}</h1>
+              <h1 className="font-display text-xl font-bold tracking-tight leading-tight line-clamp-2 break-words">{profile?.display_name}</h1>
               <p className="text-xs text-ink-muted">@{profile?.username}</p>
               {profile?.avatar_url ? (
                 <button type="button" onClick={clearAvatar} disabled={avatarBusy} className="mt-1 text-[11px] text-ink-faint underline underline-offset-[3px]">
@@ -333,39 +444,79 @@ export default function ProfilePage() {
                   + Add a photo
                 </button>
               )}
+              {!editingName && (
+                <button type="button" onClick={startEditingName} className="mt-0.5 block text-[11px] text-ink-faint underline underline-offset-[3px]">
+                  Edit username
+                </button>
+              )}
             </div>
-          </div>
-
-          {avatarError && <ErrorNote>{avatarError}</ErrorNote>}
-
-          <UserSearch />
-
-          {/* Two pairs - your own numbers, then your social graph - split by a heavier rule. */}
-          <div className="flex border-t border-ink/10 pt-3">
-            <div className="flex-1 flex">
-              <Stat value={shows.length} label="Gigs" />
-              <div className="flex-1 flex border-l border-ink/10">
+            {/* Your own numbers, to the right of the photo and name. */}
+            <div className="flex flex-shrink-0 items-center">
+              <div className="flex px-1">
+                <Stat value={shows.length} label="Gigs" />
+              </div>
+              <div className="flex w-[82px] flex-shrink-0 border-l border-ink/10 px-1.5">
                 <Stat
                   value={ratedShows.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>}
                   label="Avg rating"
                 />
               </div>
             </div>
-            <div className="flex-1 flex border-l-1.5 border-ink">
-              <Link href={profile ? `/u/${profile.username}/followers` : '#'} className="flex-1 flex">
-                <Stat value={followerCount} label="Followers" />
-              </Link>
-              <Link href={profile ? `/u/${profile.username}/following` : '#'} className="flex-1 flex border-l border-ink/10">
-                <Stat value={followingCount} label="Following" />
-              </Link>
-            </div>
           </div>
+
+          {avatarError && <ErrorNote>{avatarError}</ErrorNote>}
+
+          {editingName && (
+            <form onSubmit={e => { e.preventDefault(); void saveName() }} className="space-y-2">
+              <label className={`${inputBox} block px-4 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
+                <span className="block mb-1 font-mono text-[11.5px] font-bold uppercase text-ink-muted">Full name</span>
+                <input value={nameDraft} onChange={e => setNameDraft(e.target.value)} maxLength={60} autoComplete="name" className={fieldInput} />
+              </label>
+              <label className={`${inputBox} block px-4 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
+                <span className="block mb-1 font-mono text-[11.5px] font-bold uppercase text-ink-muted">Username</span>
+                <input
+                  value={handleDraft}
+                  onChange={e => setHandleDraft(e.target.value)}
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username"
+                  className={fieldInput}
+                />
+              </label>
+              {nameError && <ErrorNote>{nameError}</ErrorNote>}
+              <div className="flex items-center gap-4">
+                <button type="submit" disabled={nameBusy} className={`${btnPrimary} px-5 py-2.5 text-[11px]`}>
+                  {nameBusy ? 'Saving…' : 'Save'}
+                </button>
+                <button type="button" onClick={() => setEditingName(false)} disabled={nameBusy} className="text-[12px] font-semibold text-ink-muted">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          <UserSearch
+            trailing={
+              <div className="flex flex-shrink-0 items-center">
+                <Link href={profile ? `/u/${profile.username}/followers` : '#'} className="flex px-1">
+                  <Stat value={followerCount} label="Followers" />
+                </Link>
+                <Link href={profile ? `/u/${profile.username}/following` : '#'} className="flex w-[82px] flex-shrink-0 border-l border-ink/10 px-1.5">
+                  <Stat value={followingCount} label="Following" />
+                </Link>
+              </div>
+            }
+          />
         </Card>
+
+        <WrappedWelcome />
+
+        <NotificationsSection username={profile?.username ?? null} />
+
+        <WrappedCard logs={shows} />
 
         <SavedShowsSection />
 
-        <section>
-          <Label className="mb-2.5">My rankings</Label>
+        <section className="space-y-3">
+          <Label>My shows</Label>
 
           {shows.length === 0 ? (
             <EmptyState>
@@ -373,10 +524,25 @@ export default function ProfilePage() {
               <Link href="/select-festival" className={`${btnPrimary} px-6 py-3 text-xs`}>Log your first show →</Link>
             </EmptyState>
           ) : (
+            <>
+            <HistoryControls history={history} />
+            {history.filtered.length === 0 ? (
+              <NoHistoryMatches onClear={history.clear} />
+            ) : history.view === 'timeline' ? (
+              <TimelineList
+                groups={history.timeline}
+                artistImage={artistImage}
+                mediaOf={show => resolveMediaUrls(show).map(u => resolvePhotoUrl(u)!)}
+                peopleOf={show => withPeople[show.id] ?? []}
+                hrefOf={show => `/artist/${encodeURIComponent(show.artist_id)}`}
+                editHrefOf={show => editLogHref(show, '/profile')}
+                onTop={year => { history.setYear(year); history.setView('ranked') }}
+              />
+            ) : (
             <div className="flex flex-col gap-3">
-              {shows.map((show, i) => {
+              {history.ranked.map((show, i) => {
                 const score     = showScore(show)
-                const hasScore  = show.performance_rating != null && show.venue_rating != null && show.crowd_rating != null
+                const hasScore  = show.performance_rating != null && show.venue_rating != null
                 const isEditing = editingId === show.id
                 const mediaUrls = resolveMediaUrls(show).map(u => resolvePhotoUrl(u)!)
                 const place     = placeOf(show)
@@ -389,7 +555,7 @@ export default function ProfilePage() {
                     )}
 
                     <div className="p-3 flex items-center gap-3">
-                      <span className="font-display text-2xl font-bold leading-none w-7 flex-shrink-0 text-center text-accent">{i + 1}</span>
+                      <span className="font-slab text-2xl leading-none w-7 flex-shrink-0 text-center text-accent">{i + 1}</span>
                       <ArtistPhoto name={show.artist_name} src={artistImage(show.artist_name)} className="w-12 h-12" iconSize={16}>
                         <DateTag isoDate={show.show_date} />
                       </ArtistPhoto>
@@ -399,7 +565,7 @@ export default function ProfilePage() {
                           {hasScore && <Stars score={score} size={12} />}
                         </div>
                         {place && <Place className="mt-0.5">{place}</Place>}
-                        {battleMap[show.artist_id] && (
+                        {battleMode.on && battleMap[show.artist_id] && (
                           <div className="mt-1">
                             <BattleRecordBadge
                               wins={battleMap[show.artist_id].wins}
@@ -411,6 +577,19 @@ export default function ProfilePage() {
                           </div>
                         )}
                       </div>
+                      {profile?.username && hasScore && (
+                        <button
+                          type="button"
+                          onClick={() => setSharing({
+                            username: profile.username, showId: show.artist_id, artist: show.artist_name, place,
+                            isoDate: show.show_date, imageUrl: artistImage(show.artist_name), score, review: show.review,
+                          })}
+                          aria-label="Send this review to friends"
+                          className="p-1.5 flex-shrink-0 text-ink-faint hover:text-accent"
+                        >
+                          <Share2 className="w-4 h-4" strokeWidth={2} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => isEditing ? setEditingId(null) : startEdit(show)}
@@ -429,8 +608,10 @@ export default function ProfilePage() {
                             if (!file) return
                             if (file.type.startsWith('video/')) {
                               const dur = await getVideoDuration(file)
-                              if (dur > 20) { alert('Video must be 20 seconds or less.'); e.target.value = ''; return }
+                              if (dur > 30) { alert('Video must be 30 seconds or less.'); e.target.value = ''; return }
                             }
+                            // Supabase Storage's 50 MB upload limit (see log-show).
+                            if (file.size > 50 * 1024 * 1024) { alert('That file is too large to upload. Try a shorter clip, or film in 1080p rather than 4K.'); e.target.value = ''; return }
                             setEditPhotoFile(file)
                             setEditPhotoPreview(URL.createObjectURL(file))
                           }}
@@ -443,14 +624,14 @@ export default function ProfilePage() {
                               <img src={editPhotoPreview} alt="" className="block w-full max-h-[180px] object-cover" />
                             )}
                             <div className="absolute top-2 right-2 flex gap-1.5">
-                              <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-full bg-ink/80 px-2.5 py-1 text-[10px] font-semibold text-cream">
+                              <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white">
                                 Replace
                               </button>
                               <button
                                 type="button"
                                 onClick={() => { setEditPhotoPreview(null); setEditPhotoFile(null) }}
                                 aria-label="Remove photo"
-                                className="w-6 h-6 rounded-full bg-ink/80 text-cream text-sm leading-none"
+                                className="w-6 h-6 rounded-full bg-black/70 text-white text-sm leading-none"
                               >×</button>
                             </div>
                           </div>
@@ -463,6 +644,9 @@ export default function ProfilePage() {
                             <ImagePlus className="w-4 h-4" strokeWidth={1.75} /> Add a photo / video
                           </button>
                         )}
+                        <p className="text-[11px] leading-snug text-ink-faint">
+                          One photo or video per edit. Videos can be 30 seconds at most.
+                        </p>
                         <textarea
                           value={editReview}
                           onChange={e => setEditReview(e.target.value)}
@@ -493,31 +677,21 @@ export default function ProfilePage() {
                           >{editSaving ? 'Saving...' : 'Save'}</button>
                         </div>
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => {
-                            const params = new URLSearchParams({
-                              artistId:   show.artist_id,
-                              artistName: show.artist_name,
-                              ...(show.stage ? { stage: show.stage } : {}),
-                              ...(show.day ? { day: show.day } : {}),
-                              ...(show.venue ? { venue: show.venue } : {}),
-                              ...(show.show_date ? { showDate: show.show_date } : {}),
-                            })
-                            router.push(`/log-show?${params.toString()}`)
-                          }} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>↺ Update ratings</button>
+                          <button type="button" onClick={() => router.push(editLogHref(show, '/profile'))} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>↺ Update ratings</button>
                           {confirmDeleteId === show.id ? (
                             <>
                               <button type="button" onClick={() => setConfirmDeleteId(null)} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Keep it</button>
                               <button
                                 type="button"
                                 onClick={() => deleteShow(show.id)}
-                                className="flex-1 rounded-card border-1.5 border-[#B03030]/30 bg-[#B03030]/10 py-2.5 text-[11px] font-bold text-[#B03030]"
+                                className="flex-1 rounded-card border-1.5 border-danger/30 bg-danger/10 py-2.5 text-[11px] font-bold text-danger"
                               >Delete</button>
                             </>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(show.id)}
-                              className="flex-1 rounded-card border-1.5 border-ink/15 bg-cream py-2.5 text-[11px] font-semibold text-[#B03030]/60"
+                              className="flex-1 rounded-card border-1.5 border-ink/15 bg-cream py-2.5 text-[11px] font-semibold text-danger/60"
                             >Remove rating</button>
                           )}
                         </div>
@@ -538,6 +712,8 @@ export default function ProfilePage() {
                 )
               })}
             </div>
+            )}
+            </>
           )}
         </section>
 
@@ -551,6 +727,8 @@ export default function ProfilePage() {
           <Link href="/delete-account" className="underline underline-offset-[3px]">Delete account</Link>
         </footer>
       </div>
+
+      {sharing && <ShareReviewSheet review={sharing} onClose={closeShare} />}
 
       <BottomNav />
     </div>

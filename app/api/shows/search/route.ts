@@ -1,7 +1,57 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { searchStoredShows, upcomingShows } from '@/lib/shows/repository'
+import { followedUpcoming, searchStoredShows, upcomingShows, type FollowedVenue } from '@/lib/shows/repository'
 import { readNearby } from '@/lib/shows/nearby'
 import { artistPhotos } from '@/lib/shows/artistImageSync'
+import { retainStartIso, windowEndIso } from '@/lib/dates'
+import type { Show } from '@/lib/ticketmaster'
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+// The Log screen's "When was it?" chips: `year=2025` or `date=2025-10-11`,
+// kept inside what the catalogue holds (a year back, up to today). Null when
+// neither was sent; an empty range when the whole year is out of reach, which
+// answers empty and leaves the older shows to setlist.fm.
+function readPastRange(params: URLSearchParams): { from: string; to: string } | null {
+  const year = params.get('year')
+  const date = params.get('date')
+  let from: string, to: string
+  if (date && ISO_DATE.test(date)) { from = date; to = date }
+  else if (year && /^\d{4}$/.test(year)) { from = `${year}-01-01`; to = `${year}-12-31` }
+  else return null
+  const floor = retainStartIso()
+  const ceiling = windowEndIso()
+  return { from: from < floor ? floor : from, to: to > ceiling ? ceiling : to }
+}
+
+// The Upcoming tab's date chips: `from` and `until`, inclusive. `from` may be
+// a day behind the server's UTC today, because "Tonight" is worked out on the
+// phone, and a US evening is already tomorrow in UTC.
+function readUpcomingRange(params: URLSearchParams): { from?: string; until?: string } {
+  const from = params.get('from')
+  const until = params.get('until')
+  return {
+    from:  from && ISO_DATE.test(from) ? from : undefined,
+    until: until && ISO_DATE.test(until) ? until : undefined,
+  }
+}
+
+// Shows by the artists and venues someone follows, for the Upcoming tab's
+// Following view: `artist=Lane 8`, and `venue=Knockdown Center|Maspeth|NY`
+// (name, city, state), each repeatable. Capped so a long list can't fan out
+// into hundreds of reads.
+const MAX_FOLLOWED = 40
+
+function readFollowed(params: URLSearchParams): { artists: string[]; venues: FollowedVenue[] } {
+  const artists = params.getAll('artist').map(a => a.trim()).filter(Boolean).slice(0, MAX_FOLLOWED)
+  const venues = params.getAll('venue').slice(0, MAX_FOLLOWED).flatMap(raw => {
+    const [name = '', city = '', state = ''] = raw.split('|').map(part => part.trim())
+    return name ? [{ name, city, state }] : []
+  })
+  return { artists, venues }
+}
+
+// Matches outside Near me returned beside a typed search (see below).
+const ELSEWHERE_LIMIT = 8
 
 // Shows per page of the Upcoming list.
 const UPCOMING_LIMIT = 50
@@ -26,10 +76,16 @@ const PHOTO_LOOKUPS = 2
 // coordinates from the Near me control on /select-festival; they're read
 // per-request and never stored.
 //
+// Optional `year` or `date` (the Log screen's "When" chips) replace the
+// window with that year or that day, still inside what the catalogue keeps.
+//
 // The one exception is `when=upcoming`, the list people save shows from on
-// /select-festival. It returns shows that haven't happened, soonest first, a
-// page at a time: pass the response's `next` back as `offset` for more. Nothing
-// on that list can be logged until the date has passed.
+// /select-festival and the Upcoming tab (/upcoming). It returns shows that
+// haven't happened, soonest first, a page at a time: pass the response's
+// `next` back as `offset` for more. Nothing on that list can be logged until
+// the date has passed. `from` and `until` narrow it to the Upcoming tab's
+// dates, and `following=1` with `artist` and `venue` params returns, unpaged,
+// only shows by those artists or at those venues (its Following view).
 //
 // This used to proxy Ticketmaster on every request, which made each visitor
 // cost an upstream call against a 5000/day cap. Reading Postgres makes that a
@@ -54,22 +110,42 @@ export async function GET(req: NextRequest) {
   const requestedOffset = Number(req.nextUrl.searchParams.get('offset'))
   const offset = Number.isInteger(requestedOffset) && requestedOffset > 0 ? requestedOffset : 0
 
+  const following = upcoming && req.nextUrl.searchParams.get('following') === '1'
+  const pastRange = upcoming ? null : readPastRange(req.nextUrl.searchParams)
+  if (pastRange && pastRange.from > pastRange.to) return NextResponse.json({ shows: [] })
+
   try {
     // An empty result is returned as-is, whether it means "no matches" or
     // "the catalogue hasn't captured a week yet". Nothing upstream can fill
     // that gap, so there is nothing to fall back to.
-    const page = upcoming ? await upcomingShows(q, { nearby, offset, limit: UPCOMING_LIMIT }) : null
-    const shows = page ? page.shows : await searchStoredShows(q, { nearby })
+    const upcomingRange = upcoming ? readUpcomingRange(req.nextUrl.searchParams) : {}
+    const page = following
+      ? { shows: await followedUpcoming({ ...readFollowed(req.nextUrl.searchParams), ...upcomingRange, nearby }), next: null }
+      : upcoming ? await upcomingShows(q, { nearby, offset, limit: UPCOMING_LIMIT, ...upcomingRange }) : null
+    const today = req.nextUrl.searchParams.get('today')
+    const shows = page ? page.shows : await searchStoredShows(q, { nearby, range: pastRange, today })
     const next = page ? { next: page.next } : {}
+
+    // A typed search with Near me (or a city) on also answers with the
+    // matches outside it, a handful, which the Log screen lists apart as
+    // "Elsewhere": a festival out of town is otherwise invisible to someone
+    // searching for it from home, and Near me is on by default.
+    const extra: { elsewhere?: Show[] } = {}
+    if (!page && nearby && q.trim()) {
+      const near = new Set(shows.map(s => s.id))
+      const everywhere = await searchStoredShows(q, { range: pastRange, today, limit: ELSEWHERE_LIMIT + shows.length })
+      extra.elsewhere = everywhere.filter(s => !near.has(s.id)).slice(0, ELSEWHERE_LIMIT)
+    }
 
     // About one catalogue row in twelve came without a photo on its event.
     // The artist often has one from another listing, or on Ticketmaster.
-    const unphotographed = shows.filter(s => !s.imageUrl).map(s => s.artist)
+    const unphotographed = [...shows, ...(extra.elsewhere ?? [])].filter(s => !s.imageUrl).map(s => s.artist)
     if (unphotographed.length > 0) {
       const photo = await artistPhotos(unphotographed, PHOTO_LOOKUPS)
-      return NextResponse.json({ shows: shows.map(s => (s.imageUrl ? s : { ...s, imageUrl: photo(s.artist) })), ...next })
+      const withPhoto = (list: Show[]) => list.map(s => (s.imageUrl ? s : { ...s, imageUrl: photo(s.artist) }))
+      return NextResponse.json({ shows: withPhoto(shows), ...next, ...(extra.elsewhere ? { elsewhere: withPhoto(extra.elsewhere) } : {}) })
     }
-    return NextResponse.json({ shows, ...next })
+    return NextResponse.json({ shows, ...next, ...extra })
   } catch (err) {
     console.error('shows/search failed:', err)
     return NextResponse.json({ error: 'Show search is temporarily unavailable.' }, { status: 502 })

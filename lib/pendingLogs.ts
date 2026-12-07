@@ -16,7 +16,6 @@ export interface PendingLogPayload {
   show_date:          string | null
   performance_rating: number
   venue_rating:       number
-  crowd_rating:       number
   review:             string | null
   tags:               string[] | null
   photo_url:          string | null
@@ -72,7 +71,26 @@ export function getPendingTagsForArtist(userId: string, artistId: string): strin
   return readQueue().find(q => q.payload.user_id === userId && q.payload.artist_id === artistId)?.taggedUserIds
 }
 
+// Where the show was, saved onto the log so Near me on the Feed can place it
+// (lib/shows/locate.ts works it out from the show's id). Kept out of the
+// payload, like the tags, and best-effort and unawaited: the rating is what
+// this queue protects, and a log that isn't placed yet only drops out of
+// Near me until scripts/backfill-log-places.mjs catches it.
+function saveLogPlace(supabase: ReturnType<typeof createClient>, logId: string, showId: string) {
+  fetch(`/api/shows/locate?${new URLSearchParams({ id: showId })}`)
+    .then(res => (res.ok ? res.json() : null))
+    .then(async (body: { place: { city: string; lat: number; lng: number } | null } | null) => {
+      if (!body?.place) return
+      const { error } = await supabase.from('logged_shows').update(body.place).eq('id', logId)
+      if (error) console.error('saving where the show was failed:', error.message)
+    })
+    .catch(err => console.error('locating the show failed:', err))
+}
+
 let flushing = false
+// Asked for again while a flush was running (a video finishing its upload
+// re-queues its log): go round once more instead of dropping the request.
+let flushAgain = false
 
 // Attempts to sync every queued rating to Supabase. Safe to call repeatedly
 // (on save, app foreground, reconnect, mount) — no-ops if a flush is already
@@ -80,9 +98,11 @@ let flushing = false
 // queued for the next trigger rather than being dropped; resilientFetch
 // already retries transient network failures within a single attempt here.
 export async function flushPendingLogs(): Promise<void> {
-  if (flushing) return
+  if (flushing) { flushAgain = true; return }
   flushing = true
   try {
+   do {
+    flushAgain = false
     const supabase = createClient()
     for (const entry of readQueue()) {
       const { data, error } = await supabase
@@ -98,9 +118,11 @@ export async function flushPendingLogs(): Promise<void> {
           await syncShowTags(supabase, data.id, entry.taggedUserIds)
             .catch(err => console.error('syncing tags failed:', err))
         }
+        if (data?.id) saveLogPlace(supabase, data.id, entry.payload.artist_id)
         writeQueue(readQueue().filter(q => q.localId !== entry.localId))
       }
     }
+   } while (flushAgain)
   } finally {
     flushing = false
   }
@@ -164,14 +186,14 @@ export function queueGuestDraft(userId: string): boolean {
   } catch {
     return false
   }
-  if (!draft?.artist_id || !draft.performance_rating || !draft.venue_rating || !draft.crowd_rating) return false
+  if (!draft?.artist_id || !draft.performance_rating || !draft.venue_rating) return false
 
   enqueuePendingLog({
     ...draft,
     user_id:    userId,
     photo_url:  null,
     media_urls: null,
-    emoji:      deriveLegacyEmoji(computeShowScore(draft.performance_rating, draft.venue_rating, draft.crowd_rating)),
+    emoji:      deriveLegacyEmoji(computeShowScore(draft.performance_rating, draft.venue_rating)),
   })
   clearGuestDraft()
   return true

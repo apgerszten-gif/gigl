@@ -31,7 +31,22 @@ function pathOf(input: RequestInfo | URL): string {
 // (timeout/abort, DNS, dropped connection) — a real HTTP response, even a
 // 4xx/5xx one, means the round-trip succeeded, so auth/permission/validation
 // errors are returned as-is on the first attempt rather than retried.
+// Sign-in calls are left alone. They aren't safe to cut off and repeat: a
+// password check can take longer than TIMEOUT_MS (every attempt then aborts
+// and sign-in fails with "signal is aborted without reason"), and a retried
+// code request texts the person again and eats the SMS rate limit.
+function isAuthRequest(input: RequestInfo | URL): boolean {
+  try {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    return new URL(url).pathname.startsWith('/auth/v1/')
+  } catch {
+    return false
+  }
+}
+
 export async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (isAuthRequest(input)) return fetch(input, init)
+
   let lastError: unknown
   const label = pathOf(input)
   const callStart = Date.now()

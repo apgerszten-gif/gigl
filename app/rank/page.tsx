@@ -44,7 +44,7 @@ export default function RankPage() {
   const hasEnoughForScores = logs.length >= SCORE_THRESHOLD
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-28">
+    <div className="min-h-full bg-paper text-ink pb-6">
       <BackHeader title={<Logo />} onBack={() => router.push('/feed')} />
 
       <div className="px-5 pt-5 space-y-4">

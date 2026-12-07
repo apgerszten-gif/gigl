@@ -6,10 +6,11 @@ import { ExternalLink, RefreshCw } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { AdminLog, AdminStats } from '@/lib/adminStats'
 import type { VenueSyncMode } from '@/lib/venues/report'
+import { applyTheme, type Theme } from '@/lib/theme-setting'
 import { AdminReports } from '@/components/AdminReports'
 import {
-  BackHeader, Card, Chip, EmptyState, ErrorNote, Label, LoadingLabel, Place, Segmented, Stars, Stat,
-  btnPrimary, btnQuiet, btnSecondary, placeOf,
+  BackHeader, Card, Chip, EmptyState, ErrorNote, Field, Label, LoadingLabel, Place, Segmented, Stars, Stat,
+  btnPrimary, btnQuiet, btnSecondary, fieldInput, placeOf,
 } from '@/components/ui'
 
 // The owner's control room: reports waiting on a decision, today's QR
@@ -33,6 +34,10 @@ function ago(iso: string, now: number): string {
 }
 
 const euro = (n: number) => `€${n.toFixed(2)}`
+// "Dec 2, 9:04am" for the Wrapped switch's dates.
+const shortDate = (iso: string | null) => iso
+  ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(' AM', 'am').replace(' PM', 'pm')
+  : ''
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export default function AdminPage() {
@@ -44,9 +49,14 @@ export default function AdminPage() {
   const [now, setNow]               = useState(() => Date.now())
   const [refreshing, setRefreshing] = useState(false)
   const [saving, setSaving]         = useState(false)
+  const [themeSaving, setThemeSaving] = useState(false)
   const [removing, setRemoving]     = useState<string | null>(null)
   const [venueSaving, setVenueSaving] = useState(false)
   const [venueRunning, setVenueRunning] = useState(false)
+  const [wrappedSaving, setWrappedSaving] = useState(false)
+  const [battleSaving, setBattleSaving] = useState(false)
+  const [textsSaving, setTextsSaving]   = useState(false)
+  const [textsChecking, setTextsChecking] = useState(false)
 
   const call = useCallback(async (path: string, init?: RequestInit) => {
     const { data: { session } } = await supabase.auth.getSession()
@@ -56,6 +66,14 @@ export default function AdminPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
     })
   }, [supabase])
+
+  // Sign-in on this page itself, so a phone whose texted codes aren't
+  // arriving can still get in with the owner's email account, and lands back
+  // here rather than on the Feed.
+  const [email, setEmail]       = useState('')
+  const [password, setPassword] = useState('')
+  const [signingIn, setSigningIn] = useState(false)
+  const [signInError, setSignInError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setRefreshing(true)
@@ -92,6 +110,22 @@ export default function AdminPage() {
     }
   }, [load])
 
+  async function signIn(e: React.FormEvent) {
+    e.preventDefault()
+    if (signingIn) return
+    setSigningIn(true)
+    setSignInError(null)
+    const { error: signInErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    if (signInErr) {
+      setSignInError(signInErr.message)
+      setSigningIn(false)
+      return
+    }
+    setStatus('loading')
+    await load()
+    setSigningIn(false)
+  }
+
   async function switchSignup(next: Method) {
     if (!stats || saving || next === stats.signupMethod) return
     const question = next === 'email'
@@ -106,6 +140,54 @@ export default function AdminPage() {
     if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
     setError(null)
     setStats(s => s && { ...s, signupMethod: data.signupMethod })
+  }
+
+  async function switchTheme(next: Theme) {
+    if (!stats || themeSaving || next === stats.theme) return
+    if (!window.confirm(next === 'dark'
+      ? 'Switch the whole app to the dark look? Everyone sees it on their next visit.'
+      : 'Switch the whole app to the light look? Everyone sees it on their next visit.')) return
+
+    setThemeSaving(true)
+    const res = await call('/api/admin/settings', { method: 'POST', body: JSON.stringify({ theme: next }) })
+    const data = await res.json().catch(() => ({}))
+    setThemeSaving(false)
+    if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
+    setError(null)
+    setStats(s => s && { ...s, theme: data.theme })
+    applyTheme(data.theme)
+  }
+
+  async function switchWrapped(next: 'off' | 'on') {
+    if (!stats || wrappedSaving) return
+    const question = next === 'on'
+      ? 'Switch the Wrapped popup on? It opens on the Feed every visit until each person finishes it, until the end of December.'
+      : 'Switch the Wrapped popup off? Nobody else will see it.'
+    if (!window.confirm(question)) return
+
+    setWrappedSaving(true)
+    const res = await call('/api/admin/settings', { method: 'POST', body: JSON.stringify({ wrappedPopup: next === 'on' }) })
+    const data = await res.json().catch(() => ({}))
+    setWrappedSaving(false)
+    if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
+    setError(null)
+    load()
+  }
+
+  async function switchBattle(next: 'off' | 'on') {
+    if (!stats || battleSaving || (next === 'on') === stats.battleMode) return
+    const question = next === 'on'
+      ? 'Switch Battle Mode on? Its card, win-loss badges and battles come back for everyone within seconds.'
+      : 'Switch Battle Mode off? It disappears for everyone. Nothing is deleted.'
+    if (!window.confirm(question)) return
+
+    setBattleSaving(true)
+    const res = await call('/api/admin/settings', { method: 'POST', body: JSON.stringify({ battleMode: next === 'on' }) })
+    const data = await res.json().catch(() => ({}))
+    setBattleSaving(false)
+    if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
+    setError(null)
+    setStats(s => s && { ...s, battleMode: data.battleMode })
   }
 
   async function switchVenueSync(next: VenueSyncMode) {
@@ -143,6 +225,36 @@ export default function AdminPage() {
       // A phone that slept mid-run drops the connection, not the run.
     } finally {
       setVenueRunning(false)
+    }
+  }
+
+  async function switchReviewTexts(next: 'off' | 'live') {
+    if (!stats?.reviewTexts || textsSaving || next === stats.reviewTexts.mode) return
+    const question = next === 'live'
+      ? 'Start texting people the morning after a saved show? The next run is at 17:00 UTC.'
+      : 'Stop the review texts? Nothing else changes.'
+    if (!window.confirm(question)) return
+
+    setTextsSaving(true)
+    const res = await call('/api/admin/settings', { method: 'POST', body: JSON.stringify({ reviewTextsMode: next }) })
+    const data = await res.json().catch(() => ({}))
+    setTextsSaving(false)
+    if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
+    setError(null)
+    setStats(s => s?.reviewTexts ? { ...s, reviewTexts: { ...s.reviewTexts, mode: data.reviewTextsMode } } : s)
+  }
+
+  // Works out who would get a text today without sending any.
+  async function checkReviewTexts() {
+    if (!stats || textsChecking) return
+    setTextsChecking(true)
+    try {
+      const res = await call('/api/cron/review-texts?dry=1')
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) setError(data.error ?? "Couldn't check the review texts.")
+      else load()
+    } finally {
+      setTextsChecking(false)
     }
   }
 
@@ -185,12 +297,23 @@ export default function AdminPage() {
         <div className="px-4 pt-6 max-w-md mx-auto">
           {status === 'loading' && <LoadingLabel />}
           {status === 'signed-out' && (
-            <EmptyState>
-              Sign in with an admin account to see this page, then come back to /admin.
-              <div className="mt-4">
-                <Link href="/auth" className={`${btnPrimary} px-4 py-2.5 text-[11px]`}>Sign in</Link>
-              </div>
-            </EmptyState>
+            <Card className="p-3.5">
+              <form onSubmit={signIn} className="flex flex-col gap-2.5">
+                <p className="text-[12px] leading-snug text-ink-muted">Sign in with an admin account.</p>
+                <Field label="Email">
+                  <input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
+                    placeholder="your@email.com" className={fieldInput} />
+                </Field>
+                <Field label="Password">
+                  <input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
+                    placeholder="••••••••" className={fieldInput} />
+                </Field>
+                {signInError && <ErrorNote>{signInError}</ErrorNote>}
+                <button type="submit" disabled={signingIn} className={`${btnPrimary} w-full mt-1 py-4 text-xs`}>
+                  {signingIn ? 'Please wait…' : 'Sign in'}
+                </button>
+              </form>
+            </Card>
           )}
           {status === 'not-admin' && <EmptyState>This page is only for Gigl&apos;s admin accounts.</EmptyState>}
           {status === 'error' && <ErrorNote>{error}</ErrorNote>}
@@ -201,6 +324,8 @@ export default function AdminPage() {
 
   const t = stats.today
   const venueRun = stats.venueSync.lastRun
+  // Still marked on, but past the end of its December.
+  const wrappedOver = !!stats.wrapped.endsAt && now > Date.parse(stats.wrapped.endsAt)
   // Many numbers asking for a code and few typing one in is what texts not
   // arriving looks like from here.
   const textsLookStuck = t.unfinishedNumbers >= 3 && t.unfinishedNumbers >= t.newNumbers / 2
@@ -210,6 +335,9 @@ export default function AdminPage() {
       {header}
       <main className="px-4 pt-4 max-w-md mx-auto space-y-4">
         {error && <ErrorNote>{error}</ErrorNote>}
+        {stats.usersError && (
+          <ErrorNote>Couldn&apos;t read the account list ({stats.usersError}), so sign-up and texting numbers below are missing, not zero.</ErrorNote>
+        )}
 
         <AdminReports call={call} now={now} refreshKey={stats.generatedAt} />
 
@@ -224,6 +352,7 @@ export default function AdminPage() {
           <p className="text-[12px] leading-snug text-ink-muted">
             {plural(t.phonesScanned, 'phone')} scanned, {t.visitorsFromQr} visitors came from a QR code.
             {' '}Sign-ups: {t.signupsByPhone} by phone, {t.signupsByEmail} by email, {t.signupsFromQr} from a QR code.
+            {' '}{plural(t.ticketTaps ?? 0, 'tap')} on Get tickets from {plural(t.ticketPhones ?? 0, 'phone')}.
           </p>
           <p className="text-[12px] text-ink-muted">
             All time: {plural(stats.totals.accounts, 'account')}, {plural(stats.totals.logs, 'log')}.
@@ -255,6 +384,57 @@ export default function AdminPage() {
           >
             Check the balance on Prelude <ExternalLink className="w-3.5 h-3.5" strokeWidth={2} />
           </a>
+        </Card>
+
+        <Card className="p-4 space-y-3">
+          <Label>Wrapped popup</Label>
+          <Segmented<'off' | 'on'>
+            options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+            value={stats.wrapped.on && !wrappedOver ? 'on' : 'off'}
+            onChange={switchWrapped}
+          />
+          <p className="text-[12px] leading-snug text-ink-muted">
+            {wrappedSaving ? 'Saving…' : stats.wrapped.on && !wrappedOver
+              ? `On since ${shortDate(stats.wrapped.since)}. It opens on the Feed every visit and after every sign-in until each person finishes it, new visitors and members. It turns itself off after ${shortDate(stats.wrapped.endsAt)}.`
+              : 'Switch it on the day Spotify releases Wrapped. It then opens on the Feed every visit until each person finishes it, until the end of December. Add ?wrapped=1 to the Feed’s address to try it any time.'}
+          </p>
+          {stats.wrapped.since && (
+            <div className="flex">
+              <Stat value={stats.wrapped.seen} label="Saw it" />
+              <Stat value={stats.wrapped.added} label="Added" />
+              <Stat value={stats.wrapped.logged} label="Logged" />
+              <Stat value={stats.wrapped.signedUp} label="Signed up" />
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-4 space-y-3">
+          <Label>Look of the app</Label>
+          <Segmented<Theme>
+            options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}
+            value={stats.theme}
+            onChange={switchTheme}
+          />
+          <p className="text-[12px] leading-snug text-ink-muted">
+            {themeSaving ? 'Saving…' : stats.theme === 'light'
+              ? 'Everyone sees the light, tan look. Dark is the same design in a brown-black palette.'
+              : 'Everyone sees the dark, brown-black look. Switch back to Light any time.'}
+            {' '}It takes effect on each person&apos;s next visit, with no deploy.
+          </p>
+        </Card>
+
+        <Card className="p-4 space-y-3">
+          <Label>Battle Mode</Label>
+          <Segmented<'off' | 'on'>
+            options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+            value={stats.battleMode ? 'on' : 'off'}
+            onChange={switchBattle}
+          />
+          <p className="text-[12px] leading-snug text-ink-muted">
+            {battleSaving ? 'Saving…' : stats.battleMode
+              ? 'On. People who have logged 10 shows get the Battle Mode card on Feed and Rankings, and win-loss records show on Rankings and You.'
+              : 'Off. Nobody sees Battle Mode: no card, no win-loss records, and /battle goes back to the Feed. Past battles are kept, so switching it on brings everything back.'}
+          </p>
         </Card>
 
         <Card className="p-4 space-y-3">
@@ -323,6 +503,70 @@ export default function AdminPage() {
           </div>
         </Card>
 
+        {stats.reviewTexts && (
+        <Card className="p-4 space-y-3">
+          <Label>Review texts</Label>
+          <Segmented<'off' | 'live'>
+            options={[{ value: 'off', label: 'Off' }, { value: 'live', label: 'Live' }]}
+            value={stats.reviewTexts.mode}
+            onChange={switchReviewTexts}
+          />
+          <p className="text-[12px] leading-snug text-ink-muted">
+            {textsSaving ? 'Saving…' : stats.reviewTexts.mode === 'off'
+              ? 'Nobody is texted. Each day at 17:00 UTC the job still works out who would be: anyone whose saved show was yesterday and who hasn’t logged it.'
+              : 'Each day at 17:00 UTC, everyone whose saved show was yesterday, and who hasn’t logged it, gets one text through Prelude asking how it was.'}
+          </p>
+          {!stats.reviewTexts.configured && (
+            <ErrorNote>Prelude isn&apos;t set up for these yet. Add PRELUDE_API_KEY and PRELUDE_REVIEW_TEMPLATE_ID in Vercel; until then nothing sends, even on Live.</ErrorNote>
+          )}
+          {stats.reviewTexts.lastRun ? (
+            <>
+              <div className="flex">
+                <Stat value={stats.reviewTexts.lastRun.people} label="Due" />
+                <Stat value={stats.reviewTexts.lastRun.sent} label="Sent" />
+                <Stat value={stats.reviewTexts.lastRun.failed} label="Failed" />
+              </div>
+              <p className="text-[12px] leading-snug text-ink-muted">
+                Last run {ago(stats.reviewTexts.lastRun.ranAt, now)}{stats.reviewTexts.lastRun.mode === 'off' ? ', nothing sent' : ''}:{' '}
+                {plural(stats.reviewTexts.lastRun.people, 'person', 'people')} with {plural(stats.reviewTexts.lastRun.shows, 'show')} to review
+                {stats.reviewTexts.lastRun.turnedOff > 0 && `, ${stats.reviewTexts.lastRun.turnedOff} had replied STOP`}
+                {stats.reviewTexts.lastRun.noPhone > 0 && `, ${stats.reviewTexts.lastRun.noPhone} with no number`}.
+                {stats.reviewTexts.lastRun.errors.length > 0 && ` First error: ${stats.reviewTexts.lastRun.errors[0]}`}
+              </p>
+            </>
+          ) : (
+            <p className="text-[12px] leading-snug text-ink-muted">No run yet.</p>
+          )}
+          <button type="button" onClick={checkReviewTexts} disabled={textsChecking} className={`${btnSecondary} px-3 py-2 text-[11px]`}>
+            {textsChecking ? 'Checking…' : 'Check now (sends nothing)'}
+          </button>
+        </Card>
+        )}
+
+        <Link href="/admin/history" className="flex items-center justify-between px-1 text-[12px] font-semibold text-accent">
+          <span>Earlier days, as this page looked at the end of each</span>
+          <span>&rarr;</span>
+        </Link>
+
+        <section className="space-y-2">
+          <Label className="px-1">Latest sign-ups</Label>
+          <Card flat className="divide-y divide-ink/10">
+            {stats.latestSignups.map(s => (
+              <div key={s.id} className="px-3 py-2.5 flex items-center gap-1.5">
+                <p className="flex-1 min-w-0 text-[13px] truncate">
+                  {s.username
+                    ? <Link href={`/u/${s.username}`} className="font-semibold">@{s.username}</Link>
+                    : <span className="text-ink-muted">No username yet</span>}
+                </p>
+                <Chip compact>{s.method}</Chip>
+                {s.fromQr && <Chip compact active>QR</Chip>}
+                {s.unfinished && <Chip compact>No code</Chip>}
+                <span className="w-14 text-right text-[11px] text-ink-faint">{ago(s.createdAt, now)}</span>
+              </div>
+            ))}
+          </Card>
+        </section>
+
         <section className="space-y-2">
           <Label className="px-1">Latest logs</Label>
           {stats.latestLogs.length === 0 ? (
@@ -355,25 +599,6 @@ export default function AdminPage() {
               </Card>
             )
           })}
-        </section>
-
-        <section className="space-y-2">
-          <Label className="px-1">Latest sign-ups</Label>
-          <Card flat className="divide-y divide-ink/10">
-            {stats.latestSignups.map(s => (
-              <div key={s.id} className="px-3 py-2.5 flex items-center gap-1.5">
-                <p className="flex-1 min-w-0 text-[13px] truncate">
-                  {s.username
-                    ? <Link href={`/u/${s.username}`} className="font-semibold">@{s.username}</Link>
-                    : <span className="text-ink-muted">No username yet</span>}
-                </p>
-                <Chip compact>{s.method}</Chip>
-                {s.fromQr && <Chip compact active>QR</Chip>}
-                {s.unfinished && <Chip compact>No code</Chip>}
-                <span className="w-14 text-right text-[11px] text-ink-faint">{ago(s.createdAt, now)}</span>
-              </div>
-            ))}
-          </Card>
         </section>
       </main>
     </div>

@@ -13,7 +13,12 @@ import { readNearby } from '@/lib/shows/nearby'
 //
 // Returns `next`, a cursor for the load after this one ("Show earlier
 // shows"), passed back as `cursor`; null when there's nothing older.
-// Takes the same optional `lat`, `lng` and `radius` as the search route.
+// Takes the same optional `lat`, `lng` and `radius` as the search route, and
+// `year` from the Log screen's year chip.
+//
+// The artist and venue pages pass a first `cursor` of their own: `a:1` reads
+// the query only as an artist, `v:1` only as a venue, and `city` keeps a
+// venue search to one city (see lib/setlistfm.ts).
 //
 // A show both sources know about is left to the catalogue's copy, which has
 // Ticketmaster's photo and the id anyone who already logged it used.
@@ -46,11 +51,18 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q') ?? ''
   const nearby = readNearby(req.nextUrl.searchParams)
   const cursor = req.nextUrl.searchParams.get('cursor')
+  const city = req.nextUrl.searchParams.get('city')
+  const year = req.nextUrl.searchParams.get('year')
 
   try {
+    // A catalogue that can't answer leaves nothing to dedupe against, not
+    // nothing to show.
     const [past, stored] = await Promise.all([
-      searchPastShows(q, { nearby, cursor }),
-      searchStoredShows(q, { limit: 200 }),
+      searchPastShows(q, { nearby, cursor, city, year }),
+      searchStoredShows(q, { limit: 200 }).catch(err => {
+        console.error('shows/past: catalogue read failed:', err)
+        return []
+      }),
     ])
 
     // Same date and the same act is the same show, whatever each source
@@ -59,17 +71,25 @@ export async function GET(req: NextRequest) {
     stored.forEach(s => {
       if (s.isoDate) actsOn.set(s.isoDate, [...(actsOn.get(s.isoDate) ?? []), looseAct(s.artist)])
     })
+    const known = (isoDate: string, artist: string) =>
+      (actsOn.get(isoDate) ?? []).some(act => sameAct(act, looseAct(artist)))
+
     // No cap: a load is already bounded by the pages it reads, and trimming
     // it would lose shows between this load and the next.
-    const shows = past.shows
-      .filter(s => !(actsOn.get(s.isoDate!) ?? []).some(act => sameAct(act, looseAct(s.artist))))
+    const shows = past.shows.filter(s => !known(s.isoDate!, s.artist))
+    // Outside Near me or the typed city; the page lists them apart.
+    const elsewhere = past.elsewhere.filter(s => !known(s.isoDate!, s.artist))
 
-    const photo = await artistPhotos(shows.map(s => s.artist), PHOTO_LOOKUPS)
-    return NextResponse.json({ shows: shows.map(s => ({ ...s, imageUrl: photo(s.artist) })), next: past.next })
+    const photo = await artistPhotos([...shows, ...elsewhere].map(s => s.artist), PHOTO_LOOKUPS)
+    return NextResponse.json({
+      shows: shows.map(s => ({ ...s, imageUrl: photo(s.artist) })),
+      elsewhere: elsewhere.map(s => ({ ...s, imageUrl: photo(s.artist) })),
+      next: past.next,
+    })
   } catch (err) {
     // Never an error the page has to show: these results only ever add to
     // the catalogue's.
     console.error('shows/past failed:', err)
-    return NextResponse.json({ shows: [], next: null })
+    return NextResponse.json({ shows: [], elsewhere: [], next: null })
   }
 }

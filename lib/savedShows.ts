@@ -45,8 +45,10 @@ export async function fetchSavedShowIds(userId: string): Promise<Set<string>> {
   return new Set((data ?? []).map(row => row.show_id as string))
 }
 
-// `textOptIn` is the moment's answer to the checkbox beside the list. It's
-// stored per save, with its time, as the record of that consent.
+// `textOptIn` records consent to the morning-after review text
+// (lib/reviewTexts.ts), stored per save with its time. True wherever the
+// line saying so (components/TextReminderNote.tsx) is beside the Save
+// button; the Wrapped flow saves without it, so those shows aren't texted.
 export async function saveShow(userId: string, show: SavableShow, textOptIn: boolean): Promise<void> {
   if (!show.isoDate) throw new Error('A show with no date cannot be saved.')
   const { error } = await createClient().from('saved_shows').upsert({
