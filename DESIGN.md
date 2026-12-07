@@ -179,7 +179,7 @@ Where the photos come from:
 - Tagging who you went with (`components/TagPeople.tsx`), in two places that add nothing to the screen until they're used:
   - Typing `@` in Field notes opens a list under the box: "People you follow" while nothing's typed after the @, then "Following" and "Everyone on Gigl" as you type. Each row is the person's photo, name and handle, with a small "+ Follow" (`btnSecondary`) on anyone you don't follow, which tags and follows in one tap; tapping the row just tags. Picking writes `@username` into the review, tinted `bg-accent/15 text-accent`.
   - Under Photos & video, a search field reading "Did you go with another Gigl user?" with the same list. Once anyone is tagged, a "Went with" label and their chips (round photo, `@username` in sienna, an × to untag) sit above it and the field reads "Anyone else?".
-- Full-width primary button: "Save log".
+- Full-width primary button: "Save log". While a new photo or video is still on its way up it's disabled and says what it's waiting for ("Preparing video…", "Uploading video…", "Uploading photo…"), with an 11px `ink-faint` line under it saying Save works as soon as it's ready. Each video tile reads Preparing, Uploading, Ready or Failed; a failed one doesn't hold Save up. Signed out, uploads start once the sign-up sheet hands back an account, and the log posts by itself when they finish.
 - Signed out, the whole screen works. An 11px `ink-faint` line under Save says posting asks for an account, and Save opens the sign-up sheet over the log rather than leaving it.
 - `/log` is the older festival-lineup picker that leads here. It uses the same list-row pattern.
 

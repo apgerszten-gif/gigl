@@ -54,7 +54,8 @@ interface MediaItem {
   isVideo:  boolean
   file?:    File   // present only for newly-added, not-yet-uploaded items
   // Where a new file is on its way up. It starts the moment the file is
-  // picked (when signed in), so it is usually done before Save is tapped.
+  // picked (when signed in, or as soon as a signed-out person makes an
+  // account), and Save waits until it's done or has failed.
   stage?:   MediaStage | 'done' | 'failed'
   upload?:  Promise<MediaResult>
 }
@@ -358,19 +359,23 @@ function LogShowInner() {
         photoCount++
       }
       const item: MediaItem = { url: URL.createObjectURL(file), isVideo, file }
-      if (user) {
-        item.stage = isVideo ? 'preparing' : 'uploading'
-        item.upload = uploadShowMedia(supabase, user.id, artistId, file, isVideo,
-          stage => setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage } : m))),
-        ).then(result => {
-          setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage: 'url' in result ? 'done' : 'failed' } : m)))
-          return result
-        })
-      }
-      items.push(item)
+      items.push(user ? startUpload(item, user.id) : item)
     }
     setMedia(prev => [...prev, ...items])
     e.target.value = ''
+  }
+
+  // Sends one new photo or video up, and keeps its tile's stage in step:
+  // Preparing (a video being compressed), Uploading, then Ready or Failed.
+  function startUpload(item: MediaItem, userId: string): MediaItem {
+    if (!item.file || item.upload) return item
+    const upload = uploadShowMedia(supabase, userId, artistId, item.file, item.isVideo,
+      stage => setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage } : m))),
+    ).then(result => {
+      setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage: 'url' in result ? 'done' : 'failed' } : m)))
+      return result
+    })
+    return { ...item, stage: item.isVideo ? 'preparing' : 'uploading', upload }
   }
 
   function removeMedia(index: number) {
@@ -383,6 +388,22 @@ function LogShowInner() {
   }
 
   const canSave = performance > 0 && venue > 0
+  // Save waits for every new photo and video to finish: a log posted while
+  // its video was still preparing went up without it, and the video only
+  // joined it later, if at all. A failed one doesn't hold Save up; its tile
+  // says Failed, and saving says it didn't upload.
+  const mediaBusy = media.some(m => m.stage === 'preparing' || m.stage === 'uploading')
+  const mediaWait = media.some(m => m.isVideo && m.stage === 'preparing') ? 'Preparing video…'
+    : media.some(m => m.isVideo && m.stage === 'uploading') ? 'Uploading video…'
+    : media.filter(m => m.stage === 'uploading').length > 1 ? 'Uploading photos…' : 'Uploading photo…'
+  // Signed out, uploads can only start once there's an account, so the save
+  // that follows the sign-up sheet waits for them here.
+  const [saveWhenReady, setSaveWhenReady] = useState<string | null>(null)
+  useEffect(() => {
+    if (!saveWhenReady || mediaBusy) return
+    setSaveWhenReady(null)
+    void save(saveWhenReady)
+  }, [saveWhenReady, mediaBusy])
   const mediaVideoCount = media.filter(m => m.isVideo).length
   const mediaPhotoCount = media.filter(m => !m.isVideo).length
   const mediaFull = mediaVideoCount >= MAX_VIDEOS && mediaPhotoCount >= MAX_PHOTOS
@@ -404,7 +425,7 @@ function LogShowInner() {
   }
 
   function handleSave() {
-    if (!canSave || saving) return
+    if (!canSave || saving || mediaBusy || saveWhenReady) return
 
     // Signed out: park the log on this phone, then ask for an account. The
     // sheet opens over this screen rather than navigating away, so attached
@@ -430,8 +451,8 @@ function LogShowInner() {
     // Queue the rating locally before anything else touches the network.
     // From this line on, the rating itself can't be lost to a dropped
     // connection — everything below is best-effort.
-    // Media already on the log stays; anything still to upload joins it once
-    // it lands (uploadMedia below), so this early save can't wipe it.
+    // Media already on the log stays; new photos and video join it in
+    // uploadMedia below. Save waited for their uploads, so that's at once.
     const keptMedia = media.filter(m => !m.file).map(m => m.url)
     enqueuePendingLog({
       ...draft,
@@ -473,10 +494,9 @@ function LogShowInner() {
     void flushPendingLogs()
     if (media.some(m => m.file)) void uploadMedia()
 
-    // The rating is queued; the video is the slow part (tens of megabytes
-    // over a phone connection), so it uploads after the screen has moved on
-    // and re-queues the log with its address once it lands. Waiting for it
-    // here is what made saving take forever.
+    // The rating is queued; this adds the new photos and video, whose
+    // uploads Save already waited for, and re-queues the log with their
+    // addresses.
     async function uploadMedia() {
       // Best-effort media upload — if this fails, the rating above is already
       // safe; the show is logged without that photo/video, and they're told so
@@ -486,8 +506,8 @@ function LogShowInner() {
       let failureReason = ''
       for (const item of media) {
         if (item.file) {
-          // Already under way since it was picked, unless they weren't signed
-          // in then.
+          // Finished before Save could be tapped. The fallback only covers a
+          // file that somehow never started.
           const result = await (item.upload ?? uploadShowMedia(supabase, userId, artistId, item.file, item.isVideo))
           if ('url' in result) {
             mediaUrls.push(result.url)
@@ -667,11 +687,16 @@ function LogShowInner() {
         <button
           type="button"
           onClick={handleSave}
-          disabled={!canSave || saving}
-          className={`${btnPrimary} w-full py-4 text-xs ${saving ? 'opacity-70' : ''}`}
+          disabled={!canSave || saving || mediaBusy || !!saveWhenReady}
+          className={`${btnPrimary} w-full py-4 text-xs ${saving || mediaBusy ? 'opacity-70' : ''}`}
         >
-          {saving ? 'Saving...' : 'Save log'}
+          {saving ? 'Saving...' : mediaBusy ? mediaWait : 'Save log'}
         </button>
+        {mediaBusy && (
+          <p className="-mt-2 text-center text-[11px] text-ink-faint">
+            {saveWhenReady ? 'Your log posts as soon as it’s ready.' : 'Save works as soon as it’s ready.'}
+          </p>
+        )}
         {!user && (
           <p className="-mt-2 text-center text-[11px] text-ink-faint">
             Posting asks you to make an account. What you&apos;ve written is kept.
@@ -686,7 +711,11 @@ function LogShowInner() {
           signInLabel="Sign in & post"
           finishLabel="Post"
           onClose={() => setSignUpOpen(false)}
-          onSignedIn={userId => { setSignUpOpen(false); void save(userId) }}
+          onSignedIn={userId => {
+            setSignUpOpen(false)
+            setMedia(prev => prev.map(m => startUpload(m, userId)))
+            setSaveWhenReady(userId)
+          }}
         />
       )}
 
