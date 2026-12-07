@@ -1,6 +1,6 @@
 // Puts one attached photo or video in the show-photos bucket. Used by the log
-// screen, which starts it the moment a file is picked so it is usually done
-// by the time Save is tapped.
+// screen, which starts it the moment a file is picked and doesn't let Save
+// through until it's done.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { compressVideo } from './compressVideo'
