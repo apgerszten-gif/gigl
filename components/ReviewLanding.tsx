@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Share2 } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { FollowButton } from '@/components/FollowButton'
 import { Logo } from '@/components/Logo'
 import { MediaGrid } from '@/components/MediaGrid'
 import { SetlistPanel } from '@/components/SetlistPanel'
 import { ShareReviewSheet } from '@/components/ShareReviewSheet'
+import { TextBubble } from '@/components/icons/TextBubble'
 import { ReviewText, WithLine } from '@/components/TagDisplay'
 import {
   ArtistPhoto, Card, Chip, DateTag, EmptyState, Label, LoadingLabel, PersonPhoto, Place, PullQuote, Stars, TopBar,
@@ -191,7 +191,7 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
 
         {isOwner ? (
           <button type="button" onClick={() => setSharing(true)} className={`${btnPrimary} w-full py-3.5 text-xs`}>
-            <Share2 className="w-4 h-4" strokeWidth={2.25} /> Send to friends
+            <TextBubble className="w-4 h-4" strokeWidth={2.25} /> Text to friends
           </button>
         ) : mine ? (
           <Link href={`/artist/${encodeURIComponent(log.artist_id)}`} className={`${btnSecondary} w-full py-3 text-[11px]`}>See everyone&apos;s reviews</Link>
