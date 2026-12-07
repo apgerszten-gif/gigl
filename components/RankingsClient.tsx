@@ -2,54 +2,54 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Building2, ChevronRight, Search, X } from 'lucide-react'
+import { ChevronRight, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { BattleModeCard } from '@/components/BattleModeCard'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
+import { useBattleMode } from '@/lib/battleMode'
 import { AppHeader } from '@/components/AppHeader'
 import { Logo } from '@/components/Logo'
 import { RankingDetailSheet } from '@/components/RankingDetailSheet'
 import BottomNav from '@/components/BottomNav'
-import { FeedTabs, type RankingsView } from '@/components/FeedTabs'
-import { ArtistPhoto, Card, Chip, EmptyState, Label, Place, Stars, inputBox } from '@/components/ui'
+import { ArtistPhoto, Card, Chip, EmptyState, Label, Stars, inputBox } from '@/components/ui'
 import { useAuth } from '@/components/AuthProvider'
 import { nameKey } from '@/lib/nameKey'
 import { timeQuery } from '@/lib/queryTiming'
 import { useArtistImages } from '@/lib/useArtistImages'
-import { artistHref, venueHref } from '@/lib/showLinks'
+import { artistHref } from '@/lib/showLinks'
 import {
   defaultRankMetric, loadRankings, rankMetricsFor, sortRankings,
-  type ArtistRanking, type RankMetric, type RankScores, type VenueRanking,
+  type ArtistRanking, type RankMetric,
 } from '@/lib/rankings'
 
-interface Rankings { artists: ArtistRanking[]; venues: VenueRanking[] }
-
-function listOf(view: RankingsView): 'artists' | 'venues' {
-  return view === 'venues' ? 'venues' : 'artists'
+// Rankings is one list: artists, ranked on everyone's ratings. The All
+// activity / Following and Artist rankings / Venue rankings bars that sat
+// above it were taken out to simplify the page (Dec 2026); lib/rankings.ts
+// still works out venues and a followed-people ranking if either comes back.
+//
+// What the stars rank on is kept in the URL (?by=both), so a shared link or a
+// reload opens the same list. The default (see lib/rankings.ts) is left out.
+// Older links' ?view=venues and ?filter=following are dropped here.
+function rankingsUrl(metric: RankMetric): string {
+  return metric === defaultRankMetric('artists') ? '/rankings' : `/rankings?by=${metric}`
 }
 
-// The view and the ranking are kept in the URL (?view=venues, ?by=both), so
-// a shared link or a reload opens the same list. A list's own default (see
-// lib/rankings.ts) is left out.
-function rankingsUrl(view: RankingsView, metric: RankMetric): string {
-  const params = new URLSearchParams()
-  if (view === 'venues') params.set('view', 'venues')
-  if (metric !== defaultRankMetric(listOf(view))) params.set('by', metric)
-  const qs = params.toString()
-  return qs ? `/rankings?${qs}` : '/rankings'
+// "Based on 111 ratings from everyone on Gigl." Whose ratings the list is
+// built from, said outright: people couldn't tell whether Rankings came from
+// their friends or from everyone.
+function basisLine(ratings: number): string {
+  return `Based on ${ratings} ${ratings === 1 ? 'rating' : 'ratings'} from everyone on Gigl.`
 }
 
-export function RankingsClient({ initial, initialView, initialMetric }: {
-  initial:       Rankings
-  initialView:   RankingsView
+export function RankingsClient({ initial, initialMetric }: {
+  initial:       ArtistRanking[]
   initialMetric: RankMetric
 }) {
   const router   = useRouter()
   const supabase = createClient()
   const { user } = useAuth()
 
-  const [rankings, setRankings] = useState<Rankings>(initial)
-  const [view, setView]         = useState<RankingsView>(initialView)
+  const [rankings, setRankings] = useState<ArtistRanking[]>(initial)
   const [metric, setMetric]     = useState<RankMetric>(initialMetric)
   const [query, setQuery]       = useState('')
   // The card whose "N shows" or "N ratings" is open, in a sheet over the list.
@@ -58,19 +58,14 @@ export function RankingsClient({ initial, initialView, initialMetric }: {
   const [battleModeUnlocked, setBattleModeUnlocked]   = useState(false)
   const [battleCardDismissed, setBattleCardDismissed] = useState(false)
   const [battleAggMap, setBattleAggMap] = useState<Record<string, { wins: number; losses: number }>>({})
+  // The /admin switch (lib/battleMode.ts): off hides the card and the
+  // win-loss badges for everyone, and the records aren't read.
+  const battleMode = useBattleMode()
+  const showBattle = battleMode.on && battleModeUnlocked
 
   useEffect(() => {
-    window.history.replaceState(null, '', rankingsUrl(view, metric))
-  }, [view, metric])
-
-  // Each list opens ranked on its own stars: artists on Performance, venues
-  // on Venue.
-  function changeView(next: RankingsView) {
-    if (next === view) return
-    setView(next)
-    setMetric(defaultRankMetric(listOf(next)))
-    setQuery('')
-  }
+    window.history.replaceState(null, '', rankingsUrl(metric))
+  }, [metric])
 
   // Rankings has no built-in refresh — a visitor only ever saw a snapshot
   // from the moment they loaded the page. Subscribe to every insert/update/
@@ -80,7 +75,7 @@ export function RankingsClient({ initial, initialView, initialMetric }: {
     const channel = supabase
       .channel('rankings-logged_shows')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'logged_shows' }, async () => {
-        setRankings(await loadRankings(supabase))
+        setRankings((await loadRankings(supabase)).artists)
       })
       .subscribe()
 
@@ -113,10 +108,13 @@ export function RankingsClient({ initial, initialView, initialMetric }: {
   // Each artist's all-time battle record across every user, summed over all
   // their shows - a public consensus view, never any one user's own record
   // (that's Profile's job). Battles are fought between shows, so records are
-  // kept per show id.
+  // kept per show id. Only read, and only shown, once the viewer has Battle
+  // Mode: to a new account a "3-1" trophy explains nothing, and tapping it
+  // used to answer with a gate ("unlocks once you've logged 10 shows").
   useEffect(() => {
+    if (!showBattle) return
     const artistOf = new Map<string, string>()
-    rankings.artists.forEach(a => a.showIds.forEach(id => artistOf.set(id, a.key)))
+    rankings.forEach(a => a.showIds.forEach(id => artistOf.set(id, a.key)))
     const showIds = Array.from(artistOf.keys())
     if (showIds.length === 0) return
     timeQuery(`rankings:battle_records(${showIds.length} shows)`, supabase.from('battle_records').select('artist_id, wins, losses').in('artist_id', showIds))
@@ -130,45 +128,37 @@ export function RankingsClient({ initial, initialView, initialMetric }: {
         })
         setBattleAggMap(map)
       })
-  }, [rankings.artists])
+  }, [rankings, showBattle])
 
   // Ranks are taken before the search narrows the list, so a search shows
   // where something actually stands ("#12"), not its place among matches.
   const typed = nameKey(query)
-  const artists = sortRankings(rankings.artists, metric)
+  const artists = sortRankings(rankings, metric)
     .map((row, i) => ({ row, rank: i + 1 }))
     .filter(({ row }) => !typed || nameKey(row.name).includes(typed))
-  const venues = sortRankings(rankings.venues, metric)
-    .map((row, i) => ({ row, rank: i + 1 }))
-    .filter(({ row }) => !typed || nameKey(`${row.name} ${row.city}`).includes(typed))
 
-  const artistImage = useArtistImages(view === 'rankings' ? artists.map(a => a.row.name) : [])
-  const listLength = view === 'rankings' ? artists.length : venues.length
-  const total = view === 'rankings' ? rankings.artists.length : rankings.venues.length
+  const artistImage = useArtistImages(artists.map(a => a.row.name))
+  const total = rankings.length
+  const ratingCount = rankings.reduce((sum, row) => sum + row.count, 0)
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-28">
-      {/* The Feed's own header: the rankings are views on the Feed tab, and
-          the bar below already says which one is showing. */}
+    <div className="min-h-full bg-paper text-ink pb-6">
+      {/* The Feed's header, logo and photo, and straight into the search: no
+          bars or title above the list, the dock already says it's Rankings. */}
       <AppHeader>
         <Logo href="/feed" />
       </AppHeader>
-      <h1 className="sr-only">{view === 'rankings' ? 'Artist rankings' : 'Venue rankings'}</h1>
+      <h1 className="sr-only">Artist rankings</h1>
 
-      {/* Same control as Feed, with a rankings option selected. From here
-          the two filter options navigate back to Feed, and the two rankings
-          switch in place. See components/FeedTabs.tsx. */}
       <div className="px-5 pt-3 space-y-2.5">
-        <FeedTabs value={view} onRankingsChange={changeView} />
-
         <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
           <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={e => { if (e.key === 'Escape') setQuery('') }}
-            placeholder={view === 'rankings' ? 'Search artists' : 'Search venues or cities'}
-            aria-label={view === 'rankings' ? 'Search artists' : 'Search venues or cities'}
+            placeholder="Search artists"
+            aria-label="Search artists"
             enterKeyHint="search"
             autoComplete="off"
             className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none"
@@ -181,28 +171,32 @@ export function RankingsClient({ initial, initialView, initialMetric }: {
         </label>
 
         {/* What the stars rank on: Performance or Venue alone, or the two
-            averaged. Artists lead with Performance, venues with Venue. */}
+            averaged. Performance leads. */}
         <div className="flex flex-wrap items-center gap-1.5">
           <Label className="mr-0.5">Rank by</Label>
-          {rankMetricsFor(listOf(view)).map(option => (
+          {rankMetricsFor('artists').map(option => (
             <button key={option.value} type="button" aria-pressed={metric === option.value} onClick={() => setMetric(option.value)}>
               <Chip active={metric === option.value}>{option.label}</Chip>
             </button>
           ))}
         </div>
+
+        {total > 0 && (
+          <p className="text-[12px] leading-snug text-ink-muted">{basisLine(ratingCount)}</p>
+        )}
       </div>
 
       <main className="px-5 pt-4 space-y-3">
-        {battleModeUnlocked && !battleCardDismissed && (
+        {showBattle && !battleCardDismissed && (
           <BattleModeCard onDismiss={dismissBattleCard} onEnter={() => router.push('/battle')} />
         )}
 
         {total === 0 && <EmptyState>No ratings yet</EmptyState>}
-        {total > 0 && listLength === 0 && (
-          <EmptyState>No {view === 'rankings' ? 'artist' : 'venue'} with ratings matches &ldquo;{query.trim()}&rdquo;.</EmptyState>
+        {total > 0 && artists.length === 0 && (
+          <EmptyState>No artist with ratings matches &ldquo;{query.trim()}&rdquo;.</EmptyState>
         )}
 
-        {view === 'rankings' && artists.map(({ row, rank }) => (
+        {artists.map(({ row, rank }) => (
           <RowLink key={row.key} href={artistHref(row.name)}>
             <Card className="p-3 flex items-center gap-3">
               <RankNumber rank={rank} />
@@ -212,10 +206,9 @@ export function RankingsClient({ initial, initialView, initialMetric }: {
                   <h3 className="font-display text-base font-bold leading-tight truncate">{row.name}</h3>
                   <Stars score={row.scores[metric]} size={12} />
                 </div>
-                <Breakdown scores={row.scores} metric={metric} />
                 <div className="mt-1.5 flex items-center justify-between gap-2">
                   <Counts shows={row.shows} ratings={row.count} onOpen={mode => setDetail({ name: row.name, showIds: row.showIds, mode })} />
-                  {battleAggMap[row.key] && (
+                  {showBattle && battleAggMap[row.key] && (
                     <BattleRecordBadge
                       wins={battleAggMap[row.key].wins}
                       losses={battleAggMap[row.key].losses}
@@ -230,36 +223,18 @@ export function RankingsClient({ initial, initialView, initialMetric }: {
           </RowLink>
         ))}
 
-        {view === 'venues' && venues.map(({ row, rank }) => (
-          <RowLink key={row.key} href={venueHref(row)}>
-            <Card className="p-3 flex items-center gap-3">
-              <RankNumber rank={rank} />
-              <ArtistPhoto name={row.name} src={null} icon={Building2} className="w-14 h-14" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-base font-bold leading-tight truncate">{row.name}</h3>
-                  <Stars score={row.scores[metric]} size={12} />
-                </div>
-                {row.city && <Place className="mt-0.5">{[row.city, row.state].filter(Boolean).join(', ')}</Place>}
-                <Breakdown scores={row.scores} metric={metric} />
-                <div className="mt-1.5">
-                  <Counts shows={row.shows} ratings={row.count} onOpen={mode => setDetail({ name: row.name, showIds: row.showIds, mode })} />
-                </div>
-              </div>
-            </Card>
-          </RowLink>
-        ))}
       </main>
 
       <BottomNav />
 
       {detail && (
         <RankingDetailSheet
-          list={view === 'venues' ? 'venues' : 'artists'}
+          list="artists"
           mode={detail.mode}
           name={detail.name}
           showIds={detail.showIds}
           metric={metric}
+          userIds={null}
           onClose={closeDetail}
         />
       )}
@@ -286,31 +261,14 @@ function RowLink({ href, children }: { href: string; children: React.ReactNode }
 
 function RankNumber({ rank }: { rank: number }) {
   return (
-    <span className={`font-display font-bold leading-none w-7 flex-shrink-0 text-center text-accent ${rank > 99 ? 'text-xl' : 'text-3xl'}`}>
+    <span className={`font-slab leading-none w-7 flex-shrink-0 text-center text-accent ${rank > 99 ? 'text-xl' : 'text-3xl'}`}>
       {rank}
     </span>
   )
 }
 
-// Both averages, small, under the one the list is ranked on: the one in use
-// reads in ink, the other stays faint.
-function Breakdown({ scores, metric }: { scores: RankScores; metric: RankMetric }) {
-  const part = (label: string, score: number, on: boolean) => (
-    <span className="inline-flex items-center gap-1">
-      <span className={`text-[9px] font-semibold uppercase tracking-label ${on ? 'text-ink-muted' : 'text-ink-faint'}`}>{label}</span>
-      <Stars score={score} size={9} />
-    </span>
-  )
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-      {part('Performance', scores.performance, metric !== 'venue')}
-      {part('Venue', scores.venue, metric !== 'performance')}
-    </div>
-  )
-}
-
 // "N shows" and "N ratings", each opening what's behind it in a sheet. They
-// sit inside a card that opens the artist's or venue's page, so a tap here
+// sit inside a card that opens the artist's page, so a tap here
 // stops before it reaches the card.
 function Counts({ shows, ratings, onOpen }: {
   shows: number; ratings: number; onOpen: (mode: 'shows' | 'ratings') => void

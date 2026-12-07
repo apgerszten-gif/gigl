@@ -156,7 +156,7 @@ function PersonPickRow({ person, graph, onPick }: {
 }
 
 // The list under a text box: people you follow, then everyone else.
-function PeopleResults({ query, graph, exclude, onPick }: {
+export function PeopleResults({ query, graph, exclude, onPick }: {
   query:   string
   graph:   PeopleGraph
   exclude: Set<string>

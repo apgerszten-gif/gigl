@@ -18,6 +18,9 @@ export interface Show {
   isoDate: string | null // 'YYYY-MM-DD', carried through so a picked show can be logged with a real show_date
   emoji: string
   imageUrl: string | null // Ticketmaster's photo for the headliner (or the event), see pickImage
+  // Where to buy tickets: Ticketmaster's page for the event, or a venue
+  // site's own listing. Null when the catalogue has none (shows.ticket_url).
+  ticketUrl?: string | null
   // Miles from the searcher, present only on a "near me" search of the
   // stored catalogue (see lib/shows/repository.ts). Live Ticketmaster
   // results never carry it, since that path has no location filter.
@@ -54,7 +57,8 @@ interface TMVenue {
 interface TMEvent {
   id: string
   name: string
-  dates?: { start?: { localDate?: string } }
+  url?: string
+  dates?: { start?: { localDate?: string }; status?: { code?: string } }
   classifications?: TMClassification[]
   images?: TMImage[]
   _embedded?: {
@@ -141,6 +145,7 @@ function toShow(event: TMEvent): Show {
     isoDate: event.dates?.start?.localDate ?? null,
     emoji:   emojiFor(event, headliner),
     imageUrl: pickImage(headliner?.images) ?? pickImage(event.images),
+    ticketUrl: event.url && /^https:\/\//.test(event.url) ? event.url : null,
   }
 }
 
@@ -177,6 +182,10 @@ export interface SyncShow extends Show {
   // never falls back to the event's image, since that may not show the
   // artist, and it's null when the event lists no attraction at all.
   artistImage: string | null
+  // Ticketmaster's own word that the event is off (dates.status.code
+  // "cancelled", spelled "canceled" in some responses). The syncs don't
+  // store these and delete the row if an earlier night did.
+  cancelled: boolean
 }
 
 // Ticketmaster caps `size` at 200 and refuses to page beyond 1000 results
@@ -184,7 +193,7 @@ export interface SyncShow extends Show {
 // self-imposed one.
 export const TM_MAX_PAGE_SIZE = 200
 
-function toSyncShow(event: TMEvent, city: SyncCity): SyncShow {
+function toSyncShow(event: TMEvent, city: SyncCity, region = false): SyncShow {
   const base  = toShow(event)
   const venue = event._embedded?.venues?.[0]
   const rawLat = venue?.location?.latitude
@@ -199,10 +208,14 @@ function toSyncShow(event: TMEvent, city: SyncCity): SyncShow {
 
   return {
     ...base,
-    lat: Number.isFinite(lat) ? lat : city.lat,
-    lng: Number.isFinite(lng) ? lng : city.lng,
-    metro: `${city.city}, ${city.stateCode}`,
+    // A whole-state query has no metro centre to fall back on, and a venue
+    // with no coordinates must not be put at the middle of a state: a row with
+    // none is simply left out of Near me and the photo finder.
+    lat: Number.isFinite(lat) ? lat : region ? null : city.lat,
+    lng: Number.isFinite(lng) ? lng : region ? null : city.lng,
+    metro: region ? `State sweep ${city.stateCode}` : `${city.city}, ${city.stateCode}`,
     artistImage: pickImage(event._embedded?.attractions?.[0]?.images),
+    cancelled: /^cancell?ed$/i.test(event.dates?.status?.code ?? ''),
   }
 }
 
@@ -233,6 +246,19 @@ export class TicketmasterError extends Error {
     this.status = status
   }
 }
+
+// Worth another attempt: the rate limiter (429), Ticketmaster's own faults
+// (5xx) and a request that never completed (status 0: network error or the
+// timeout below). Anything else (a bad query, a revoked key) fails the same
+// way again. Used by both nightly syncs; before this only 429 was retried,
+// so one 502 dropped the rest of its probe for the night.
+export const isRetryable = (err: unknown) =>
+  err instanceof TicketmasterError && (err.status === 429 || err.status >= 500 || err.status === 0)
+
+// A request that hasn't answered by now is not going to. Without a limit one
+// hung connection could hold a worker until the function's own timeout, which
+// discards the whole night's collection.
+const REQUEST_TIMEOUT_MS = 20_000
 
 // An inclusive date window to scope a city query to. Absent means "everything
 // upcoming", which is what all but a handful of cities need.
@@ -273,6 +299,19 @@ export function monthlyWindows(months: number): DateWindow[] {
   return windows
 }
 
+// Cuts a window in two by days, or null for a single day. Used when a slice
+// reports more than TM_RESULT_CAP events, which Ticketmaster would otherwise
+// truncate without a word.
+export function splitWindow(window: DateWindow): [DateWindow, DateWindow] | null {
+  const day = 86_400_000
+  const from = Date.parse(`${window.from}T00:00:00Z`)
+  const to   = Date.parse(`${window.to}T00:00:00Z`)
+  if (!(to > from)) return null
+  const mid = from + Math.floor((to - from) / day / 2) * day
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+  return [{ from: window.from, to: iso(mid) }, { from: iso(mid + day), to: window.to }]
+}
+
 export interface FetchOptions {
   window?: DateWindow
   // When set, the query becomes "within this many miles of the city's
@@ -286,6 +325,15 @@ export interface FetchOptions {
   // at any radius. Running only one of them silently loses thousands of shows
   // either way; ids dedupe the large overlap.
   radiusMiles?: number
+  // Query a whole state or province instead of one city: every event whose
+  // venue is in `city.stateCode` (and `city.countryCode`), with no city name
+  // and no radius. Used by the state sweep, which passes a stand-in SyncCity.
+  region?: boolean
+  // Ask for events Ticketmaster left without a category ("Undefined"
+  // segment) instead of music. Many real concerts sit there, often ones it
+  // takes in from partner ticketing (TicketWeb ids start Z7r9), alongside
+  // comedy, screenings and venue tours - see app/api/cron/sync-unclassified.
+  unclassified?: boolean
 }
 
 // One page of one city's upcoming music listings, optionally scoped to a date
@@ -294,11 +342,10 @@ export interface FetchOptions {
 // Ticketmaster's free tier allows 5 requests/sec and a loop in here would have
 // no view of the requests the other cities are making.
 export async function fetchCityShowsPage(city: SyncCity, page: number, options: FetchOptions = {}): Promise<CityPageResult> {
-  const { window, radiusMiles } = options
+  const { window, radiusMiles, unclassified, region } = options
 
   const params = new URLSearchParams({
     apikey:             TICKETMASTER_API_KEY,
-    classificationName: 'music',
     size:               String(TM_MAX_PAGE_SIZE),
     page:               String(page),
     // Soonest first, so that a city still hitting the ceiling inside a single
@@ -308,7 +355,13 @@ export async function fetchCityShowsPage(city: SyncCity, page: number, options: 
     sort:               'date,asc',
   })
 
-  if (radiusMiles) {
+  if (unclassified) params.set('segmentName', 'Undefined')
+  else params.set('classificationName', 'music')
+
+  if (region) {
+    params.set('countryCode', city.countryCode ?? 'US')
+    params.set('stateCode',   city.stateCode)
+  } else if (radiusMiles) {
     // No countryCode: the filter is geographic, so a radius around Detroit or
     // Buffalo legitimately reaches into Ontario and those are real shows.
     params.set('latlong', `${city.lat},${city.lng}`)
@@ -325,22 +378,30 @@ export async function fetchCityShowsPage(city: SyncCity, page: number, options: 
     params.set('endDateTime',   `${window.to}T23:59:59Z`)
   }
 
-  const res = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, {
-    // Explicitly uncached: this runs once a night and exists precisely to
-    // observe what changed. A cache hit here would defeat the whole job.
-    cache: 'no-store',
-  })
+  const scopeLabel = region ? `state ${city.stateCode}` : radiusMiles ? `${city.city} r${radiusMiles}mi` : city.city
+  const whereLabel = window ? `${scopeLabel} ${window.from}..${window.to} p${page}` : `${scopeLabel} p${page}`
+
+  let res: Response
+  try {
+    res = await fetch(`https://app.ticketmaster.com/discovery/v2/events.json?${params}`, {
+      // Explicitly uncached: this runs once a night and exists precisely to
+      // observe what changed. A cache hit here would defeat the whole job.
+      cache: 'no-store',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+  } catch (err) {
+    // Status 0 = no answer at all; see isRetryable.
+    throw new TicketmasterError(`Ticketmaster city sync failed for ${whereLabel} (no response): ${err instanceof Error ? err.message : String(err)}`, 0)
+  }
 
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    const scope = radiusMiles ? `${city.city} r${radiusMiles}mi` : city.city
-    const where = window ? `${scope} ${window.from}..${window.to} p${page}` : `${scope} p${page}`
-    throw new TicketmasterError(`Ticketmaster city sync failed for ${where} (${res.status}): ${text}`, res.status)
+    throw new TicketmasterError(`Ticketmaster city sync failed for ${whereLabel} (${res.status}): ${text}`, res.status)
   }
 
   const data: TMEventSearchResponse = await res.json()
   return {
-    shows:         (data._embedded?.events ?? []).map(e => toSyncShow(e, city)),
+    shows:         (data._embedded?.events ?? []).map(e => toSyncShow(e, city, !!region)),
     totalPages:    data.page?.totalPages ?? 1,
     totalElements: data.page?.totalElements ?? 0,
   }

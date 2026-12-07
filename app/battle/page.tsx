@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Check } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { recordBattleResult } from '@/lib/battleRecords'
+import { useBattleMode } from '@/lib/battleMode'
 import { Logo } from '@/components/Logo'
 import { ArtistPhoto, BackHeader, Label, Place } from '@/components/ui'
 import { useArtistImages } from '@/lib/useArtistImages'
@@ -36,7 +37,15 @@ function BattleInner() {
   const usedPairKeys = useRef<Set<string>>(new Set())
   const userIdRef = useRef<string | null>(null)
 
-  useEffect(() => { init() }, [])
+  // Battle Mode is behind the /admin switch (lib/battleMode.ts): while it's
+  // off, an old link or bookmark here goes back to the Feed.
+  const battleMode = useBattleMode()
+  useEffect(() => {
+    if (!battleMode.known) return
+    if (!battleMode.on) { router.replace('/feed'); return }
+    init()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [battleMode.known, battleMode.on])
 
   async function init() {
     const { data: { user } } = await supabase.auth.getUser()
@@ -146,9 +155,13 @@ function BattleInner() {
         </div>
 
         <Label tone="accent" className="mb-1">Battle {battles + 1} of {sessionLimit}</Label>
-        <h1 className="font-display text-[34px] font-bold tracking-tight leading-[1.05] mb-7">
+        <h1 className="font-display text-[34px] font-bold tracking-tight leading-[1.05] mb-2.5">
           Which set hit<br />harder<span className="text-accent">?</span>
         </h1>
+        <p className="mb-6 text-[13px] leading-snug text-ink-muted">
+          Two shows you&apos;ve logged. Each pick adds a win and a loss to their records on Rankings and your
+          profile. Your star ratings don&apos;t change.
+        </p>
 
         {pair && (
           <>

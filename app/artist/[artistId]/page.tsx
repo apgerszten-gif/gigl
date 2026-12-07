@@ -1,18 +1,28 @@
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { notFound } from 'next/navigation'
-import Image from 'next/image'
 import { computeShowScore } from '@/lib/rating'
 import { getArtistImages } from '@/lib/artistImages'
 import { formatShowDate } from '@/lib/dates'
 import { resolveMediaUrls } from '@/lib/media'
 import { Logo } from '@/components/Logo'
 import { ContentMenu } from '@/components/ContentMenu'
+import { SetlistPanel } from '@/components/SetlistPanel'
+import { LogThisShow } from '@/components/LogThisShow'
+import { ShowRatingsCard } from '@/components/ShowRatingsCard'
+import { TextShowLink } from '@/components/TextShowLink'
+import { TicketPill } from '@/components/TicketPill'
+import { hasTicketColumn } from '@/lib/shows/ticketColumn'
+import { PhotoRow } from '@/components/PhotoRow'
 import {
-  ArtistPhoto, BackHeader, Card, Chip, DateTag, EmptyState, Label, PersonPhoto, Place, PullQuote, Stars, Stat,
+  ArtistPhoto, BackHeader, Card, Chip, DateTag, EmptyState, Label, PersonPhoto, Place, PullQuote, Stars,
 } from '@/components/ui'
 import { markInvocation, timeQuery, timeMark } from '@/lib/queryTiming'
 import { artistHref, venueHref } from '@/lib/showLinks'
+
+// Read fresh on every visit: Next 14 would otherwise keep the first answer
+// to every Supabase read here forever (see app/rankings/page.tsx).
+export const fetchCache = 'default-no-store'
 
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
 
@@ -65,6 +75,14 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
       : Promise.resolve({ data: null }),
   ])
 
+  // A show that hasn't happened yet (tonight's, logged early) can still be
+  // bought: the pill sits under the venue. Only asked for when the column
+  // exists (lib/shows/ticketColumn.ts), since naming it before then fails.
+  const aheadOfToday = !!showDate && showDate >= new Date().toISOString().slice(0, 10)
+  const ticketUrl: string | null = aheadOfToday && await hasTicketColumn()
+    ? (await supabase.from('shows').select('ticket_url').eq('id', params.artistId).maybeSingle()).data?.ticket_url ?? null
+    : null
+
   const rated = logs
     .filter(l => l.performance_rating != null && l.venue_rating != null)
     .map(l => ({ ...l, score: computeShowScore(l.performance_rating!, l.venue_rating!) }))
@@ -77,11 +95,15 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
   const avgVenue       = rated.length > 0 ? rated.reduce((a, l) => a + l.venue_rating!,       0) / rated.length : 0
   const reviews = rated.filter(l => l.review)
 
-  const photos = logs
+  // Everyone's photos and videos from the night. Up to six, and videos aren't
+  // crowded out by photos: the first three videos are kept, then photos fill
+  // the rest, all in the order they were posted.
+  const everyMedia = logs
     .flatMap(l => resolveMediaUrls(l).map(resolvePhotoUrl))
-    .filter(u => !isVideoUrl(u))
     .filter((u, i, arr) => arr.indexOf(u) === i)
-    .slice(0, 3)
+  const keptVideos = new Set(everyMedia.filter(isVideoUrl).slice(0, 3))
+  const keptPhotos = new Set(everyMedia.filter(u => !isVideoUrl(u)).slice(0, 6 - keptVideos.size))
+  const photos = everyMedia.filter(u => keptVideos.has(u) || keptPhotos.has(u))
 
   const place = stage
     ? [stage, day ? dayLabel(day) : null].filter(Boolean).join(' · ')
@@ -107,44 +129,44 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
             {place && (listing
               ? <Link href={venueHref({ name: listing.venue, city: listing.city, state: listing.state })} className="block hover:text-accent"><Place>{place}</Place></Link>
               : <Place>{place}</Place>)}
+            <TicketPill showId={params.artistId} artist={artistName} url={ticketUrl} className="!mt-0" />
             {rated.length > 0 && <Stars score={avgScore} size={20} />}
           </div>
         </div>
 
-        {photos.length > 0 && (
-          <div className="flex gap-1.5">
-            {photos.map((url, i) => (
-              <div key={i} className="relative flex-1 h-28 rounded-card border-1.5 border-ink overflow-hidden">
-                <Image src={url} alt="" fill sizes="140px" className="object-cover" />
-              </div>
-            ))}
+        {photos.length > 0 && <PhotoRow urls={photos} />}
+
+        <TextShowLink artistId={params.artistId} artist={artistName} place={place || null} />
+
+        <ShowRatingsCard
+          count={rated.length}
+          avgScore={avgScore}
+          topScore={topScore}
+          avgPerformance={avgPerformance}
+          avgVenue={avgVenue}
+        />
+
+        {/* The setlist and logging your own, side by side above the reviews.
+            A festival set logged from its lineup has a day, not a date, and
+            is logged from that lineup, which knows the stage. */}
+        {showDate && (
+          <div className="flex gap-2.5">
+            <div className="flex-1 min-w-0">
+              <SetlistPanel artist={artistName} isoDate={showDate} venue={listing?.venue ?? venueName} city={listing?.city} />
+            </div>
+            {!stage && (
+              <LogThisShow show={{
+                id:       params.artistId,
+                artist:   artistName,
+                venue:    listing?.venue ?? venueName,
+                city:     listing?.city ?? '',
+                state:    listing?.state ?? '',
+                isoDate:  showDate,
+                imageUrl: artistImage(artistName),
+              }} />
+            )}
           </div>
         )}
-
-        <Card className="flex py-3">
-          <Stat value={rated.length} label="Ratings" />
-          <div className="flex-1 flex border-l border-ink/10">
-            <Stat value={rated.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>} label="Avg rating" />
-          </div>
-          <div className="flex-1 flex border-l border-ink/10">
-            <Stat value={rated.length > 0 ? <Stars score={topScore} size={11} /> : <span className="text-accent">—</span>} label="Top rating" />
-          </div>
-        </Card>
-
-        <section>
-          <Label className="mb-2">Breakdown</Label>
-          <Card flat className="px-4 py-3 space-y-2">
-            {[
-              { label: 'Performance', value: avgPerformance },
-              { label: 'Venue',       value: avgVenue },
-            ].map(row => (
-              <div key={row.label} className="flex items-center justify-between">
-                <span className="text-[13px] text-ink-muted">{row.label}</span>
-                <Stars score={row.value} size={15} />
-              </div>
-            ))}
-          </Card>
-        </section>
 
         <section>
           <Label className="mb-2.5">What people are saying</Label>

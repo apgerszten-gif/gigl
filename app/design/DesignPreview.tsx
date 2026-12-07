@@ -2,9 +2,18 @@
 
 import { useEffect, useState } from 'react'
 import { Pencil, Plus, Search, Share2 } from 'lucide-react'
+import { BattleModeCard } from '@/components/BattleModeCard'
+import { useBattleMode } from '@/lib/battleMode'
 import { DockBar } from '@/components/BottomNav'
+import { NotificationsView } from '@/components/NotificationsSection'
+import type { Notification } from '@/lib/notifications'
+import { UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SuggestField } from '@/components/SuggestField'
 import { Logo } from '@/components/Logo'
+import { WrappedCardView } from '@/components/wrapped/WrappedCard'
+import type { SavedWrapped } from '@/lib/wrapped/artists'
+import type { SavedShow } from '@/lib/savedShows'
+import { nameKey } from '@/lib/nameKey'
 import {
   ArtistPhoto, Card, Chip, DateTag, Field, HeaderPhoto, Label, PersonPhoto, Place, PullQuote, Segmented, Stars, Stat, TopBar,
   btnPrimary, btnSecondary, fieldInput, headerClass, iconBtn, inputBox,
@@ -19,7 +28,7 @@ import {
 
 // 'pick' is the show picker the Log button opens; 'log' is the rating form
 // it leads to. There is no 'search' any more - see components/BottomNav.tsx.
-type Screen = 'feed' | 'rankings' | 'pick' | 'add' | 'log' | 'profile'
+type Screen = 'feed' | 'upcoming' | 'rankings' | 'pick' | 'add' | 'log' | 'profile'
 
 const ME = { name: 'Alex Gerszten', handle: 'gers_tunes' }
 
@@ -37,19 +46,20 @@ export function DesignPreview() {
         Style guide · sample data
       </div>
 
-      {screen === 'feed'     && <FeedScreen onProfile={openProfile} onRankings={() => setScreen('rankings')} />}
-      {screen === 'rankings' && <RankingsScreen onProfile={openProfile} onFeed={() => setScreen('feed')} />}
+      {screen === 'feed'     && <FeedScreen onProfile={openProfile} />}
+      {screen === 'upcoming' && <UpcomingScreen onProfile={openProfile} />}
+      {screen === 'rankings' && <RankingsScreen onProfile={openProfile} />}
       {screen === 'log'      && <LogShowScreen />}
       {screen === 'pick'     && <PickShowScreen onProfile={openProfile} onPick={() => setScreen('log')} onAdd={() => setScreen('add')} />}
       {screen === 'add'      && <AddShowScreen />}
       {screen === 'profile'  && <ProfileScreen />}
 
-      {/* Rankings is a view of Feed and the picker belongs to Log, so both
-          map onto the three real tabs rather than getting one each. */}
+      {/* The picker and Add a show belong to Log, so both light that tab. */}
       <DockBar
-        active={screen === 'rankings' ? 'feed' : screen === 'pick' || screen === 'add' ? 'log' : screen}
+        active={screen === 'pick' || screen === 'add' ? 'log' : screen}
         mode="buttons"
         onSelect={tab => setScreen(tab === 'log' ? 'pick' : tab)}
+        profileBadge={screen === 'profile' ? 0 : SAMPLE_NOTIFICATIONS.filter(n => n.unseen).length}
       />
     </div>
   )
@@ -95,8 +105,9 @@ const REVIEWS = [
   },
 ]
 
-function FeedScreen({ onProfile, onRankings }: { onProfile: () => void; onRankings: () => void }) {
+function FeedScreen({ onProfile }: { onProfile: () => void }) {
   const [filter, setFilter] = useState<string>('all')
+  const battleMode = useBattleMode()
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
@@ -104,9 +115,9 @@ function FeedScreen({ onProfile, onRankings }: { onProfile: () => void; onRankin
       </DemoHeader>
 
       <div className="px-5 pt-3 space-y-2.5">
-        {/* Two tiers: whose logs, then the separate aggregate view. The real
-            one is components/FeedTabs.tsx - inlined here because the style
-            guide must not actually navigate. */}
+        {/* Whose logs. The real one is components/FeedTabs.tsx - inlined
+            here because the style guide must not actually navigate. The
+            rankings live on their own dock tab. */}
         <Segmented
           options={[
             { value: 'all', label: 'All activity' },
@@ -114,14 +125,6 @@ function FeedScreen({ onProfile, onRankings }: { onProfile: () => void; onRankin
           ]}
           value={filter}
           onChange={setFilter}
-        />
-        <Segmented
-          options={[
-            { value: 'rankings', label: 'Artist rankings' },
-            { value: 'venues', label: 'Venue rankings' },
-          ]}
-          value=""
-          onChange={onRankings}
         />
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
           <Chip active>This weekend</Chip>
@@ -131,6 +134,10 @@ function FeedScreen({ onProfile, onRankings }: { onProfile: () => void; onRankin
       </div>
 
       <main className="px-5 pt-4 space-y-4">
+        {/* Shown once someone has logged 10 shows, until they put it away,
+            and only while Battle Mode is switched on in /admin. */}
+        {battleMode.on && <BattleModeCard onDismiss={() => {}} onEnter={() => {}} />}
+
         {REVIEWS.map(review => (
           <Card key={review.handle} className="overflow-hidden">
             <div className="px-3.5 pt-2.5 pb-2.5 space-y-1.5">
@@ -178,7 +185,7 @@ const RANKED = [
   { artist: 'Mitski',       shows: 2, count: 17, performance: 4.5, venue: 4.5 },
 ]
 
-function RankingsScreen({ onProfile, onFeed }: { onProfile: () => void; onFeed: () => void }) {
+function RankingsScreen({ onProfile }: { onProfile: () => void }) {
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
@@ -186,22 +193,6 @@ function RankingsScreen({ onProfile, onFeed }: { onProfile: () => void; onFeed: 
       </DemoHeader>
 
       <div className="px-5 pt-3 space-y-2.5">
-        <Segmented
-          options={[
-            { value: 'all', label: 'All activity' },
-            { value: 'following', label: 'Following' },
-          ]}
-          value=""
-          onChange={onFeed}
-        />
-        <Segmented
-          options={[
-            { value: 'rankings', label: 'Artist rankings' },
-            { value: 'venues', label: 'Venue rankings' },
-          ]}
-          value="rankings"
-          onChange={() => {}}
-        />
         <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
           <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
           <input placeholder="Search artists" className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none" />
@@ -429,9 +420,107 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
   )
 }
 
+// ── Screen: Upcoming ─────────────────────────────────────────────────────────
+
+const COMING_UP: { day: string; today?: boolean; shows: ListedShow[] }[] = [
+  { day: 'Tonight · Mon, Nov 16', today: true, shows: [
+    { id: 'u1', artist: 'Japanese Breakfast', venue: 'The Fillmore', city: 'San Francisco', state: 'CA', isoDate: '2026-11-16', imageUrl: null, distanceMiles: 2.1, ticketUrl: 'https://www.ticketmaster.com/' },
+  ] },
+  { day: 'Fri, Nov 20', shows: [
+    { id: 'u2', artist: 'Turnstile', venue: 'The Warfield', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 1.4, ticketUrl: 'https://www.ticketmaster.com/' },
+    { id: 'u3', artist: 'Four Tet', venue: 'Bill Graham Civic Auditorium', city: 'San Francisco', state: 'CA', isoDate: '2026-11-20', imageUrl: null, distanceMiles: 0.9 },
+  ] },
+]
+
+function UpcomingScreen({ onProfile }: { onProfile: () => void }) {
+  const [scope, setScope] = useState('all')
+  const [saved, setSaved] = useState<Set<string>>(new Set(['u2']))
+  const toggle = (show: ListedShow) => setSaved(ids => {
+    const next = new Set(ids)
+    if (next.has(show.id)) next.delete(show.id)
+    else next.add(show.id)
+    return next
+  })
+
+  return (
+    <div className="pb-28">
+      <DemoHeader onProfile={onProfile}>
+        <div className="min-w-0">
+          <Label>San Francisco, CA</Label>
+          <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">What&apos;s on<span className="text-accent">?</span></h1>
+        </div>
+      </DemoHeader>
+
+      <div className="px-5 pt-3 space-y-2.5">
+        <Segmented
+          options={[{ value: 'all', label: 'Everything' }, { value: 'following', label: 'Following' }]}
+          value={scope}
+          onChange={setScope}
+        />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Chip>Near me</Chip>
+          <Chip active>San Francisco, CA ×</Chip>
+          <Chip>10 mi</Chip>
+          <Chip active>50 mi</Chip>
+          <Chip>100 mi</Chip>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-label text-ink-muted mr-0.5">When</span>
+          <Chip>Tonight</Chip>
+          <Chip>This weekend</Chip>
+          <Chip active>Next 7 days</Chip>
+          <Chip>Next 30 days</Chip>
+        </div>
+      </div>
+
+      <main className="px-5 pt-4 space-y-5">
+        {COMING_UP.map(group => (
+          <section key={group.day}>
+            <Label tone={group.today ? 'accent' : 'ink'} className="mb-2">{group.day}</Label>
+            <UpcomingShowRows shows={group.shows} savedIds={saved} onToggleSave={toggle} onShare={() => {}} hrefOf={s => `/artists?name=${encodeURIComponent(s.artist)}`} />
+          </section>
+        ))}
+      </main>
+    </div>
+  )
+}
+
 // ── Screen 5: You ────────────────────────────────────────────────────────────
 
+// One of each kind (components/NotificationsSection.tsx). The first four are
+// new, so the dock shows 4 everywhere but on You.
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
+const mo  = { id: 'p-mo',  username: 'mo',  display_name: 'Mo',  avatar_url: null }
+const mei = { id: 'p-mei', username: 'mei', display_name: 'Mei', avatar_url: null }
+const jo  = { id: 'p-jo',  username: 'jo',  display_name: 'Jo',  avatar_url: null }
+const SAMPLE_NOTIFICATIONS: Notification[] = [
+  { kind: 'show', key: 'show', at: hoursAgo(6), unseen: true, when: 'tomorrow',
+    show: { id: 's1', artist: 'Fred again..', venue: 'Kia Forum', city: 'Inglewood', state: 'CA', show_date: '2026-11-25', image_url: null } },
+  { kind: 'like', key: 'like', at: hoursAgo(1), unseen: true, actors: [mo, mei, jo], total: 3,
+    log: { id: 'l1', artistId: 'a1', artistName: 'Prospa' } },
+  { kind: 'comment', key: 'comment', at: hoursAgo(3), unseen: true, actor: mei, body: 'The second encore was unreal',
+    log: { id: 'l1', artistId: 'a1', artistName: 'Prospa' } },
+  { kind: 'follow', key: 'follow', at: hoursAgo(20), unseen: true, actor: jo, followingBack: false },
+  { kind: 'tag', key: 'tag', at: hoursAgo(50), unseen: false, actor: mo,
+    log: { id: 'l2', artistId: 'a2', artistName: 'Rüfüs Du Sol' } },
+  // Older than 3 days: collapsed behind "2 notifications older than 3 days".
+  { kind: 'follow', key: 'follow-old', at: hoursAgo(24 * 5), unseen: false, actor: mei, followingBack: true },
+  { kind: 'like', key: 'like-old', at: hoursAgo(24 * 9), unseen: false, actors: [mo], total: 1,
+    log: { id: 'l3', artistId: 'a3', artistName: 'Khruangbin' } },
+]
+
+const SAMPLE_WRAPPED: SavedWrapped = {
+  season: '2026',
+  artists: ['Gracie Abrams', 'Noah Kahan', 'Mt. Joy', 'Kacey Musgraves', 'Goose', 'Zach Bryan', 'Dom Dolla', 'Khruangbin']
+    .map((name, i) => ({ name, from: i < 5 ? 'artists' as const : 'songs' as const })),
+}
+const SAMPLE_WRAPPED_SAVED: SavedShow[] = [
+  { id: 's1', show_id: 'tm-1', artist: 'Gracie Abrams', venue: 'Kia Forum', city: 'Inglewood', state: 'CA', show_date: '2026-12-14', image_url: null },
+  { id: 's2', show_id: 'tm-2', artist: 'Zach Bryan', venue: 'SoFi Stadium', city: 'Inglewood', state: 'CA', show_date: '2027-07-20', image_url: null },
+]
+
 function ProfileScreen() {
+  const [notificationsHidden, setNotificationsHidden] = useState(false)
   return (
     <div className="pb-28">
       <header className={headerClass}>
@@ -449,33 +538,55 @@ function ProfileScreen() {
           <div className="flex items-center gap-3">
             <PersonPhoto name={ME.name} className="w-16 h-16 text-2xl border-1.5 border-ink shadow-riso" />
             <div className="flex-1 min-w-0">
-              <h1 className="font-display text-xl font-bold tracking-tight leading-tight truncate">{ME.name}</h1>
+              <h1 className="font-display text-xl font-bold tracking-tight leading-tight line-clamp-2 break-words">{ME.name}</h1>
               <p className="text-xs text-ink-muted">@{ME.handle}</p>
               <Place className="mt-0.5">Los Angeles, CA</Place>
             </div>
-          </div>
-          <label className={`${inputBox} flex items-center gap-2 px-3 py-2`}>
-            <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
-            <input
-              placeholder="Search for other users"
-              className="flex-1 min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-faint focus:outline-none"
-            />
-          </label>
-          <div className="flex border-t border-ink/10 pt-3">
-            <div className="flex-1 flex">
-              <Stat value="42" label="Gigs" />
-              <div className="flex-1 flex border-l border-ink/10">
+            <div className="flex flex-shrink-0 items-center">
+              <div className="flex px-1">
+                <Stat value="42" label="Gigs" />
+              </div>
+              <div className="flex w-[82px] flex-shrink-0 border-l border-ink/10 px-1.5">
                 <Stat value={<Stars score={4.4} size={11} />} label="Avg rating" />
               </div>
             </div>
-            <div className="flex-1 flex border-l-1.5 border-ink">
-              <Stat value="128" label="Followers" />
-              <div className="flex-1 flex border-l border-ink/10">
+          </div>
+          <div className="flex items-center gap-3">
+            <label className={`${inputBox} flex flex-1 min-w-0 items-center gap-2 px-2.5 py-2`}>
+              <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
+              <input
+                placeholder="Search users"
+                className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-[13px] placeholder:text-ink-faint focus:outline-none"
+              />
+            </label>
+            <div className="flex flex-shrink-0 items-center">
+              <div className="flex px-1">
+                <Stat value="128" label="Followers" />
+              </div>
+              <div className="flex w-[82px] flex-shrink-0 border-l border-ink/10 px-1.5">
                 <Stat value="97" label="Following" />
               </div>
             </div>
           </div>
         </Card>
+
+        <NotificationsView
+          items={SAMPLE_NOTIFICATIONS}
+          username={ME.handle}
+          followed={{}}
+          onFollowBack={() => {}}
+          onOpenComments={() => {}}
+          hidden={notificationsHidden}
+          onToggleHidden={() => setNotificationsHidden(h => !h)}
+        />
+
+        {/* Shown once someone has been through the Wrapped flow. */}
+        <WrappedCardView
+          saved={SAMPLE_WRAPPED}
+          logs={[{ artist_name: 'Kacey Musgraves' }, { artist_name: 'Goose' }, { artist_name: 'Mt. Joy' }]}
+          upcoming={SAMPLE_WRAPPED_SAVED}
+          followed={new Set(SAMPLE_WRAPPED.artists.map(a => nameKey(a.name)))}
+        />
 
         <div className="grid grid-cols-2 gap-2">
           <Card className="p-2.5">

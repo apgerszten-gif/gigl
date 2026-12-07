@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AuthError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import { formatPhoneAsTyped, formatPhoneForDisplay, isNorthAmericanNumber, normalizePhoneNumber } from '@/lib/phone'
@@ -22,7 +22,12 @@ const RESEND_SECONDS = 60
 const SHOW_ERROR_DETAILS = process.env.NEXT_PUBLIC_VERCEL_ENV !== 'production'
 
 function withDetails(text: string, error: AuthError | null): string {
-  return SHOW_ERROR_DETAILS && error ? `${text} (${error.message})` : text
+  if (!error) return text
+  if (SHOW_ERROR_DETAILS) return `${text} (${error.message})`
+  // In production only the status and code, which say what failed (a hook
+  // error, a rate limit) without the longer message.
+  const short = [error.status, error.code].filter(Boolean).join(' ')
+  return short ? `${text} (${short})` : text
 }
 
 const codeInput =
@@ -52,6 +57,11 @@ export function PhoneCodeForm({ onStepChange, onVerified }: {
   const [error, setError]           = useState<string | null>(null)
   const [loading, setLoading]       = useState(false)
   const [cooldown, setCooldown]     = useState(0)
+  // `loading` is state, so two checks fired in the same tick (an autofill
+  // that fires onChange twice, or auto-check plus Enter) both see it false.
+  // A code works once: the second check always fails and its error would
+  // sit over a sign-in that had succeeded.
+  const verifying = useRef(false)
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -98,10 +108,14 @@ export function PhoneCodeForm({ onStepChange, onVerified }: {
   }
 
   async function verifyCode(token: string) {
+    if (verifying.current) return
+    verifying.current = true
     setError(null)
     setLoading(true)
     const { data, error: verifyError } = await supabase.auth.verifyOtp({ phone, token, type: 'sms' })
     if (verifyError || !data.user) {
+      verifying.current = false
+      console.error('[auth] code check failed:', verifyError?.code, verifyError?.status, verifyError?.message)
       setError(withDetails("That code didn't work or has expired. Check it, or send a new one.", verifyError))
       setLoading(false)
       return

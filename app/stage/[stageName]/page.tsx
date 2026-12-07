@@ -6,6 +6,10 @@ import { getArtistImages } from '@/lib/artistImages'
 import { Logo } from '@/components/Logo'
 import { ArtistPhoto, BackHeader, Card, Chip, Label, Stars } from '@/components/ui'
 
+// Read fresh on every visit: Next 14 would otherwise keep the first answer
+// to every Supabase read here forever (see app/rankings/page.tsx).
+export const fetchCache = 'default-no-store'
+
 function dayLabel(d: string) {
   if (!d) return ''
   return d.charAt(0).toUpperCase() + d.slice(1)

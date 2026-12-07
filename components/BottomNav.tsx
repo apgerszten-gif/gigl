@@ -1,33 +1,31 @@
 'use client'
 
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CircleUser, Newspaper, Plus, X } from 'lucide-react'
+import { CalendarDays, CircleUser, ListOrdered, Newspaper, Plus, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
+import { useNotificationCount } from '@/lib/notifications'
 
-export type DockTab = 'feed' | 'log' | 'profile'
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-// Three tabs, Log dead centre with one either side.
+export type DockTab = 'feed' | 'upcoming' | 'log' | 'rankings' | 'profile'
+
+// Five tabs, Log dead centre with two either side.
 //
-// There used to be five. Search was the fourth, and DESIGN.md admitted why:
-// it existed "so that Log can sit in the middle with two tabs either side".
-// It also pointed at the same screen as Log - both opened /select-festival,
-// differing only in a heading - and once search started returning only shows
-// that have already happened, "find a show" stopped being a separate idea
-// from "log a show" altogether. A spacer with a job title.
-//
-// Rankings moved to a view on Feed rather than a destination of its own:
-// both are the same logs read two ways, activity and aggregate. See
-// components/FeedTabs.tsx.
-
-// `nudge` pulls the outer two tabs in towards Log. Padding rather than a
-// translate, so it shifts where the icon and label sit without moving the
-// tap target off them: each tab still spans its full third of the bar.
+// It was three for a while. Search had been the fourth tab and pointed at
+// the same screen as Log, so it went; Rankings became a view on Feed. Then
+// the interviews found the job Gigl wasn't doing: working out what to see
+// next. Upcoming (/upcoming) is that, a destination of its own rather than a
+// spacer, and with it in the dock Rankings came back as a tab too, so Log
+// keeps the middle and Feed is only the stream.
 const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?: string }[] = [
-  { id: 'feed',    label: 'Feed', href: '/feed',             Icon: Newspaper,  nudge: 'pl-7' },
-  { id: 'log',     label: 'Log',  href: '/select-festival',  Icon: Plus },
-  { id: 'profile', label: 'You',  href: '/profile',          Icon: CircleUser, nudge: 'pr-7' },
+  { id: 'feed',     label: 'Feed',     href: '/feed',            Icon: Newspaper },
+  { id: 'upcoming', label: 'Upcoming', href: '/upcoming',        Icon: CalendarDays },
+  { id: 'log',      label: 'Log',      href: '/select-festival', Icon: Plus },
+  { id: 'rankings', label: 'Rankings', href: '/rankings',        Icon: ListOrdered },
+  { id: 'profile',  label: 'You',      href: '/profile',         Icon: CircleUser },
 ]
 
 interface Props {
@@ -36,16 +34,16 @@ interface Props {
   onDismissLogTip?: () => void
 }
 
-// The persistent 3-tab dock from DESIGN.md, routed. No Suspense wrapper any
-// more: the only thing that needed useSearchParams was telling the Log tab
-// apart from the Search tab by `?mode=log`, and neither survives.
+// The persistent dock from DESIGN.md, routed. No Suspense wrapper: nothing
+// here needs the query string.
 export default function BottomNav(props: Props) {
   const pathname = usePathname()
   const { user, loading } = useAuth()
 
   let active: DockTab | null = null
-  // /rankings lights Feed, because Rankings is one of Feed's views now.
-  if (pathname.startsWith('/feed') || pathname.startsWith('/rankings')) active = 'feed'
+  if (pathname.startsWith('/feed')) active = 'feed'
+  else if (pathname.startsWith('/upcoming')) active = 'upcoming'
+  else if (pathname.startsWith('/rankings')) active = 'rankings'
   else if (pathname.startsWith('/profile')) active = 'profile'
   // /log and /log-show are both caught by the /log prefix.
   else if (pathname.startsWith('/select-festival') || pathname.startsWith('/log')) active = 'log'
@@ -53,48 +51,76 @@ export default function BottomNav(props: Props) {
   // Someone who hasn't signed up has no profile to open, so You is where
   // they sign up or sign in.
   const profileHref = !loading && !user ? '/auth' : undefined
+  // New notifications (lib/notifications.ts), shown on You. Opening You
+  // clears it.
+  const notificationCount = useNotificationCount(user?.id ?? null)
 
-  return <DockBar active={active} mode="links" profileHref={profileHref} {...props} />
+  return <DockBar active={active} mode="links" profileHref={profileHref} profileBadge={notificationCount} {...props} />
 }
 
 // The dock itself, without routing. `mode` picks what the tabs are: links
 // (the app), buttons calling onSelect (the style guide), or inert (the intro
 // demo, which sits it inside a mock phone with `contained`).
 export function DockBar({
-  active, mode, onSelect, contained = false, showLogTip, onDismissLogTip, logTip, logExtras, logButtonStyle, profileHref,
+  active, mode, onSelect, contained = false, showLogTip, onDismissLogTip, logTip, logExtras, logButtonStyle, profileHref, profileBadge = 0,
 }: Props & {
   active: DockTab | null
   mode: 'links' | 'buttons' | 'static'
   onSelect?: (tab: DockTab) => void
   // Where You goes instead of /profile (sign-in, when signed out).
   profileHref?: string
+  // New notifications, as a sienna count on You's icon. Hidden at 0.
+  profileBadge?: number
   contained?: boolean
   logTip?: React.ReactNode
   logExtras?: React.ReactNode
   logButtonStyle?: React.CSSProperties
 }) {
   const tab = { mode, onSelect }
+  const navRef = useRef<HTMLElement>(null)
+
+  // The page body ends where the dock starts (see html.has-dock in
+  // globals.css), so the dock's height is published as --dock-h and kept
+  // current as the safe-area padding or font size changes it.
+  useIsoLayoutEffect(() => {
+    if (contained) return
+    const nav = navRef.current
+    if (!nav) return
+    const root = document.documentElement
+    const update = () => root.style.setProperty('--dock-h', `${nav.offsetHeight}px`)
+    update()
+    root.classList.add('has-dock')
+    const ro = new ResizeObserver(update)
+    ro.observe(nav)
+    return () => {
+      ro.disconnect()
+      root.classList.remove('has-dock')
+      root.style.removeProperty('--dock-h')
+    }
+  }, [contained])
 
   return (
-    <nav className={`${contained ? 'absolute' : 'fixed'} bottom-0 inset-x-0 z-40`}>
-      <div className="max-w-md mx-auto bg-cream border-t-1.5 border-ink flex safe-bottom">
+    <nav ref={navRef} className={`${contained ? 'absolute' : 'fixed'} bottom-0 inset-x-0 z-40 bg-paper`}>
+      <div className="relative max-w-md mx-auto bg-paper border-t border-ink flex safe-bottom">
         {TABS.map(({ id, label, href, Icon, nudge }) => {
           const isActive = active === id
-          const labelClass = `text-[11px] font-bold uppercase tracking-label ${isActive ? 'text-accent' : 'text-ink-faint'}`
+          // 10px rather than 11 with five tabs, so "Upcoming" and "Rankings"
+          // fit a fifth of a 320px phone.
+          const labelClass = `text-[10px] font-bold uppercase tracking-label ${isActive ? 'text-accent' : 'text-ink-faint'}`
 
           if (id === 'log') {
             return (
               <div key={id} className="relative flex-1 flex flex-col items-center">
                 {logTip ?? (showLogTip && <LogTip onDismiss={onDismissLogTip} />)}
-                <Tab {...tab} id={id} href={href} className="flex flex-col items-center gap-1 pb-1">
-                  {/* The lift keeps this label level with the other tabs'.
-                      It is (circle height - 34px), so it has to move whenever
-                      the circle or the icon size does. */}
+                <Tab {...tab} id={id} href={href} className="flex flex-col items-center gap-1 pt-2.5 pb-1">
+                  {/* Sits in the bar like the other tabs, not raised above
+                      it: a sienna pill the height of their icons (24px), so
+                      every label lines up. */}
                   <span
                     style={logButtonStyle}
-                    className="relative -mt-[22px] w-14 h-14 rounded-full bg-accent text-cream border-1.5 border-ink shadow-riso flex items-center justify-center"
+                    className="relative w-11 h-6 rounded-full bg-accent text-cream flex items-center justify-center"
                   >
-                    <Icon className="w-7 h-7" strokeWidth={2.5} />
+                    <Icon className="w-5 h-5" strokeWidth={2.75} />
                     {logExtras}
                   </span>
                   <span className={labelClass}>{label}</span>
@@ -104,8 +130,16 @@ export function DockBar({
           }
 
           return (
-            <Tab key={id} {...tab} id={id} href={id === 'profile' && profileHref ? profileHref : href} className={`flex-1 flex flex-col items-center gap-1 pt-2.5 pb-1 ${nudge ?? ''}`}>
-              <Icon className={`w-6 h-6 ${isActive ? 'text-accent' : 'text-ink-faint'}`} strokeWidth={1.75} />
+            <Tab key={id} {...tab} id={id} href={id === 'profile' && profileHref ? profileHref : href} className={`flex-1 min-w-0 flex flex-col items-center gap-1 pt-2.5 pb-1 ${nudge ?? ''}`}>
+              <span className="relative">
+                <Icon className={`w-6 h-6 ${isActive ? 'text-accent' : 'text-ink-faint'}`} strokeWidth={1.75} />
+                {id === 'profile' && profileBadge > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-cream border-2 border-paper text-[10px] font-bold leading-none flex items-center justify-center">
+                    {profileBadge > 9 ? '9+' : profileBadge}
+                    <span className="sr-only"> new notifications</span>
+                  </span>
+                )}
+              </span>
               <span className={labelClass}>{label}</span>
             </Tab>
           )
@@ -131,8 +165,8 @@ function Tab({ mode, onSelect, id, href, className, children }: {
 // Speech-bubble card above the Log button.
 export function LogTip({ onDismiss, style }: { onDismiss?: () => void; style?: React.CSSProperties }) {
   return (
-    <div style={style} className="absolute bottom-full left-1/2 -translate-x-1/2 mb-7 w-[min(300px,calc(100vw-32px))] z-10">
-      <div className="relative rounded-card border-1.5 border-ink bg-cream shadow-riso pl-4 pr-9 py-3.5">
+    <div style={style} className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-[min(300px,calc(100vw-32px))] z-10">
+      <div className="relative rounded-card border border-ink/30 bg-cream shadow-riso-lg pl-4 pr-9 py-3.5">
         <p className="text-[15px] leading-snug">
           <strong className="font-display">Welcome to Gigl.</strong> Log and rate your first show here.
         </p>
@@ -141,7 +175,7 @@ export function LogTip({ onDismiss, style }: { onDismiss?: () => void; style?: R
             <X className="w-4 h-4" />
           </button>
         )}
-        <span className="absolute -bottom-[7px] left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-cream border-r-1.5 border-b-1.5 border-ink" />
+        <span className="absolute -bottom-[7px] left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-cream border-r border-b border-ink/30" />
       </div>
     </div>
   )

@@ -10,9 +10,12 @@ import { supabase } from '../supabase'
 import { supabaseAdmin } from '../supabaseAdmin'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
+import { STATE_NAMES, parseTerms } from './searchTerms'
 import { boundingBox, distanceInMiles, type Coords, type NamedPlace } from '../geo'
 import { SYNC_CITIES } from './cities'
+import { KNOWN_ARTISTS } from './knownArtists'
 import type { Show, SyncShow } from '../ticketmaster'
+import { hasTicketColumn } from './ticketColumn'
 
 // Matches the `shows` table's columns; the API layer maps this to the `Show`
 // shape the client already consumes, so switching search from Ticketmaster to
@@ -32,9 +35,18 @@ interface ShowRow {
   // so it never appears in a nearby search - see searchStoredShows.
   lat:       number | null
   lng:       number | null
+  // Where to buy tickets; absent until the column exists (lib/shows/ticketColumn.ts).
+  ticket_url?: string | null
 }
 
-const SHOW_COLUMNS = 'id, artist, support, venue, city, state, show_date, emoji, image_url, lat, lng'
+const BASE_COLUMNS = 'id, artist, support, venue, city, state, show_date, emoji, image_url, lat, lng'
+
+// The columns every catalogue read asks for, with ticket_url once it exists.
+// Typed as the base list so supabase-js still types the rows; ShowRow already
+// allows ticket_url to be there or not.
+async function showColumns(): Promise<typeof BASE_COLUMNS> {
+  return ((await hasTicketColumn()) ? `${BASE_COLUMNS}, ticket_url` : BASE_COLUMNS) as typeof BASE_COLUMNS
+}
 
 // Ticketmaster's own browse list returned 20; keeping the same ceiling so the
 // results list doesn't suddenly grow a scroll region it was never designed for.
@@ -56,6 +68,7 @@ function toShow(row: ShowRow, from?: Coords): Show {
     isoDate: row.show_date,
     emoji:   row.emoji,
     imageUrl: row.image_url,
+    ticketUrl: row.ticket_url ?? null,
     distanceMiles,
   }
 }
@@ -65,6 +78,47 @@ function toShow(row: ShowRow, from?: Coords): Show {
 // text to match. Strip those, and the LIKE wildcards, before interpolating.
 function escapeForOrFilter(input: string): string {
   return input.replace(/[,()\\%_]/g, ' ').trim()
+}
+
+// "oflynn" should find O'Flynn, "babys" Baby's, "dangelo" D'Angelo: the
+// apostrophe is often left out when typing on a phone. The column match is a
+// plain ilike, so the likeliest spellings are tried as well: an apostrophe
+// after the first or second letter of a word (O'Flynn, D'Angelo, L'Impératrice)
+// and before a closing s (Baby's, Hell's). Nothing is tried when the search
+// already has one.
+export function apostropheVariants(keyword: string): string[] {
+  if (/['’`]/.test(keyword) || keyword.length < 4) return []
+  const words = keyword.split(' ')
+  const out = new Set<string>()
+  words.forEach((word, i) => {
+    if (word.length < 3) return
+    const put = (at: number) => out.add(words.map((w, j) => (j === i ? `${w.slice(0, at)}'${w.slice(at)}` : w)).join(' '))
+    put(1)
+    put(2)
+    if (word.length >= 4 && word.endsWith('s')) put(word.length - 1)
+  })
+  return Array.from(out).slice(0, 6)
+}
+
+// One .or() filter per search term: the term matches an artist, a venue, a
+// city or a state, or (for a date word) falls in the dates it names. Chained
+// .or() calls are ANDed, so every word of "geese fonda oct 2025" has to land
+// somewhere, and a word may land in a different column from the last.
+function termFilters(keyword: string): string[] {
+  return parseTerms(keyword).flatMap(term => {
+    const parts: string[] = []
+    if (term.text) {
+      for (const v of [term.text, ...apostropheVariants(term.text)]) {
+        parts.push(`artist.ilike.%${v}%`, `venue.ilike.%${v}%`, `city.ilike.%${v}%`)
+      }
+      const lower = term.text.toLowerCase()
+      if (lower.length === 2) parts.push(`state.ilike.${lower}`)
+      const code = STATE_NAMES[lower]
+      if (code) parts.push(`state.eq.${code}`)
+    }
+    for (const r of term.ranges) parts.push(`and(show_date.gte.${r.from},show_date.lte.${r.to})`)
+    return parts.length ? [parts.join(',')] : []
+  })
 }
 
 export interface NearbyFilter {
@@ -84,6 +138,16 @@ export interface SearchOptions {
   // carrying its `distanceMiles`. Rows with no coordinates are excluded
   // rather than guessed at.
   nearby?: NearbyFilter | null
+  // Inclusive ISO dates replacing the usual window: the Log screen's year
+  // and date chips. The caller keeps them inside what the catalogue holds.
+  range?:  { from: string; to: string } | null
+  // The phone's own date, for the browse list's upper bound. The server's
+  // "today" is UTC, which from about 5pm Pacific or 8pm Eastern is already
+  // tomorrow, and a list ordered newest first then opens with tomorrow's
+  // shows (that nobody has been to) and, at 20 rows, never reaches tonight's.
+  // Clamped to the day either side of UTC today so a client can't ask for the
+  // future. Ignored when `range` is set.
+  today?:  string | null
 }
 
 // Blank keyword -> browse mode: the past week's shows, most recent first,
@@ -100,50 +164,95 @@ export interface SearchOptions {
 // shows (RETAIN_DAYS), because someone typing a name is looking for one
 // particular show, however long ago. Browsing stays on the past week, where
 // "what happened around here recently" is still the right reading.
+// The phone's date if it is UTC today or the day before it, else UTC today.
+function clampLocalToday(local?: string | null): string {
+  const utcToday = windowEndIso()
+  if (!local || !/^\d{4}-\d{2}-\d{2}$/.test(local)) return utcToday
+  const yesterday = new Date(); yesterday.setUTCDate(yesterday.getUTCDate() - 1)
+  const floor = yesterday.toISOString().slice(0, 10)
+  return local < floor || local > utcToday ? utcToday : local
+}
+
 export async function searchStoredShows(keyword: string, options: SearchOptions = {}): Promise<Show[]> {
-  const { limit = DEFAULT_LIMIT, nearby } = options
+  const { limit = DEFAULT_LIMIT, nearby, range, today } = options
   const trimmed = escapeForOrFilter(keyword)
+  const upper = range ? range.to : clampLocalToday(today)
+  const columns = await showColumns()
 
-  let query = supabase
-    .from('shows')
-    .select(SHOW_COLUMNS)
-    // The upper bound matters as much as the lower one: a show that hasn't
-    // happened yet is not something anyone can have been to.
-    .gte('show_date', trimmed ? retainStartIso() : windowStartIso())
-    .lte('show_date', windowEndIso())
-    .order('show_date', { ascending: false })
-    .limit(nearby ? limit * NEARBY_OVERFETCH : limit)
+  // Everything but the text match, so the support-act query below can reuse it.
+  const base = () => {
+    let query = supabase
+      .from('shows')
+      .select(columns)
+      // The upper bound matters as much as the lower one: a show that hasn't
+      // happened yet is not something anyone can have been to.
+      .gte('show_date', range ? range.from : trimmed ? retainStartIso() : windowStartIso())
+      .lte('show_date', upper)
+      .order('show_date', { ascending: false })
+      // A tie-break, so rows sharing a date come back in a fixed order.
+      .order('id', { ascending: true })
+      .limit(nearby ? limit * NEARBY_OVERFETCH : limit)
 
-  if (nearby) {
-    // A box on two indexed columns, not PostGIS: see lib/geo.ts. These
-    // comparisons are never true for a NULL, which is exactly the wanted
-    // behaviour for a row with no coordinates.
-    //
-    // No antimeridian wraparound: a box spanning +/-180 would need to be
-    // split into two, and SYNC_CITIES is US and Canada only. Revisit if
-    // coverage ever crosses the Pacific.
-    const box = boundingBox(nearby.centre, nearby.radiusMiles)
-    query = query
-      .gte('lat', box.minLat).lte('lat', box.maxLat)
-      .gte('lng', box.minLng).lte('lng', box.maxLng)
+    if (nearby) {
+      // A box on two indexed columns, not PostGIS: see lib/geo.ts. These
+      // comparisons are never true for a NULL, which is exactly the wanted
+      // behaviour for a row with no coordinates.
+      //
+      // No antimeridian wraparound: a box spanning +/-180 would need to be
+      // split into two, and SYNC_CITIES is US and Canada only. Revisit if
+      // coverage ever crosses the Pacific.
+      const box = boundingBox(nearby.centre, nearby.radiusMiles)
+      query = query
+        .gte('lat', box.minLat).lte('lat', box.maxLat)
+        .gte('lng', box.minLng).lte('lng', box.maxLng)
+    }
+    return query
   }
 
-  if (trimmed) {
-    // Matches artist or venue - "bowery ballroom" is as plausible a search as
-    // an artist name, and the trigram indexes cover both columns.
-    query = query.or(`artist.ilike.%${trimmed}%,venue.ilike.%${trimmed}%`)
+  // Every word has to match somewhere: the artist, the venue, the city, the
+  // state, or the date (termFilters). "oflynn sound" finds O'Flynn at Sound
+  // Nightclub though the two names sit in different columns, and "geese los
+  // angeles oct" finds October's Geese shows in LA. Chained .or() calls are
+  // ANDed.
+  const terms = [trimmed, ...apostropheVariants(trimmed)]
+  let main = base()
+  for (const group of termFilters(trimmed)) main = main.or(group)
+
+  // And the support acts: Ticketmaster's attraction order isn't a billing
+  // order and a festival lists its first act as the "artist" and the rest as
+  // support, so a search for a name further down the bill found nothing even
+  // though the show was stored. `support_text` is a trigger-maintained copy of
+  // the support array at the end of supabase-schema.sql; until that has been
+  // run the column doesn't exist, the query errors, and the search carries on
+  // with the artist and venue matches alone.
+  const bySupport = trimmed.length >= 3 && supportSearchAvailable
+    ? base().or(terms.map(term => `support_text.ilike.%${term}%`).join(','))
+    : null
+
+  const [found, supportFound] = await Promise.all([main, bySupport ?? Promise.resolve(null)])
+  if (found.error) throw new Error(`shows search failed: ${found.error.message}`)
+  if (supportFound?.error) {
+    // Remember, so a missing column costs one failed request, not one per search.
+    supportSearchAvailable = false
+    console.warn('support-act search is off until support_text exists:', supportFound.error.message)
   }
 
-  const { data, error } = await query
-  if (error) throw new Error(`shows search failed: ${error.message}`)
+  const merged = new Map<string, ShowRow>()
+  for (const row of [...(found.data ?? []), ...(supportFound?.error ? [] : supportFound?.data ?? [])]) merged.set(row.id, row)
+  const ordered = Array.from(merged.values())
+    .sort((a, b) => (b.show_date ?? '').localeCompare(a.show_date ?? '') || a.id.localeCompare(b.id))
 
-  const rows = (data ?? []).map(row => toShow(row, nearby?.centre))
-  if (!nearby) return rows
+  const rows = ordered.map(row => toShow(row, nearby?.centre))
+  if (!nearby) return rows.slice(0, limit)
 
   return rows
     .filter(show => show.distanceMiles != null && show.distanceMiles <= nearby.radiusMiles)
     .slice(0, limit)
 }
+
+// Flipped off the first time the support_text column turns out not to exist
+// (per server instance; a redeploy or cold start tries once more).
+let supportSearchAvailable = true
 
 export interface UpcomingPage {
   shows: Show[]
@@ -159,20 +268,35 @@ export interface UpcomingPage {
 // the last one this page used. Ordered by id as well as date because hundreds
 // of shows can share a date, and without a fixed order among them a row could
 // land on two pages or none.
+// The Upcoming window, narrowed by the Upcoming tab's date chips. `from` can
+// reach one day behind the server's UTC today and no further: "Tonight" is
+// the phone's date, which on a US evening is already yesterday in UTC.
+function upcomingBounds(from?: string, until?: string): { from: string; until: string } {
+  const yesterday = new Date()
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1)
+  const floor = yesterday.toISOString().slice(0, 10)
+  const ceiling = upcomingEndIso()
+  return {
+    from:  from ? (from < floor ? floor : from) : windowEndIso(),
+    until: until ? (until > ceiling ? ceiling : until) : ceiling,
+  }
+}
+
 export async function upcomingShows(
   keyword: string,
-  options: { limit: number; offset?: number; nearby?: NearbyFilter | null },
+  options: { limit: number; offset?: number; nearby?: NearbyFilter | null; from?: string; until?: string },
 ): Promise<UpcomingPage> {
   const { limit, offset = 0, nearby } = options
   const trimmed = escapeForOrFilter(keyword)
   const rowsToRead = nearby ? limit * NEARBY_OVERFETCH : limit
+  const bounds = upcomingBounds(options.from, options.until)
 
   let query = supabase
     .from('shows')
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     // Today counts: tonight's show is both loggable and still worth saving.
-    .gte('show_date', windowEndIso())
-    .lte('show_date', upcomingEndIso())
+    .gte('show_date', bounds.from)
+    .lte('show_date', bounds.until)
     .order('show_date', { ascending: true })
     .order('id', { ascending: true })
     .range(offset, offset + rowsToRead - 1)
@@ -183,7 +307,7 @@ export async function upcomingShows(
       .gte('lat', box.minLat).lte('lat', box.maxLat)
       .gte('lng', box.minLng).lte('lng', box.maxLng)
   }
-  if (trimmed) query = query.or(`artist.ilike.%${trimmed}%,venue.ilike.%${trimmed}%`)
+  for (const group of termFilters(trimmed)) query = query.or(group)
 
   const { data, error } = await query
   if (error) throw new Error(`upcoming shows failed: ${error.message}`)
@@ -203,6 +327,66 @@ export async function upcomingShows(
   // may have more beyond it, even if this page used every row it was given.
   const more = used < rows.length || rows.length === rowsToRead
   return { shows, next: more ? offset + used : null }
+}
+
+export interface FollowedVenue {
+  name:  string
+  city:  string
+  state: string
+}
+
+// Rows per followed name. A touring act has a few dozen dates a year and a
+// busy room a few hundred, and only the next month or so is usually asked for.
+const FOLLOWED_ROWS = 200
+
+// Upcoming shows by the artists and at the venues someone follows, soonest
+// first: the Upcoming tab's Following view. One read per name, matched
+// exactly (ignoring case) like the artist and venue pages, so following
+// "Turnstile" doesn't bring in a tribute act. An artist counts on the bill as
+// support too. Not paged: a follow list is short, and each read is bounded.
+export async function followedUpcoming(options: {
+  artists: string[]
+  venues:  FollowedVenue[]
+  from?:   string
+  until?:  string
+  nearby?: NearbyFilter | null
+}): Promise<Show[]> {
+  const { artists, venues, nearby } = options
+  const bounds = upcomingBounds(options.from, options.until)
+  const windowed = <T extends { gte: (c: string, v: string) => T; lte: (c: string, v: string) => T }>(q: T) =>
+    q.gte('show_date', bounds.from).lte('show_date', bounds.until)
+
+  const reads: PromiseLike<{ data: ShowRow[] | null; error: { message: string } | null }>[] = []
+  for (const artist of artists) {
+    const exact = exactPattern(artist)
+    if (!exact) continue
+    reads.push(windowed(supabase.from('shows').select(await showColumns()).ilike('artist', exact)).limit(FOLLOWED_ROWS))
+    // Same caveat as showsByArtist: a name with a comma or brace can't be
+    // matched inside the support array, so those only match as headliners.
+    if (!/[,{}"\\]/.test(artist)) {
+      reads.push(windowed(supabase.from('shows').select(await showColumns()).contains('support', [artist.trim()])).limit(FOLLOWED_ROWS))
+    }
+  }
+  for (const venue of venues) {
+    const exact = exactPattern(venue.name)
+    if (!exact) continue
+    let q = windowed(supabase.from('shows').select(await showColumns()).ilike('venue', exact))
+    if (venue.city) q = q.ilike('city', exactPattern(venue.city))
+    if (venue.state) q = q.eq('state', venue.state)
+    reads.push(q.limit(FOLLOWED_ROWS))
+  }
+
+  const results = await Promise.all(reads)
+  const byId = new Map<string, ShowRow>()
+  for (const { data, error } of results) {
+    if (error) { console.error('followed upcoming read failed:', error.message); continue }
+    for (const row of data ?? []) byId.set(row.id, row)
+  }
+
+  return Array.from(byId.values())
+    .sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? '') || a.id.localeCompare(b.id))
+    .map(row => toShow(row, nearby?.centre))
+    .filter(show => !nearby || (show.distanceMiles != null && show.distanceMiles <= nearby.radiusMiles))
 }
 
 // -- Global search, and the artist and venue pages --------------------------
@@ -272,8 +456,19 @@ export async function searchArtists(keyword: string, limit: number): Promise<Art
   for (const row of catalogue.data ?? []) add(row.artist, row.id, row.image_url)
   for (const row of logged.data ?? []) add(row.artist_name, row.artist_id, null)
 
-  return Array.from(found.values())
-    .map(artist => ({ name: artist.name, shows: artist.ids.size, imageUrl: artist.imageUrl, rank: matchRank(artist.name, keyword) }))
+  // The most-streamed artists and the big festivals' lineups are always an option, touring or not (see
+  // knownArtists.ts). One already found keeps its show count; one with nothing
+  // in the catalogue comes back with none.
+  const wanted = nameKey(trimmed)
+  const known = new Set(Array.from(found.keys()))
+  const listed = KNOWN_ARTISTS
+    .filter(name => !known.has(nameKey(name)) && nameKey(name).includes(wanted))
+    .map(name => ({ name, shows: 0, imageUrl: null as string | null, rank: matchRank(name, keyword) }))
+
+  return [
+    ...Array.from(found.values()).map(artist => ({ name: artist.name, shows: artist.ids.size, imageUrl: artist.imageUrl, rank: matchRank(artist.name, keyword) })),
+    ...listed,
+  ]
     .sort((a, b) => a.rank - b.rank || b.shows - a.shows || a.name.length - b.name.length)
     .slice(0, limit)
     .map(({ rank: _rank, ...artist }) => artist)
@@ -316,6 +511,18 @@ export async function searchVenues(keyword: string, limit: number): Promise<Venu
 // on the bill as support. The name match is exact (ignoring case), because
 // "Turnstile" and "Turnstile Tribute Band" are different pages.
 export async function showsByArtist(name: string): Promise<Show[]> {
+  return (await artistShowRows(name)).map(row => toShow(row))
+}
+
+// The same, for each of several artists at once: the Wrapped flow's lists
+// (app/api/wrapped/match). Keyed by the name as given. With `from`, each show
+// carries its distance from there, for the flow's Near me filter.
+export async function showsForArtists(names: string[], from?: Coords | null): Promise<Map<string, Show[]>> {
+  const found = await Promise.all(names.map(name => artistShowRows(name)))
+  return new Map(names.map((name, i) => [name, found[i].map(row => toShow(row, from ?? undefined))]))
+}
+
+async function artistShowRows(name: string): Promise<ShowRow[]> {
   const exact = exactPattern(name)
   if (!exact) return []
 
@@ -325,10 +532,10 @@ export async function showsByArtist(name: string): Promise<Show[]> {
   const supportable = !/[,{}"\\]/.test(name)
 
   const [headlining, supporting] = await Promise.all([
-    pageWindow(supabase.from('shows').select(SHOW_COLUMNS).ilike('artist', exact))
+    pageWindow(supabase.from('shows').select(await showColumns()).ilike('artist', exact))
       .order('show_date', { ascending: true }).order('id', { ascending: true }).limit(NAME_SAMPLE_ROWS),
     supportable
-      ? pageWindow(supabase.from('shows').select(SHOW_COLUMNS).contains('support', [name.trim()])).limit(200)
+      ? pageWindow(supabase.from('shows').select(await showColumns()).contains('support', [name.trim()])).limit(200)
       : Promise.resolve({ data: [] as ShowRow[], error: null }),
   ])
   if (headlining.error) throw new Error(`artist shows failed: ${headlining.error.message}`)
@@ -338,7 +545,6 @@ export async function showsByArtist(name: string): Promise<Show[]> {
   for (const row of [...(headlining.data ?? []), ...(supporting.data ?? [])]) byId.set(row.id, row)
   return Array.from(byId.values())
     .sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? ''))
-    .map(row => toShow(row))
 }
 
 // Every show the catalogue has at one venue, soonest first. `city` and
@@ -348,7 +554,7 @@ export async function showsAtVenue(venue: string, city?: string | null, state?: 
   const exact = exactPattern(venue)
   if (!exact) return []
 
-  let query = pageWindow(supabase.from('shows').select(SHOW_COLUMNS).ilike('venue', exact))
+  let query = pageWindow(supabase.from('shows').select(await showColumns()).ilike('venue', exact))
   if (city) query = query.ilike('city', exactPattern(city))
   if (state) query = query.eq('state', state)
 
@@ -449,7 +655,7 @@ export async function findCities(input: string): Promise<NamedPlace[]> {
 export async function festivalShows(idPrefix: string): Promise<Show[]> {
   const { data, error } = await supabase
     .from('shows')
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     .like('id', `${idPrefix}%`)
     .order('show_date', { ascending: true })
     .order('artist', { ascending: true })
@@ -473,6 +679,7 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
   if (shows.length === 0) return { upserted: 0, failed: 0 }
 
   const now = new Date().toISOString()
+  const withTickets = await hasTicketColumn()
   const rows = shows.map(s => ({
     id:           s.id,
     source:       'ticketmaster',
@@ -488,6 +695,7 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
     metro:        s.metro,
     image_url:    s.imageUrl,
     last_seen_at: now,
+    ...(withTickets ? { ticket_url: s.ticketUrl ?? null } : {}),
   }))
 
   let upserted = 0
@@ -530,16 +738,19 @@ export interface VenueShowRow {
   lng:       number | null
   metro:     string
   image_url: string | null
+  ticket_url: string | null
 }
 
 export async function upsertVenueShows(rows: VenueShowRow[]): Promise<UpsertResult> {
   const now = new Date().toISOString()
+  const withTickets = await hasTicketColumn()
   let upserted = 0
   let failed   = 0
 
   for (let i = 0; i < rows.length; i += UPSERT_BATCH_SIZE) {
-    const batch = rows.slice(i, i + UPSERT_BATCH_SIZE).map(row => ({
+    const batch = rows.slice(i, i + UPSERT_BATCH_SIZE).map(({ ticket_url, ...row }) => ({
       ...row,
+      ...(withTickets ? { ticket_url } : {}),
       source:       'venue',
       emoji:        '🎵',
       last_seen_at: now,
@@ -580,6 +791,57 @@ export async function catalogueShowsAtVenue(
   return (data ?? []) as { artist: string; show_date: string }[]
 }
 
+// Which of these venues already have music-category Ticketmaster shows in
+// the catalogue, as "<venue key>|<city key>|<state>". The unclassified sync
+// (app/api/cron/sync-unclassified) keeps an uncategorised event only at a
+// room like that, which is what separates a concert from a drive-in movie.
+export async function knownMusicVenues(venues: { venue: string; city: string; state: string }[]): Promise<Set<string>> {
+  const key = (v: { venue: string; city: string; state: string }) => `${nameKey(v.venue)}|${nameKey(v.city)}|${v.state}`
+  const names = Array.from(new Set(venues.map(v => v.venue)))
+  const known = new Set<string>()
+  // PostgREST puts `in` filters in the URL, so names go up in chunks, and
+  // Supabase answers at most 1,000 rows a request. A room has dozens to
+  // hundreds of Ticketmaster rows, so the old 80 names per request returned
+  // thousands and silently kept an arbitrary 1,000: every room whose rows
+  // fell outside them was judged "not a music venue" and its uncategorised
+  // concerts dropped. Small chunks, each read page by page until a page comes
+  // back short, make the answer complete.
+  const PAGE = 1000
+  for (let i = 0; i < names.length; i += 10) {
+    const chunk = names.slice(i, i + 10)
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('shows')
+        .select('venue, city, state')
+        .eq('source', 'ticketmaster')
+        .in('venue', chunk)
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (error) throw new Error(`music venue lookup failed: ${error.message}`)
+      for (const row of data ?? []) known.add(key(row))
+      if ((data ?? []).length < PAGE) break
+    }
+  }
+  return known
+}
+
+// Removes rows by id, for the shows Ticketmaster has said are cancelled.
+// Limited to one source so an id can never reach a user's hand-added row, and
+// chunked because the ids travel in the URL. Returns how many were deleted.
+export async function deleteShowsById(ids: string[], source: 'ticketmaster'): Promise<number> {
+  let removed = 0
+  for (let i = 0; i < ids.length; i += 100) {
+    const { count, error } = await supabaseAdmin()
+      .from('shows')
+      .delete({ count: 'exact' })
+      .eq('source', source)
+      .in('id', ids.slice(i, i + 100))
+    if (error) throw new Error(`removing cancelled shows failed: ${error.message}`)
+    removed += count ?? 0
+  }
+  return removed
+}
+
 // Drops shows more than a year old - only those, and this is the
 // load-bearing part of the whole feature.
 //
@@ -603,18 +865,60 @@ export async function catalogueShowsAtVenue(
 // filter, so they linger while staying invisible. Ticketmaster rarely omits
 // a date; worth its own sweep if user-submitted rows ever land without one.
 export async function prunePastShows(): Promise<number> {
-  const { count, error } = await supabaseAdmin()
+  const admin = supabaseAdmin()
+
+  // A row someone has logged is kept past the year, whatever its source.
+  // `logged_shows` carries its own artist, venue and date and never reads
+  // `shows` back, so this isn't needed for the log itself. It is needed for
+  // identity: once the row is gone, a late logger finds the same show again
+  // under a setlist.fm (or venue-site) id, and the two logs and their reviews
+  // end up on two different show pages. Those rows are few (only shows that
+  // somebody logged more than a year after they happened), so keeping them
+  // costs nothing; it also keeps the retention rule to "don't delete what a
+  // person has pointed at".
+  //
+  // Candidates are read first (a bounded batch per night; anything over it is
+  // simply picked up the next night), then checked against the logs in chunks,
+  // because the ids travel in the URL.
+  const BATCH = 2000
+  const { data: old, error: readError } = await admin
     .from('shows')
-    .delete({ count: 'exact' })
+    .select('id')
     .lt('show_date', retainStartIso())
     // Never a user submission. A Ticketmaster row can always be re-fetched
     // while it is still upcoming; a row somebody typed in by hand cannot be
     // recovered from anywhere, and it is very likely the only record of a gig
     // no aggregator carries. Keeping them is the entire point of having them.
     .neq('source', 'user')
+    .order('id')
+    .limit(BATCH)
+  if (readError) throw new Error(`shows prune failed: ${readError.message}`)
 
-  if (error) throw new Error(`shows prune failed: ${error.message}`)
-  return count ?? 0
+  const candidates = (old ?? []).map(row => row.id as string)
+  const logged = new Set<string>()
+  for (let i = 0; i < candidates.length; i += 100) {
+    const { data, error } = await admin
+      .from('logged_shows')
+      .select('artist_id')
+      .in('artist_id', candidates.slice(i, i + 100))
+    // If the logs can't be read, delete nothing rather than risk splitting a
+    // show: pruning is a tidy-up and tomorrow's run does it just as well.
+    if (error) throw new Error(`shows prune could not check logs: ${error.message}`)
+    for (const row of data ?? []) logged.add(row.artist_id as string)
+  }
+
+  const doomed = candidates.filter(id => !logged.has(id))
+  let removed = 0
+  for (let i = 0; i < doomed.length; i += 100) {
+    const { count, error } = await admin
+      .from('shows')
+      .delete({ count: 'exact' })
+      .in('id', doomed.slice(i, i + 100))
+      .neq('source', 'user')
+    if (error) throw new Error(`shows prune failed: ${error.message}`)
+    removed += count ?? 0
+  }
+  return removed
 }
 
 // -- User-submitted shows ----------------------------------------------------
@@ -678,15 +982,42 @@ export async function suggestValues(field: SuggestField, keyword: string, limit 
 // Every show already on a given date, for duplicate detection at submit time.
 // The date is exact where names are not, so it is the cheap way to narrow
 // before comparing artist and venue in JS.
-export async function showsOnDate(isoDate: string): Promise<Show[]> {
-  const { data, error } = await supabase
+export async function showsOnDate(isoDate: string, from?: Coords | null, state?: string): Promise<Show[]> {
+  let query = supabase
     .from('shows')
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     .eq('show_date', isoDate)
-    .limit(500)
+    .order('id')
+    .limit(1000)
+  // One state's night, when the caller knows it: the whole country's night
+  // can exceed the 1,000-row cap on a busy Friday, which would leave the
+  // duplicate check comparing against an arbitrary sample.
+  if (state) query = query.eq('state', state)
+  const { data, error } = await query
 
   if (error) throw new Error(`shows-on-date lookup failed: ${error.message}`)
-  return (data ?? []).map(row => toShow(row))
+  return (data ?? []).map(row => toShow(row, from ?? undefined))
+}
+
+// The shows on one date within a box around a point, for the photo finder.
+// showsOnDate reads the whole country's night, which the 1,000-row cap
+// truncates arbitrarily on a busy Friday (the catalogue holds about 400 shows
+// a day on average), so the right room could be missing before any distance
+// was computed. Filtering by the box in SQL keeps the answer to the handful of
+// rows that matter. Rows with no coordinates never match, as in Near me.
+export async function showsOnDateNear(isoDate: string, centre: Coords, miles: number): Promise<Show[]> {
+  const box = boundingBox(centre, miles)
+  const { data, error } = await supabase
+    .from('shows')
+    .select(await showColumns())
+    .eq('show_date', isoDate)
+    .gte('lat', box.minLat).lte('lat', box.maxLat)
+    .gte('lng', box.minLng).lte('lng', box.maxLng)
+    .order('id')
+    .limit(1000)
+
+  if (error) throw new Error(`shows-on-date lookup failed: ${error.message}`)
+  return (data ?? []).map(row => toShow(row, centre))
 }
 
 export interface UserShowInput {
@@ -696,6 +1027,9 @@ export interface UserShowInput {
   state:   string
   isoDate: string
   userId:  string
+  // Where the room is, when it can be worked out (see /api/shows/submit).
+  lat?:    number | null
+  lng?:    number | null
 }
 
 // Inserted through the service role, like every other write to this table.
@@ -714,11 +1048,14 @@ export async function insertUserShow(input: UserShowInput): Promise<Show> {
     state:        input.state,
     show_date:    input.isoDate,
     emoji:        '🎵',
-    // No coordinates: nothing here has been geocoded, and inventing a point
-    // would put the show into nearby searches it has no business being in.
-    // A null lat/lng already drops it from those - see lib/geo.ts.
-    lat:          null,
-    lng:          null,
+    // Only a point the catalogue already knows: the room's own coordinates
+    // from another show there, or failing that its city's centre (the same
+    // fallback Ticketmaster rows get). Nothing is geocoded, and with neither
+    // known it stays null, which drops it from nearby searches - see
+    // lib/geo.ts. Before this a hand-added show was never in Near me or the
+    // photo finder, though they are the shows no aggregator has.
+    lat:          input.lat ?? null,
+    lng:          input.lng ?? null,
     metro:        null,
     image_url:    null,
     submitted_by: input.userId,
@@ -728,9 +1065,51 @@ export async function insertUserShow(input: UserShowInput): Promise<Show> {
   const { data, error } = await supabaseAdmin()
     .from('shows')
     .insert(row)
-    .select(SHOW_COLUMNS)
+    .select(await showColumns())
     .single()
 
   if (error) throw new Error(`user show insert failed: ${error.message}`)
   return toShow(data as ShowRow)
+}
+
+// The cities the catalogue knows within `miles` of a point, nearest first:
+// there's no geocoder, so this is how a photo's coordinates become "Pasadena,
+// CA" for the setlist.fm lookup in /api/photos/match. Any row counts, past or
+// upcoming, since a venue's city doesn't change.
+export async function placesNear(centre: Coords, miles: number, limit = 3): Promise<{ city: string; state: string; distanceMiles: number }[]> {
+  const box = boundingBox(centre, miles)
+  const { data, error } = await supabase
+    .from('shows')
+    .select('city, state, lat, lng')
+    .gte('lat', box.minLat).lte('lat', box.maxLat)
+    .gte('lng', box.minLng).lte('lng', box.maxLng)
+    .limit(1000)
+  if (error) throw new Error(`places-near lookup failed: ${error.message}`)
+
+  const nearest = new Map<string, { city: string; state: string; distanceMiles: number }>()
+  for (const row of data ?? []) {
+    if (row.lat == null || row.lng == null || !row.city) continue
+    const distanceMiles = distanceInMiles(centre, { lat: row.lat, lng: row.lng })
+    if (distanceMiles > miles) continue
+    const key = `${nameKey(row.city)}|${row.state}`
+    const have = nearest.get(key)
+    if (!have || distanceMiles < have.distanceMiles) nearest.set(key, { city: row.city, state: row.state, distanceMiles })
+  }
+  return Array.from(nearest.values()).sort((a, b) => a.distanceMiles - b.distanceMiles).slice(0, limit)
+}
+
+// Where a venue is, from any catalogue row at that room (they all carry the
+// venue's coordinates), or null when the catalogue has never seen it.
+export async function venueCoords(venue: string, city: string, state: string): Promise<Coords | null> {
+  if (!venue.trim() || !city.trim()) return null
+  const { data } = await supabase
+    .from('shows')
+    .select('lat, lng')
+    .ilike('venue', exactPattern(venue))
+    .ilike('city', exactPattern(city))
+    .eq('state', state)
+    .not('lat', 'is', null)
+    .limit(1)
+  const row = data?.[0]
+  return row && row.lat != null && row.lng != null ? { lat: row.lat, lng: row.lng } : null
 }

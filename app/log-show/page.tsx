@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Lock, Plus, X } from 'lucide-react'
+import { Lock, Play, Plus, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { getFestival, hasDayOccurred, formatSetTime, LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { formatShowDate } from '@/lib/dates'
 import { computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { resolveMediaUrls } from '@/lib/media'
 import { FirstShowCelebration } from '@/components/FirstShowCelebration'
-import { BattleModeUnlockedModal } from '@/components/BattleModeUnlockedModal'
 import { useAuth } from '@/components/AuthProvider'
 import { ArtistPhoto, Card, Label, Place, Stars, btnPrimary, btnSecondary, headerClass } from '@/components/ui'
 import { SignUpSheet } from '@/components/SignUpSheet'
@@ -23,9 +22,15 @@ import {
 } from '@/lib/pendingLogs'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { useArtistImages } from '@/lib/useArtistImages'
+import { uploadShowMedia, type MediaResult, type MediaStage } from '@/lib/mediaUpload'
 
 const MAX_VIDEOS = 1
 const MAX_PHOTOS = 2
+const MAX_VIDEO_SECONDS = 30
+// Supabase Storage refuses any single file over 50 MB (its default upload
+// limit). Phones upload the original file, uncompressed: a 30s 1080p clip
+// is ~30 MB, but 4K runs ~3-7 MB a second, so it's caught here, on pick.
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
 
@@ -48,6 +53,10 @@ interface MediaItem {
   url:      string
   isVideo:  boolean
   file?:    File   // present only for newly-added, not-yet-uploaded items
+  // Where a new file is on its way up. It starts the moment the file is
+  // picked (when signed in), so it is usually done before Save is tapped.
+  stage?:   MediaStage | 'done' | 'failed'
+  upload?:  Promise<MediaResult>
 }
 
 function Star({ filled, size }: { filled: boolean; size: number }) {
@@ -111,10 +120,13 @@ function LogShowInner() {
   const venueParam     = searchParams.get('venue') ?? ''
   const showDateParam  = searchParams.get('showDate') ?? ''
   // Where to go once saved: a shared review this person came from ("Were
-  // you there? Rate it"), which then shows both ratings side by side. Only
-  // a path on this site is followed.
+  // you there? Rate it"), which then shows both ratings side by side, or
+  // the Feed or You, after Edit on one of their own logs (lib/editLog.ts).
+  // Only these paths on this site are followed.
   const returnToParam  = searchParams.get('returnTo')
-  const returnTo       = returnToParam && returnToParam.startsWith('/r/') ? returnToParam : null
+  const returnTo       = returnToParam && (returnToParam.startsWith('/r/') || returnToParam === '/feed' || returnToParam === '/profile')
+    ? returnToParam
+    : null
   // Ticketmaster's photo for a show picked in search; otherwise the artist's
   // photo from artist_images, if there is one.
   const imageParam     = searchParams.get('image')
@@ -219,7 +231,6 @@ function LogShowInner() {
   const [logged, setLogged]           = useState<{ username: string | null; score: number } | null>(null)
   const [sharing, setSharing]         = useState(false)
   const leave = useCallback(() => router.push('/feed'), [router])
-  const [battleUnlock, setBattleUnlock] = useState(false)
   const [signUpOpen, setSignUpOpen]     = useState(false)
 
   // Ratings, review and tags from a log that hasn't reached the server yet:
@@ -318,24 +329,56 @@ function LogShowInner() {
     let photoCount = media.filter(m => !m.isVideo).length
 
     const items: MediaItem[] = []
-    for (const file of Array.from(files)) {
-      const isVideo = file.type.startsWith('video/')
+    for (const picked of Array.from(files)) {
+      let file = picked
+      const isVideo = file.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(file.name)
       if (isVideo) {
-        if (videoCount >= MAX_VIDEOS) { alert(`You can only attach ${MAX_VIDEOS} video.`); continue }
+        // iOS hands over a video that is still backed by a temporary export,
+        // and it can be gone by the time Save uploads it (a black preview,
+        // then "didn't upload"). Copy it into memory now, so a clip that
+        // can't be read fails here, where the person can pick it again.
+        try {
+          const ext = (file.name.split('.').pop() || 'mp4').toLowerCase()
+          const type = file.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4')
+          file = new File([await file.arrayBuffer()], file.name, { type })
+        } catch {
+          alert("Couldn't read that video from your phone. Pick it again, or choose a different clip.")
+          continue
+        }
+      }
+      if (isVideo) {
+        if (videoCount >= MAX_VIDEOS) { alert(`You can only attach ${MAX_VIDEOS} video, plus up to ${MAX_PHOTOS} photos.`); continue }
         const duration = await getVideoDuration(file)
-        if (duration > 20) { alert('Videos must be 20 seconds or less.'); continue }
+        if (duration > MAX_VIDEO_SECONDS) { alert(`Videos must be ${MAX_VIDEO_SECONDS} seconds or less.`); continue }
+        if (file.size > MAX_UPLOAD_BYTES) { alert('That video is too large to upload. Try a shorter clip, or film in 1080p rather than 4K.'); continue }
         videoCount++
       } else {
-        if (photoCount >= MAX_PHOTOS) { alert(`You can only attach ${MAX_PHOTOS} photos.`); continue }
+        if (photoCount >= MAX_PHOTOS) { alert(`You can only attach ${MAX_PHOTOS} photos, plus ${MAX_VIDEOS} video.`); continue }
+        if (file.size > MAX_UPLOAD_BYTES) { alert('That photo is too large to upload.'); continue }
         photoCount++
       }
-      items.push({ url: URL.createObjectURL(file), isVideo, file })
+      const item: MediaItem = { url: URL.createObjectURL(file), isVideo, file }
+      if (user) {
+        item.stage = isVideo ? 'preparing' : 'uploading'
+        item.upload = uploadShowMedia(supabase, user.id, artistId, file, isVideo,
+          stage => setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage } : m))),
+        ).then(result => {
+          setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage: 'url' in result ? 'done' : 'failed' } : m)))
+          return result
+        })
+      }
+      items.push(item)
     }
     setMedia(prev => [...prev, ...items])
     e.target.value = ''
   }
 
   function removeMedia(index: number) {
+    // A file already on its way up that nobody wants any more: remove it
+    // from storage when it lands, so it isn't left behind.
+    void media[index]?.upload?.then(result => {
+      if ('path' in result) void supabase.storage.from('show-photos').remove([result.path])
+    })
     setMedia(prev => prev.filter((_, i) => i !== index))
   }
 
@@ -387,11 +430,14 @@ function LogShowInner() {
     // Queue the rating locally before anything else touches the network.
     // From this line on, the rating itself can't be lost to a dropped
     // connection — everything below is best-effort.
+    // Media already on the log stays; anything still to upload joins it once
+    // it lands (uploadMedia below), so this early save can't wipe it.
+    const keptMedia = media.filter(m => !m.file).map(m => m.url)
     enqueuePendingLog({
       ...draft,
       user_id:    userId,
-      photo_url:  null,
-      media_urls: null,
+      photo_url:  keptMedia[0] ?? null,
+      media_urls: keptMedia.length > 0 ? keptMedia : null,
       emoji:      deriveLegacyEmoji(score),
     }, tagIds)
     // Safely queued under a real account now, so a signed-out draft of it
@@ -410,47 +456,11 @@ function LogShowInner() {
       }
     }
 
-    // Best-effort media upload — if this fails, the rating above is already
-    // safe; the show just gets logged without its photo/video for now.
-    const mediaUrls: string[] = []
-    for (const item of media) {
-      if (item.file) {
-        try {
-          const ext = item.file.name.split('.').pop()
-          const path = `${userId}/${artistId}-${Date.now()}-${mediaUrls.length}.${ext}`
-          const { error: uploadError } = await timeQuery(`log-show:media-upload(${item.file.size}b)`, supabase.storage
-            .from('show-photos')
-            .upload(path, item.file, { upsert: true }))
-          if (uploadError) throw uploadError
-          const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
-          mediaUrls.push(urlData.publicUrl)
-        } catch {
-          // skip this item — logged without it, user can re-attach later
-        }
-      } else {
-        mediaUrls.push(item.url)
-      }
-    }
-    enqueuePendingLog({
-      ...draft,
-      user_id:    userId,
-      photo_url:  mediaUrls[0] ?? null,
-      media_urls: mediaUrls.length > 0 ? mediaUrls : null,
-      emoji:      deriveLegacyEmoji(score),
-    }, tagIds)
-
     let isFirstShow = false
-    let wasUnlocked = true
-    let priorCount = 0
     if (!existingId) {
       try {
-        const [{ count }, { data: profileBefore }] = await Promise.all([
-          timeQuery('log-show:count-logged_shows', supabase.from('logged_shows').select('id', { count: 'exact', head: true }).eq('user_id', userId)),
-          timeQuery('log-show:profiles', supabase.from('profiles').select('battle_mode_unlocked').eq('id', userId).single()),
-        ])
-        priorCount = count ?? 0
-        isFirstShow = priorCount === 0
-        wasUnlocked = profileBefore?.battle_mode_unlocked ?? true
+        const { count } = await timeQuery('log-show:count-logged_shows', supabase.from('logged_shows').select('id', { count: 'exact', head: true }).eq('user_id', userId))
+        isFirstShow = (count ?? 0) === 0
       } catch {
         isFirstShow = false
       }
@@ -461,15 +471,56 @@ function LogShowInner() {
     // this on the critical path; festival wifi is exactly the case this
     // queue exists for.
     void flushPendingLogs()
+    if (media.some(m => m.file)) void uploadMedia()
 
-    // Optimistic: this save is about to push shows_logged_count past the
-    // trigger's threshold, so we celebrate immediately from data already in
-    // hand rather than a round trip to confirm the server-side flip.
-    // Everywhere the feature actually gates on (Feed/Rankings cards) always
-    // reads the live battle_mode_unlocked value, so a rare desync here just
-    // means the celebration and the real unlock land a beat apart, not that
-    // the feature opens before it should.
-    const battleModeJustUnlocked = !existingId && !wasUnlocked && (priorCount + 1) >= 10
+    // The rating is queued; the video is the slow part (tens of megabytes
+    // over a phone connection), so it uploads after the screen has moved on
+    // and re-queues the log with its address once it lands. Waiting for it
+    // here is what made saving take forever.
+    async function uploadMedia() {
+      // Best-effort media upload — if this fails, the rating above is already
+      // safe; the show is logged without that photo/video, and they're told so
+      // before leaving this screen (they can attach it again by editing).
+      const mediaUrls: string[] = []
+      const failed: MediaItem[] = []
+      let failureReason = ''
+      for (const item of media) {
+        if (item.file) {
+          // Already under way since it was picked, unless they weren't signed
+          // in then.
+          const result = await (item.upload ?? uploadShowMedia(supabase, userId, artistId, item.file, item.isVideo))
+          if ('url' in result) {
+            mediaUrls.push(result.url)
+          } else {
+            console.error('log-show: media upload failed:', result.error)
+            failureReason = result.error
+            failed.push(item)
+          }
+        } else {
+          mediaUrls.push(item.url)
+        }
+      }
+      enqueuePendingLog({
+        ...draft,
+        user_id:    userId,
+        photo_url:  mediaUrls[0] ?? null,
+        media_urls: mediaUrls.length > 0 ? mediaUrls : null,
+        emoji:      deriveLegacyEmoji(score),
+      }, tagIds)
+
+      if (failed.length > 0) {
+        const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
+        alert(`Your rating is saved, but ${what} didn't upload${failureReason ? ` (${failureReason})` : ''}. Check your connection and add it again by editing this log.`)
+      }
+      void flushPendingLogs()
+    }
+
+
+    // The tenth log unlocks Battle Mode (a trigger flips
+    // profiles.battle_mode_unlocked), and nothing marks it here: a pop-up
+    // over the log people just saved read as a gate they had to deal with.
+    // The invitation is the card on Feed and Rankings
+    // (components/BattleModeCard.tsx), there when they next look.
 
     // Came from a friend's shared review: straight back to it, where both
     // ratings now sit side by side. Before any celebration, since a first
@@ -485,13 +536,6 @@ function LogShowInner() {
       setCelebration({ username: profileRow?.username ?? null })
       setSaving(false)
       timeMark('log-show:save total (first show)', saveStart)
-      return
-    }
-
-    if (battleModeJustUnlocked) {
-      setBattleUnlock(true)
-      setSaving(false)
-      timeMark('log-show:save total (battle unlock)', saveStart)
       return
     }
 
@@ -565,13 +609,23 @@ function LogShowInner() {
         <section className="space-y-1.5">
           <Label tone="ink">
             Photos &amp; video{' '}
-            <span className="normal-case tracking-normal font-medium text-ink-faint">· up to 1 video + 2 photos</span>
+            <span className="normal-case tracking-normal font-medium text-ink-faint">· 2 photos + 1 video</span>
           </Label>
           <div className="flex gap-2.5 overflow-x-auto pt-1.5 pr-1.5">
             {media.map((item, i) => (
               <div key={i} className="relative flex-shrink-0">
                 {item.isVideo ? (
-                  <video src={item.url} muted playsInline className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
+                  <div className="relative w-16 h-16 rounded-card border-1.5 border-ink overflow-hidden bg-ink/80">
+                    <video src={`${item.url}#t=0.1`} muted playsInline preload="metadata" className="block w-full h-full object-cover" />
+                    <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <Play className="w-5 h-5 text-white drop-shadow" fill="currentColor" />
+                    </span>
+                    {item.stage && (
+                      <span className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center font-mono text-[9px] font-bold uppercase tracking-label text-white">
+                        {item.stage === 'preparing' ? 'Preparing' : item.stage === 'uploading' ? 'Uploading' : item.stage === 'done' ? 'Ready' : 'Failed'}
+                      </span>
+                    )}
+                  </div>
                 ) : (
                   <img src={item.url} alt="" className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
                 )}
@@ -603,6 +657,9 @@ function LogShowInner() {
               </button>
             )}
           </div>
+          <p className="text-[11px] leading-snug text-ink-faint">
+            Add up to {MAX_PHOTOS} photos and {MAX_VIDEOS} video. Videos can be {MAX_VIDEO_SECONDS} seconds at most.
+          </p>
         </section>
 
         <WentWithField tagged={tagged} graph={graph} onAdd={addWentWith} onRemove={untag} />
@@ -666,9 +723,6 @@ function LogShowInner() {
           }}
           onClose={leave}
         />
-      )}
-      {battleUnlock && (
-        <BattleModeUnlockedModal onDismiss={() => { setBattleUnlock(false); router.push('/feed') }} />
       )}
     </div>
   )
