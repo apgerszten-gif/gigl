@@ -2,7 +2,7 @@
 
 // A Wrapped screenshot, ready to send: re-encoded as a JPEG no longer than
 // LONG_EDGE on its long side. A phone screenshot is 2-4MB; this is a few
-// hundred KB, which keeps two of them well under Vercel's 4.5MB request cap,
+// hundred KB, which keeps four of them well under Vercel's 4.5MB request cap,
 // and is about as large as Claude reads a picture anyway. Wrapped's lettering
 // is big, so nothing that matters is lost.
 const LONG_EDGE = 1568

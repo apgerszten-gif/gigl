@@ -4,15 +4,16 @@ import { useState } from 'react'
 import { Check, ImagePlus, Loader2, Plus, X } from 'lucide-react'
 import { CityPicker, placeName } from '@/components/CityPicker'
 import type { NamedPlace } from '@/lib/geo'
-import { ArtistPhoto, Card, Chip, DateTag, EmptyState, Label, Place, Stars, btnPrimary, btnQuiet, btnSecondary, fieldInput, headerClass, inputBox } from '@/components/ui'
+import { ArtistPhoto, Card, Chip, DateTag, EmptyState, Place, Segmented, Stars, btnPrimary, btnQuiet, btnSecondary, fieldInput, headerClass, inputBox } from '@/components/ui'
 import { UpcomingShowRows, type ListedShow, type RowText } from '@/components/ShowRows'
 import { computeShowScore } from '@/lib/rating'
 import type { GuestDraft } from '@/lib/pendingLogs'
-import type { WrappedArtist, WrappedCard, WrappedShow } from '@/lib/wrapped/types'
+import type { WrappedArtist, WrappedShow } from '@/lib/wrapped/types'
 
-// The full-screen steps of the Wrapped flow (components/wrapped/WrappedFlow.tsx):
-// checking the artists that were read, then the two lists of shows. They sit
-// over the Feed, under their own header, and the ✕ ends the flow.
+// The full-screen step of the Wrapped flow (components/wrapped/WrappedFlow.tsx):
+// the artists that were read, as chips to drop or put back, over the two
+// lists of shows. It sits over the Feed, under its own header, and the ✕
+// ends the flow.
 
 export function FlowScreen({ title, onClose, children, footer }: {
   // Text, or the logo on the share screen.
@@ -41,136 +42,6 @@ export function FlowScreen({ title, onClose, children, footer }: {
   )
 }
 
-// ── Check the artists ────────────────────────────────────────────────────────
-
-export interface ArtistCounts { upcoming: number; past: number }
-
-function countLine(counts: ArtistCounts, nearby: boolean): string {
-  const parts: string[] = []
-  if (counts.upcoming > 0) parts.push(`${counts.upcoming} coming up`)
-  if (counts.past > 0) parts.push(`${counts.past} past show${counts.past === 1 ? '' : 's'}`)
-  if (parts.length > 0) return parts.join(' · ')
-  return nearby ? 'Nothing near you right now' : 'No shows in Gigl right now'
-}
-
-export function CheckArtists({ artists, counts, ticked, photo, nearby, onToggle, onAddTyped, onAnother, adding, addNote }: {
-  artists:  WrappedArtist[]
-  counts:   Record<string, ArtistCounts>
-  ticked:   Set<string>
-  photo:    (name: string) => string | null
-  nearby:   boolean
-  onToggle: (name: string) => void
-  // Type in an artist the reading missed.
-  onAddTyped: (name: string) => Promise<void>
-  // Add another screenshot's artists to this list.
-  onAnother: () => void
-  adding:   boolean
-  // What happened to the last one typed ("Added Bon Iver", "Couldn't find...").
-  addNote:  string | null
-}) {
-  const [typed, setTyped] = useState('')
-  const groups: { from: WrappedCard; label: string }[] = [
-    { from: 'artists', label: 'From Top artists' },
-    { from: 'songs',   label: 'From Top songs' },
-    { from: 'typed',   label: 'Added by you' },
-  ]
-
-  return (
-    <>
-      <div>
-        <h2 className="font-display text-[24px] font-bold tracking-tight leading-tight">
-          We found {artists.length} artist{artists.length === 1 ? '' : 's'}<span className="text-accent">.</span>
-        </h2>
-        <p className="mt-1 text-[13px] leading-snug text-ink-muted">
-          We&apos;ll let you know about upcoming and past shows for everyone below.
-        </p>
-      </div>
-
-      {groups.map(group => {
-        const rows = artists.filter(a => a.from === group.from)
-        if (rows.length === 0) return null
-        return (
-          <section key={group.from} className="space-y-2">
-            <Label>{group.label}</Label>
-            <Card className="overflow-hidden">
-              {rows.map((artist, i) => {
-                const on = ticked.has(artist.name)
-                const sub = !artist.matched
-                  ? 'Not in Gigl yet'
-                  : artist.corrected
-                    ? null
-                    : countLine(counts[artist.name] ?? { upcoming: 0, past: 0 }, nearby)
-                return (
-                  <button
-                    key={`${artist.rank}-${artist.read}`}
-                    type="button"
-                    onClick={() => artist.matched && onToggle(artist.name)}
-                    disabled={!artist.matched}
-                    aria-pressed={on}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 text-left ${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}
-                  >
-                    <span className={`w-5 flex-shrink-0 text-right font-display text-[15px] font-bold text-accent ${on ? '' : 'opacity-40'}`}>{artist.rank}</span>
-                    <div className={on ? '' : 'opacity-40'}>
-                      <ArtistPhoto name={artist.name} src={artist.imageUrl ?? photo(artist.name)} className="w-10 h-10" iconSize={15} />
-                    </div>
-                    <div className={`flex-1 min-w-0 ${on ? '' : 'opacity-50'}`}>
-                      <h3 className="font-display text-[15px] font-bold leading-tight truncate">{artist.name}</h3>
-                      {artist.corrected ? (
-                        <p className="mt-0.5 text-[11px] text-ink-faint truncate">
-                          Read as <span className="line-through">{artist.read}</span>
-                          {' · '}<span className="text-accent">{countLine(counts[artist.name] ?? { upcoming: 0, past: 0 }, nearby)}</span>
-                        </p>
-                      ) : (
-                        <p className={`mt-0.5 text-[11px] truncate ${artist.matched ? 'text-accent' : 'text-ink-faint'}`}>{sub}</p>
-                      )}
-                    </div>
-                    <span className={`w-6 h-6 flex-shrink-0 rounded border-1.5 border-ink flex items-center justify-center ${on ? 'bg-accent text-cream' : 'bg-cream'}`}>
-                      {on && <Check className="w-4 h-4" strokeWidth={3} />}
-                    </span>
-                  </button>
-                )
-              })}
-            </Card>
-          </section>
-        )
-      })}
-
-      <section className="space-y-2">
-        <Label>Someone missing?</Label>
-        <form
-          onSubmit={e => {
-            e.preventDefault()
-            const name = typed.trim()
-            if (!name || adding) return
-            onAddTyped(name).then(() => setTyped(''))
-          }}
-          className="flex gap-2"
-        >
-          <label className={`${inputBox} flex-1 min-w-0 flex items-center px-3 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
-            <input
-              value={typed}
-              onChange={e => setTyped(e.target.value)}
-              placeholder="Type an artist"
-              enterKeyHint="done"
-              className={fieldInput}
-            />
-          </label>
-          <button type="submit" disabled={!typed.trim() || adding} className={`${btnSecondary} flex-shrink-0 gap-1 px-4 text-[11px]`}>
-            {adding ? <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2.5} /> : <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />}
-            Add
-          </button>
-        </form>
-        {addNote && <p className="text-[12px] leading-snug text-ink-muted">{addNote}</p>}
-
-        <button type="button" onClick={onAnother} disabled={adding} className={`${btnQuiet} w-full py-3 text-[12px]`}>
-          <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
-          Add another screenshot
-        </button>
-      </section>
-    </>
-  )
-}
-
 // ── The two lists ────────────────────────────────────────────────────────────
 
 export type ResultsTab = 'upcoming' | 'past'
@@ -180,6 +51,7 @@ export type PlaceFilter = 'near' | 'anywhere'
 
 export function WrappedResults({
   tab, onTab, place, onPlace, radiusMiles, canFilterNearby, city, onPickCity, onClearCity, hasDeviceLocation,
+  artists, ticked, onToggle, onAddTyped, adding, addNote, onAnother,
   artistCount, upcoming, past, rankOf, photo,
   savedIds, onToggleSave, logs, onLog,
   following, onFollowAll,
@@ -195,6 +67,18 @@ export function WrappedResults({
   onPickCity:   (city: NamedPlace) => void
   onClearCity:  () => void
   hasDeviceLocation: boolean
+  // Everyone read off the screenshots (or typed), and which of them are kept.
+  artists:      WrappedArtist[]
+  ticked:       Set<string>
+  onToggle:     (name: string) => void
+  // Type in an artist the reading missed.
+  onAddTyped:   (name: string) => Promise<void>
+  adding:       boolean
+  // What happened to the last one typed ("Added Bon Iver", "Couldn't find...").
+  addNote:      string | null
+  // Add another screenshot's artists to this list.
+  onAnother:    () => void
+  // Kept artists Gigl has shows for, for Follow all.
   artistCount:  number
   upcoming:     WrappedShow[]
   past:         WrappedShow[]
@@ -219,20 +103,37 @@ export function WrappedResults({
   }
 
   const byId = new Map(upcoming.map(s => [s.id, s]))
+  const kept = artists.filter(a => ticked.has(a.name)).length
 
   return (
     <>
       <div>
-        <Label tone="accent">Step {tab === 'upcoming' ? 1 : 2} of 2</Label>
-        <h2 className="mt-1 font-display text-[24px] font-bold tracking-tight leading-tight">
-          {tab === 'upcoming' ? 'Coming up' : 'Were you there?'}<span className="text-accent">.</span>
+        <h2 className="font-display text-[24px] font-bold tracking-tight leading-tight">
+          We found {kept} artist{kept === 1 ? '' : 's'}<span className="text-accent">.</span>
         </h2>
-        {tab === 'upcoming' && (
-          <p className="mt-1 text-[13px] leading-snug text-ink-muted">
-            {`${upcoming.length} upcoming show${upcoming.length === 1 ? '' : 's'} by your ${artistCount} artists. Save the ones you want to go to.`}
-          </p>
-        )}
+        <p className="mt-1 text-[13px] leading-snug text-ink-muted">
+          Tap ✕ on anyone we got wrong. Their shows drop out below.
+        </p>
       </div>
+
+      <ArtistChips
+        artists={artists}
+        ticked={ticked}
+        onToggle={onToggle}
+        onAddTyped={onAddTyped}
+        adding={adding}
+        addNote={addNote}
+        onAnother={onAnother}
+      />
+
+      <Segmented
+        options={[
+          { value: 'upcoming', label: `Coming up · ${upcoming.length}` },
+          { value: 'past',     label: `Were you there · ${past.length}` },
+        ]}
+        value={tab}
+        onChange={onTab}
+      />
 
       <PlaceChips
         place={place}
@@ -323,6 +224,78 @@ export function WrappedResults({
   )
 }
 
+// The artists that were read, as chips: ✕ drops one (and its shows), and a
+// dropped one stays, struck through, to tap back. "Add artist" types in one
+// the reading missed; "Screenshot" adds another screenshot's.
+function ArtistChips({ artists, ticked, onToggle, onAddTyped, adding, addNote, onAnother }: {
+  artists: WrappedArtist[]; ticked: Set<string>; onToggle: (name: string) => void
+  onAddTyped: (name: string) => Promise<void>; adding: boolean; addNote: string | null; onAnother: () => void
+}) {
+  const [typing, setTyping] = useState(false)
+  const [typed, setTyped] = useState('')
+  const extra = 'inline-flex items-center gap-1 h-8 px-3 rounded-full border border-dashed border-ink/35 text-[12px] font-semibold text-ink-muted whitespace-nowrap'
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {artists.map(artist => {
+          const on = ticked.has(artist.name)
+          return (
+            <button
+              key={`${artist.rank}-${artist.read}`}
+              type="button"
+              onClick={() => onToggle(artist.name)}
+              aria-pressed={on}
+              aria-label={on ? `Remove ${artist.name}` : `Put ${artist.name} back`}
+              className={`inline-flex items-center gap-1.5 h-8 pl-3 pr-2.5 rounded-full border text-[12px] font-semibold whitespace-nowrap ${
+                on ? 'bg-accent/15 border-accent text-accent-light' : 'border-ink/25 text-ink-faint'
+              }`}
+            >
+              <span className={on ? '' : 'line-through'}>{artist.name}</span>
+              {on ? <X className="w-3 h-3" strokeWidth={3} /> : <Plus className="w-3 h-3" strokeWidth={3} />}
+            </button>
+          )
+        })}
+        <button type="button" onClick={() => setTyping(t => !t)} aria-expanded={typing} className={extra}>
+          <Plus className="w-3 h-3" strokeWidth={2.5} />Add artist
+        </button>
+        <button type="button" onClick={onAnother} disabled={adding} className={extra}>
+          <ImagePlus className="w-3.5 h-3.5" strokeWidth={2} />Screenshot
+        </button>
+      </div>
+
+      {typing && (
+        <form
+          onSubmit={e => {
+            e.preventDefault()
+            const name = typed.trim()
+            if (!name || adding) return
+            onAddTyped(name).then(() => setTyped(''))
+          }}
+          className="flex gap-2"
+        >
+          <label className={`${inputBox} flex-1 min-w-0 flex items-center px-3 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
+            <input
+              value={typed}
+              onChange={e => setTyped(e.target.value)}
+              placeholder="Type an artist"
+              aria-label="Type an artist"
+              enterKeyHint="done"
+              autoFocus
+              className={fieldInput}
+            />
+          </label>
+          <button type="submit" disabled={!typed.trim() || adding} className={`${btnSecondary} flex-shrink-0 gap-1 px-4 text-[11px]`}>
+            {adding ? <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2.5} /> : <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />}
+            Add
+          </button>
+        </form>
+      )}
+      {addNote && <p className="text-[12px] leading-snug text-ink-muted">{addNote}</p>}
+    </div>
+  )
+}
+
 function PlaceChips({ place, onPlace, radiusMiles, canFilterNearby, city, onPickCity, onClearCity, hasDeviceLocation }: {
   place: PlaceFilter; onPlace: (place: PlaceFilter) => void; radiusMiles: number; canFilterNearby: boolean
   city: NamedPlace | null; onPickCity: (city: NamedPlace) => void; onClearCity: () => void; hasDeviceLocation: boolean
@@ -361,16 +334,14 @@ function PlaceChips({ place, onPlace, radiusMiles, canFilterNearby, city, onPick
   )
 }
 
-// The footer of the two result steps: Next from Coming up, then Done after
-// Were you there? (with a way back).
-export function ResultsFooter({ tab, signedIn, loggedCount, pastCount, onNext, onBack, onDone }: {
-  tab:         ResultsTab
-  signedIn:    boolean
-  loggedCount: number
-  pastCount:   number
-  onNext:      () => void
-  onBack:      () => void
-  onDone:      () => void
+// The footer of the results: Next takes Coming up to Were you there? (the
+// tab does too), and there Share (the story card) or Done finishes it.
+export function ResultsFooter({ tab, signedIn, onNext, onShare, onDone }: {
+  tab:      ResultsTab
+  signedIn: boolean
+  onNext:   () => void
+  onShare:  () => void
+  onDone:   () => void
 }) {
   if (tab === 'upcoming') {
     return (
@@ -381,12 +352,15 @@ export function ResultsFooter({ tab, signedIn, loggedCount, pastCount, onNext, o
   }
   return (
     <>
-      <button type="button" onClick={onDone} className={`${btnPrimary} w-full py-4 text-xs`}>
-        {loggedCount === 0 && pastCount > 0 ? 'Skip and finish' : 'Done'}
-      </button>
-      <button type="button" onClick={onBack} className="w-full mt-2 py-1 text-[12px] font-semibold text-ink-muted">Back</button>
+      <div className="flex gap-2">
+        {/* An outlined button, on the page's colour so the list doesn't show through it. */}
+        <span className="flex-1 rounded-full bg-paper">
+          <button type="button" onClick={onShare} className={`${btnSecondary} w-full py-4 text-xs`}>Share</button>
+        </span>
+        <button type="button" onClick={onDone} className={`${btnPrimary} flex-[2] py-4 text-xs`}>Done</button>
+      </div>
       {!signedIn && (
-        <p className="text-center text-[11px] text-ink-faint">Next, your phone number, to keep your logs and saves.</p>
+        <p className="mt-2 text-center text-[11px] text-ink-faint">Next, your phone number, to keep your logs and saves.</p>
       )}
     </>
   )

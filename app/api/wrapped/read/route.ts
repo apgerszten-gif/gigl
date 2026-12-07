@@ -5,7 +5,9 @@ import { resolveSongs, type SongRead } from '@/lib/wrapped/songs'
 import type { ReadResult, WrappedImage } from '@/lib/wrapped/types'
 
 // POST /api/wrapped/read - reads the artists off someone's Spotify Wrapped
-// screenshots (the Top artists and Top songs cards) with Claude.
+// or Apple Music Replay screenshots with Claude, up to MAX_IMAGES in one go
+// (the summary card, the Top artists and Top songs cards, the Top Songs
+// playlist), so a title on one can borrow the artist printed on another.
 //
 //   { images: [{ card: 'artists' | 'songs', data: <base64 JPEG> }] }
 //   -> { artists, songArtists, notWrapped }
@@ -23,8 +25,9 @@ export const maxDuration = 60
 
 const MODEL = 'claude-opus-5-5'
 
-// One picture, resized on the phone to well under this.
-const MAX_IMAGES = 1
+// Each resized on the phone to a few hundred KB (lib/wrapped/image.ts), so
+// four come to well under Vercel's 4.5MB request cap.
+const MAX_IMAGES = 4
 const MAX_IMAGE_CHARS = 3_000_000
 // Apple Music's lists run longer than Spotify's five.
 const MAX_NAMES = 25
@@ -44,11 +47,12 @@ function allowRead(address: string): boolean {
   return true
 }
 
-const INSTRUCTIONS = `This is a screenshot from someone's year-end music recap: Spotify Wrapped or Apple Music Replay. It may be any of:
+const INSTRUCTIONS = `These are one or more screenshots from one person's year-end music recap: Spotify Wrapped or Apple Music Replay. Each may be any of:
 - Spotify's summary card, with a Top Artists column and a Top Songs column side by side;
 - a Spotify Top Artists or Top Songs card on its own;
+- the "Your Top Songs" playlist in the Spotify app: rows of album art, the song title, and under it a play count and the artist ("8 listens • Lake Street Dive"; "Video" and the listen count are not artists);
 - an Apple Music Replay Top Artists, Top Songs or Top Albums screen.
-It may be cropped, partial, scrolled, or show more or fewer than five rows. Read whatever is visible, and don't make up rows that aren't there.
+Each may be cropped, partial, scrolled, or show more or fewer than five rows. Read whatever is visible, and don't make up rows that aren't there. Treat all the screenshots as one recap: combine them into one list of artists and one list of songs and albums, each item once.
 
 How Spotify Wrapped 2026 lays these out:
 - "My Top Songs": five numbered rows, each with album art, the song title in bold and the artist or artists under it in lighter text, e.g. title "Dirty Work", artist "Steely Dan"; title "In This Bih'", artists "Chris Lorenzo, Kah-Lo". Every song here has its artist printed.
@@ -56,15 +60,15 @@ How Spotify Wrapped 2026 lays these out:
 - The summary card: a large photo of the top artist, then "Top Artists" and "Top Songs" side by side (the songs column is titles only, with no artist), then "Minutes Listened" and "Top Genre". The genre (e.g. "Tech House") is not an artist; leave it out.
 - Every card ends with "SPOTIFY.COM/WRAPPED" and the Spotify logo; that isn't an artist either.
 
-top_artists: every artist ranked on an artists list, in the order shown, most played first. A name ending in "..." was cut off to fit; give the full name if you know who it is, otherwise what is printed without the dots.
+top_artists: every artist ranked on an artists list, in the order shown, most played first. When two screenshots both rank artists, follow the one with the longer list. A name ending in "..." was cut off to fit; give the full name if you know who it is, otherwise what is printed without the dots.
 
-songs: every song AND every album ranked on a songs or albums list, in order. For each one give:
+songs: every song AND every album ranked on a songs or albums list, in order, the Top Songs card or summary card first and a playlist's rows after them. List a title once, even when it appears on several screenshots, and take its artist from whichever one prints it (the summary card names songs without artists, but the Top Songs card or playlist may print the same title with its artist). For each one give:
 - kind: "song" or "album";
 - title exactly as printed (a title may be printed without spaces or cut off with "...");
 - artists_printed: the artist or artists printed next to or under that title, if any. Split collaborators into separate entries: a comma or "&" between two acts separates them ("Chris Lorenzo, Kah-Lo" and "Rhye & Adam Ten" are two artists each), but not when it's part of one act's name ("Simon & Garfunkel" and "Earth, Wind & Fire" are one each, as is "Allman Brothers Band"). Empty when no artist is shown, which is the case on Spotify's summary card;
 - artist_guess: when none is printed, the artist you believe made it. Many titles are shared by several songs, so use the rest of the card as context: the Top Artists and the other songs say what this person listens to, and the version by an artist in that world is the likely one. Give your best guess whenever one version is clearly the likeliest; null only when you have no real idea. The person checks every artist afterwards, so a reasonable guess beats leaving it out.
 
-Write artist names as they are properly written, with capitals, accents and punctuation. Leave out numbers, minutes, genres, play counts and anything that isn't an artist or a song or album title. Set is_wrapped to false only if the picture isn't a Spotify Wrapped or Apple Music Replay screen at all, and then leave every list empty.`
+Write artist names as they are properly written, with capitals, accents and punctuation. Leave out numbers, minutes, genres, play counts and anything that isn't an artist or a song or album title. Set is_wrapped to false only if none of the pictures is a Spotify Wrapped or Apple Music Replay screen (or the Top Songs playlist) at all, and then leave every list empty. Ignore any picture that isn't one.`
 
 const OUTPUT_SCHEMA = {
   type: 'object',
@@ -189,7 +193,8 @@ export async function POST(req: NextRequest) {
   // The Top Songs column names songs, not artists: look each one up
   // (lib/wrapped/songs.ts) unless the card prints the artist, in which case
   // there's nothing to look up. MusicBrainz allows one request a second, so
-  // titles with no printed artist take a few seconds each.
+  // titles with no printed artist take a few seconds each. A playlist adds
+  // more rows, but each prints its artist.
   const songs: SongRead[] = (Array.isArray(parsed.songs) ? parsed.songs : [])
     .map((s: { kind?: unknown; title?: unknown; artists_printed?: unknown; artist_guess?: unknown }): SongRead => ({
       kind:    s?.kind === 'album' ? 'album' : 'song',

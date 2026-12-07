@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Label } from '@/components/ui'
+import { Check } from 'lucide-react'
+import { Chip, Label } from '@/components/ui'
 
 // What shows while a Wrapped screenshot is being read and matched, which takes
 // ten seconds or more: stick figures dancing across a little stage and a line
@@ -52,7 +53,10 @@ const CAST: { dance: Dance; colour: string; toLeft: boolean; seconds: number; of
 
 const LINE_MS = 2400
 
-export function WrappedLoading() {
+// `label` says what's happening ("Reading 3 screenshots"); `found` is how
+// many artists the reading turned up, once it has, while their shows are
+// looked up.
+export function WrappedLoading({ label = 'Reading your Wrapped', found = null }: { label?: string; found?: number | null }) {
   const [step, setStep] = useState(0)
 
   useEffect(() => {
@@ -86,7 +90,14 @@ export function WrappedLoading() {
         {line}<span className="text-accent">.</span>
       </p>
 
-      <Label className="mt-2">Reading your Wrapped</Label>
+      <Label className="mt-2">{label}</Label>
+
+      {found != null && (
+        <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+          <Chip active><Check className="w-3 h-3" strokeWidth={3} />{found} artist{found === 1 ? '' : 's'} found</Chip>
+          <Chip>Looking for shows…</Chip>
+        </div>
+      )}
     </div>
   )
 }

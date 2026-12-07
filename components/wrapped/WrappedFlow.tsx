@@ -18,19 +18,21 @@ import { readWrappedArtists, saveWrappedArtists } from '@/lib/wrapped/artists'
 import type { WrappedPopupSetting } from '@/lib/wrapped/popup'
 import { markStashDone, queueLog, readStash, stashFollows, stashLog, stashSave, stashUnsave } from '@/lib/wrapped/stash'
 import type { MatchResult, ReadResult, WrappedName, WrappedShow } from '@/lib/wrapped/types'
-import { WrappedPopup } from './WrappedPopup'
-import { WrappedUpload } from './WrappedUpload'
+import { MAX_SCREENSHOTS, WrappedUpload } from './WrappedUpload'
 import { WrappedLogSheet } from './WrappedLogSheet'
 import { WrappedShare } from './WrappedShare'
 import { MAX_REST, MAX_SHOWS, type ShareCardData } from '@/lib/wrapped/shareCard'
 import { computeShowScore } from '@/lib/rating'
-import { CheckArtists, FlowScreen, ResultsFooter, WrappedResults, type ArtistCounts, type PlaceFilter, type ResultsTab } from './WrappedScreens'
-import { btnPrimary } from '@/components/ui'
+import { FlowScreen, ResultsFooter, WrappedResults, type PlaceFilter, type ResultsTab } from './WrappedScreens'
 
 // "Your top artists, live": the Wrapped popup and everything behind it,
 // mounted on the Feed (where gigl.space lands).
 //
-//   popup -> add screenshots -> check the artists -> results -> Done
+//   add screenshots (or type names) -> reading -> results -> Share or Done
+//
+// The first sheet is the popup: up to four screenshots read in one go, with
+// faded examples of what to add. The results put the artists that were read
+// on top as chips to drop or put back, over Coming up and Were you there?.
 //
 // While it's switched on in /admin it opens on every visit and after every
 // sign-in until the person finishes it (lib/wrapped/settings.ts), for members
@@ -43,7 +45,7 @@ import { btnPrimary } from '@/components/ui'
 // ?wrapped=1 on the Feed opens it regardless of the switch, for trying it
 // out on a preview before it's live.
 
-type Stage = 'closed' | 'popup' | 'upload' | 'check' | 'results' | 'share'
+type Stage = 'closed' | 'add' | 'results' | 'share'
 
 export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const router = useRouter()
@@ -51,8 +53,13 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   const signedIn = !!user
 
   const [stage, setStage] = useState<Stage>('closed')
-  const [image, setImage] = useState<PreparedImage | null>(null)
+  const [images, setImages] = useState<PreparedImage[]>([])
+  // Names typed on the first sheet instead of (or as well as) screenshots.
+  const [typedNames, setTypedNames] = useState<string[]>([])
   const [reading, setReading] = useState(false)
+  const [readingLabel, setReadingLabel] = useState('Reading your Wrapped')
+  // How many artists the reading found, shown while their shows are looked up.
+  const [found, setFound] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [names, setNames] = useState<WrappedName[]>([])
   const [baseMatch, setMatch] = useState<MatchResult | null>(null)
@@ -91,7 +98,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     const param = new URLSearchParams(window.location.search).get('wrapped')
     if (param === '1') {
       fetchWrappedPopup().then(setSetting)
-      setStage(s => (s === 'closed' ? 'popup' : s))
+      setStage(s => (s === 'closed' ? 'add' : s))
       return
     }
     // "Open" on the Your Wrapped card (You): straight back to the lists made
@@ -111,7 +118,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
       if (new URLSearchParams(window.location.search).has('review')) return
       markShownThisVisit(next, user)
       recordWrappedStep('seen')
-      setStage(s => (s === 'closed' ? 'popup' : s))
+      setStage(s => (s === 'closed' ? 'add' : s))
     })
     return () => { live = false }
   // Once per sign-in state, not on every change to the user object.
@@ -135,17 +142,36 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
 
   // ── Screenshots ──────────────────────────────────────────────────────────
 
-  async function pick(file: File) {
+  async function pick(files: File[]) {
     setError(null)
-    try {
-      const prepared = await prepareScreenshot(file)
-      setImage(prev => {
-        if (prev) URL.revokeObjectURL(prev.preview)
-        return prepared
-      })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't open that picture.")
+    const room = MAX_SCREENSHOTS - images.length
+    const taken = files.slice(0, Math.max(0, room))
+    const prepared: PreparedImage[] = []
+    for (const file of taken) {
+      try {
+        prepared.push(await prepareScreenshot(file))
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn't open that picture.")
+      }
     }
+    if (files.length > room) setError(`Up to ${MAX_SCREENSHOTS} at a time, so we took the first ${room === 1 ? 'one' : room}.`)
+    setImages(prev => [...prev, ...prepared].slice(0, MAX_SCREENSHOTS))
+  }
+
+  function removeImage(index: number) {
+    setImages(prev => {
+      const gone = prev[index]
+      if (gone) URL.revokeObjectURL(gone.preview)
+      return prev.filter((_, i) => i !== index)
+    })
+  }
+
+  function clearImages() {
+    setImages(prev => { prev.forEach(img => URL.revokeObjectURL(img.preview)); return [] })
+  }
+
+  function addTypedName(name: string) {
+    setTypedNames(prev => (prev.some(n => nameKey(n) === nameKey(name)) || prev.length >= 30 ? prev : [...prev, name]))
   }
 
   // Distances are measured from the city they picked, else their location.
@@ -186,7 +212,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     const add = await postMatch(fresh, origin)
     setMatch(prev => (prev ? mergeMatch(prev, add) : add))
     setNames(prev => [...prev, ...fresh])
-    setTicked(prev => new Set([...Array.from(prev), ...add.artists.filter(a => a.matched).map(a => a.name)]))
+    setTicked(prev => new Set([...Array.from(prev), ...add.artists.map(a => a.name)]))
   }
 
   // An artist the reading missed, typed in by the person.
@@ -217,43 +243,61 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
   }
 
   async function read() {
-    if (!image) return
+    if (images.length === 0 && typedNames.length === 0) return
     setReading(true)
+    setFound(null)
     setError(null)
+    setReadingLabel(images.length > 0
+      ? `Reading ${images.length} screenshot${images.length === 1 ? '' : 's'}`
+      : 'Looking for shows')
     try {
-      const res = await fetch('/api/wrapped/read', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ images: [{ data: image.data }] }),
-      })
-      const body = await res.json().catch(() => null) as (ReadResult & { error?: string }) | null
-      if (!res.ok || !body) throw new Error(body?.error ?? "Couldn't read those screenshots. Try again.")
-
-      const list: WrappedName[] = [
-        ...body.artists.map(name => ({ name, from: 'artists' as const })),
-        ...body.songArtists.map(name => ({ name, from: 'songs' as const })),
-      ]
+      const list: WrappedName[] = []
+      let notWrapped = false
+      if (images.length > 0) {
+        const res = await fetch('/api/wrapped/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ images: images.map(img => ({ data: img.data })) }),
+        })
+        const body = await res.json().catch(() => null) as (ReadResult & { error?: string }) | null
+        if (!res.ok || !body) {
+          throw new Error(body?.error ?? (res.status === 413 ? 'Those screenshots are too big to send together. Try fewer.' : "Couldn't read those screenshots. Try again."))
+        }
+        list.push(
+          ...body.artists.map(name => ({ name, from: 'artists' as const })),
+          ...body.songArtists.map(name => ({ name, from: 'songs' as const })),
+        )
+        notWrapped = body.notWrapped
+      }
+      const have = new Set(list.map(n => nameKey(n.name)))
+      for (const name of typedNames) {
+        if (!have.has(nameKey(name))) list.push({ name, from: 'typed' })
+      }
       if (list.length === 0) {
-        throw new Error(body.notWrapped
+        throw new Error(notWrapped
           ? "That doesn't look like a Spotify Wrapped or Apple Music Replay screen. Screenshot your top artists, songs or albums, then add it here."
           : "Couldn't find any artists' names in those. Try a clearer screenshot.")
       }
 
+      setFound(list.length)
       recordWrappedStep('added')
       if (match) {
         // Another screenshot, added to the list already made.
         await addNames(list)
-        setImage(null)
-        setStage('check')
+        clearImages()
+        setStage('results')
         return
       }
       const result = await postMatch(list, origin)
       setMatch(result)
       setMatchedFor(originKey)
       setNames(list)
-      setTicked(new Set(result.artists.filter(a => a.matched).map(a => a.name)))
+      setTicked(new Set(result.artists.map(a => a.name)))
       setPlace(origin ? 'near' : 'anywhere')
-      setStage('check')
+      setTab('upcoming')
+      clearImages()
+      setTypedNames([])
+      setStage('results')
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't read those screenshots. Try again.")
     } finally {
@@ -310,29 +354,14 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     || (show.distanceMiles != null && show.distanceMiles <= nearby.radiusMiles)
   ), [place, canFilterNearby, nearby.radiusMiles])
 
-  const counts = useMemo(() => {
-    const out: Record<string, ArtistCounts> = {}
-    for (const show of match?.upcoming ?? []) {
-      if (!inPlace(show)) continue
-      out[show.wrappedArtist] ??= { upcoming: 0, past: 0 }
-      out[show.wrappedArtist].upcoming += 1
-    }
-    for (const show of match?.past ?? []) {
-      if (!inPlace(show)) continue
-      out[show.wrappedArtist] ??= { upcoming: 0, past: 0 }
-      out[show.wrappedArtist].past += 1
-    }
-    return out
-  }, [match, inPlace])
-
   const upcoming = useMemo(() => (match?.upcoming ?? []).filter(s => ticked.has(s.wrappedArtist) && inPlace(s)), [match, ticked, inPlace])
   const past = useMemo(() => (match?.past ?? []).filter(s => ticked.has(s.wrappedArtist) && inPlace(s)), [match, ticked, inPlace])
   const tickedArtists = useMemo(() => (match?.artists ?? []).filter(a => a.matched && ticked.has(a.name)), [match, ticked])
   // What the story card and the You card list: every artist on their Wrapped
-  // in its order, less any they unticked. One Gigl has no shows for (Steely
+  // in its order, less any they dropped. One Gigl has no shows for (Steely
   // Dan, Grateful Dead) still belongs in their top five; it just shows as not
   // seen live.
-  const wrappedArtists = useMemo(() => (match?.artists ?? []).filter(a => !a.matched || ticked.has(a.name)), [match, ticked])
+  const wrappedArtists = useMemo(() => (match?.artists ?? []).filter(a => ticked.has(a.name)), [match, ticked])
 
   // The artists they kept, remembered whenever the lists are showing, for the
   // Your Wrapped card on You (lib/wrapped/artists.ts).
@@ -353,9 +382,11 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     // the newer one (the save below runs whenever the lists show).
     const fresh = user ? (await createClient().auth.getUser().catch(() => null))?.data.user ?? user : null
     const saved = readWrappedArtists(fresh)
-    if (!saved) { setStage('popup'); return }
+    if (!saved) { setStage('add'); return }
     const list: WrappedName[] = saved.artists.map(a => ({ name: a.name, from: a.from }))
-    setStage('upload')
+    setStage('add')
+    setReadingLabel('Looking for your shows')
+    setFound(null)
     setReading(true)
     setError(null)
     try {
@@ -363,7 +394,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
       setMatch(result)
       setMatchedFor(originKey)
       setNames(list)
-      setTicked(new Set(result.artists.filter(a => a.matched).map(a => a.name)))
+      setTicked(new Set(result.artists.map(a => a.name)))
       setPlace(origin ? 'near' : 'anywhere')
       setTab('upcoming')
       setStage('results')
@@ -497,12 +528,22 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     }
   }, [match, logs, ticked, wrappedArtists])
 
-  function done() {
-    // Finished: it stops coming back this season (on this phone, and on the
-    // account for a member; a guest's is copied on after sign-up).
+  // Finished, by Share or Done: it stops coming back this season (on this
+  // phone, and on the account for a member; a guest's is copied on after
+  // sign-up).
+  function markFinished() {
     if (setting) markPopupDone(setting, user)
     if (!user) markStashDone()
-    // Then the card to post to a story, when there's anything to put on it.
+  }
+
+  function done() {
+    markFinished()
+    finish()
+  }
+
+  // The card to post to a story, when there's anything to put on it.
+  function share() {
+    markFinished()
     if (shareData.shows.length > 0 || shareData.rest.length > 0) { setStage('share'); return }
     finish()
   }
@@ -518,51 +559,26 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
 
   if (stage === 'closed') return null
 
-  if (stage === 'popup') {
-    return <WrappedPopup signedIn={signedIn} onStart={() => setStage('upload')} onDismiss={close} />
-  }
-
-  if (stage === 'upload') {
+  if (stage === 'add') {
     // With a list already made, this is "add another screenshot": closing it
     // goes back to the list rather than ending everything.
     return (
       <WrappedUpload
-        image={image}
+        images={images}
         another={!!match}
+        signedIn={signedIn}
         reading={reading}
+        readingLabel={readingLabel}
+        found={found}
         error={error}
+        typed={typedNames}
         onPick={pick}
+        onRemove={removeImage}
+        onType={addTypedName}
+        onUntype={name => setTypedNames(prev => prev.filter(n => n !== name))}
         onRead={read}
-        onClose={match ? () => { setImage(null); setError(null); setStage('check') } : close}
+        onClose={match ? () => { clearImages(); setError(null); setStage('results') } : close}
       />
-    )
-  }
-
-  if (stage === 'check' && match) {
-    const showCount = upcoming.length + past.length
-    return (
-      <FlowScreen
-        title="Your Wrapped"
-        onClose={close}
-        footer={
-          <button type="button" onClick={() => setStage('results')} className={`${btnPrimary} w-full py-4 text-xs`}>
-            {showCount > 0 ? `Show me ${showCount} show${showCount === 1 ? '' : 's'}` : 'Continue'}
-          </button>
-        }
-      >
-        <CheckArtists
-          artists={match.artists}
-          counts={counts}
-          ticked={ticked}
-          photo={photo}
-          nearby={canFilterNearby && place === 'near'}
-          onToggle={toggleArtist}
-          onAddTyped={addTyped}
-          onAnother={() => { setImage(null); setError(null); setStage('upload') }}
-          adding={adding}
-          addNote={addNote}
-        />
-      </FlowScreen>
     )
   }
 
@@ -574,16 +590,14 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     return (
       <>
         <FlowScreen
-          title="Your Wrapped, live"
+          title="Your Wrapped"
           onClose={close}
           footer={
             <ResultsFooter
               tab={tab}
               signedIn={signedIn}
-              loggedCount={past.filter(s => logs[s.id]).length}
-              pastCount={past.length}
               onNext={() => setTab('past')}
-              onBack={() => setTab('upcoming')}
+              onShare={share}
               onDone={done}
             />
           }
@@ -600,6 +614,13 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
             // Back to the phone's own location, asking for it if it's off.
             onClearCity={() => { setCity(null); if (!nearby.active) nearby.enable() }}
             hasDeviceLocation={!!nearby.coords}
+            artists={match.artists}
+            ticked={ticked}
+            onToggle={toggleArtist}
+            onAddTyped={addTyped}
+            adding={adding}
+            addNote={addNote}
+            onAnother={() => { clearImages(); setError(null); setStage('add') }}
             artistCount={tickedArtists.length}
             upcoming={upcoming}
             past={past}
