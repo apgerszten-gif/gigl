@@ -164,7 +164,7 @@ export function CheckArtists({ artists, counts, ticked, photo, nearby, onToggle,
 
         <button type="button" onClick={onAnother} disabled={adding} className={`${btnQuiet} w-full py-3 text-[12px]`}>
           <ImagePlus className="w-4 h-4" strokeWidth={1.75} />
-          Add another playlist or screenshot
+          Add another screenshot
         </button>
       </section>
     </>
