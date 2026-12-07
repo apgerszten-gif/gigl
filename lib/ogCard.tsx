@@ -9,7 +9,8 @@ import { LOGO_ASPECT, LOGO_DATA_URL } from '@/lib/logoData'
 // share sheet's review card (components/ShareReviewSheet.tsx) at link-preview
 // size: a cream card on the paper page, the artist photo with its tan tape
 // date, a Courier label, the artist in Fraunces, the place behind a
-// dusty-rose pin, stars, the review as a pull quote, and the wordmark. Colours follow the app's look (light or dark, the `theme` row in
+// dusty-rose pin, stars, the review as a pull quote, who they went with,
+// and the wordmark. Colours follow the app's look (light or dark, the `theme` row in
 // app_settings that /admin switches), so a link opens onto the page its
 // preview showed. Nothing here can use Tailwind or the app's CSS variables,
 // so the values below are app/globals.css's, copied.
@@ -66,6 +67,8 @@ export interface OgCardContent {
   // Out of 5; null leaves the stars off, 'hidden' shows "?????".
   stars?:    number | 'hidden' | null
   quote?:    string | null
+  // "with @mo and @mei": who the poster went with (lib/tags.ts).
+  withLine?: string | null
 }
 
 // ── Fonts ────────────────────────────────────────────────────────────────────
@@ -247,7 +250,7 @@ export async function ogCard(content: OgCardContent, options: { theme?: Theme } 
   // A card with nothing but a title ("This invite has ended"), or nothing at
   // all (a review link whose log hasn't reached the server yet): the title
   // and the wordmark, centred.
-  const bare = !content.place && !content.imageUrl && !tape && content.stars == null && !content.quote
+  const bare = !content.place && !content.imageUrl && !tape && content.stars == null && !content.quote && !content.withLine
   const title = content.title ?? ''
   const titleSize = bare ? 64 : title.length > 34 ? 50 : title.length > 20 ? 60 : 74
   const quote = content.quote?.trim().replace(/\s+/g, ' ')
@@ -317,6 +320,12 @@ export async function ogCard(content: OgCardContent, options: { theme?: Theme } 
                 <div style={{ display: 'block', fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 400, fontSize: 32, lineHeight: 1.3, color: c.ink, lineClamp: 2 }}>
                   {quote}
                 </div>
+              </div>
+            )}
+            {content.withLine && (
+              // WithLine under the review, as on the Feed and the review page.
+              <div style={{ display: 'block', marginTop: 20, width: '100%', fontSize: 28, color: c.inkMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {content.withLine}
               </div>
             )}
             {bare && <div style={{ display: 'flex', marginTop: title ? 28 : 0 }}><Wordmark size={title ? 44 : 120} c={c} theme={theme} /></div>}
