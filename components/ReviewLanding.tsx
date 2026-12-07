@@ -9,6 +9,7 @@ import { Logo } from '@/components/Logo'
 import { MediaGrid } from '@/components/MediaGrid'
 import { SetlistPanel } from '@/components/SetlistPanel'
 import { ShareReviewSheet } from '@/components/ShareReviewSheet'
+import { ReviewText, WithLine } from '@/components/TagDisplay'
 import {
   ArtistPhoto, Card, Chip, DateTag, EmptyState, Label, LoadingLabel, PersonPhoto, Place, PullQuote, Stars, TopBar,
   btnPrimary, btnSecondary, placeOf,
@@ -19,6 +20,7 @@ import { resolveMediaUrls } from '@/lib/media'
 import { computeShowScore, isRated } from '@/lib/rating'
 import { getPendingLogForArtist } from '@/lib/pendingLogs'
 import { reviewPath } from '@/lib/share'
+import type { TaggedPerson } from '@/lib/tags'
 import { useArtistImages } from '@/lib/useArtistImages'
 
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
@@ -56,6 +58,7 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
   const [author, setAuthor]   = useState<Profile | null | undefined>(undefined)
   const [log, setLog]         = useState<Log | null | undefined>(undefined)
   const [mine, setMine]       = useState<Log | null>(null)
+  const [tagged, setTagged]   = useState<TaggedPerson[]>([])
   const [sharing, setSharing] = useState(false)
 
   useEffect(() => {
@@ -65,9 +68,27 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
       if (cancelled) return
       setAuthor(profile ?? null)
       if (!profile) { setLog(null); return }
-      // With the viewer's session, so a block hides it here as on Feed.
-      const { data } = await supabase.from('logged_shows').select(LOG_COLUMNS).eq('user_id', profile.id).eq('artist_id', showId).maybeSingle()
-      if (!cancelled) setLog((data as Log | null) ?? null)
+      // With the viewer's session, so a block hides it here as on Feed. The
+      // people tagged on it come along in the same read, as on Feed.
+      const { data } = await supabase
+        .from('logged_shows').select(`${LOG_COLUMNS}, show_tags(tagged_user_id)`)
+        .eq('user_id', profile.id).eq('artist_id', showId).maybeSingle()
+      if (cancelled) return
+      if (!data) { setLog(null); return }
+      const { show_tags, ...row } = data as unknown as Log & { show_tags?: { tagged_user_id: string | null }[] | null }
+
+      // Read before the log is shown, so the "with" line doesn't arrive
+      // after the card and push the buttons down.
+      const ids = Array.from(new Set((show_tags ?? []).map(t => t.tagged_user_id).filter((id): id is string => !!id)))
+      let people: TaggedPerson[] = []
+      if (ids.length > 0) {
+        const { data: profiles } = await supabase.from('profiles').select('id, username, display_name, avatar_url').in('id', ids)
+        const byId = new Map((profiles ?? []).map(p => [p.id as string, p as TaggedPerson]))
+        people = ids.flatMap(id => byId.get(id) ?? [])
+      }
+      if (cancelled) return
+      setTagged(people)
+      setLog(row)
     }
     load()
     return () => { cancelled = true }
@@ -144,11 +165,16 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
               </ArtistPhoto>
             </div>
 
-            {!hidden && log.review && <PullQuote>{log.review}</PullQuote>}
+            {!hidden && log.review && (
+              <PullQuote><ReviewText text={log.review} tagged={tagged.map(p => p.username)} /></PullQuote>
+            )}
             {hidden && <p className="text-[13px] text-ink-muted leading-snug">{who} is keeping their stars and review hidden until you&apos;ve rated it too.</p>}
             {!hidden && log.tags && log.tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5">{log.tags.map(tag => <Chip key={tag}>{tag}</Chip>)}</div>
             )}
+            {/* Who they went with gives nothing of the rating away, so it
+                shows on a hidden-stars link too. */}
+            <WithLine people={tagged} large />
           </div>
         </Card>
 
