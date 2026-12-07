@@ -216,6 +216,46 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     }
   }
 
+  // A Spotify playlist link instead of a screenshot (lib/wrapped/playlist.ts):
+  // its artists, most songs first, go on exactly as a screenshot's do.
+  async function readLink(url: string) {
+    setReading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/wrapped/playlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
+      const body = await res.json().catch(() => null) as { artists?: { name: string }[]; error?: string } | null
+      if (!res.ok || !body?.artists) throw new Error(body?.error ?? "Couldn't read that playlist. Try again.")
+      await takeNames(body.artists.map(a => ({ name: a.name, from: 'songs' as const })))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't read that playlist. Try again.")
+    } finally {
+      setReading(false)
+    }
+  }
+
+  // Names read off a screenshot or a playlist: matched, then checked.
+  async function takeNames(list: WrappedName[]) {
+    recordWrappedStep('added')
+    if (match) {
+      // Another screenshot or link, added to the list already made.
+      await addNames(list)
+      setImage(null)
+      setStage('check')
+      return
+    }
+    const result = await postMatch(list, origin)
+    setMatch(result)
+    setMatchedFor(originKey)
+    setNames(list)
+    setTicked(new Set(result.artists.filter(a => a.matched).map(a => a.name)))
+    setPlace(origin ? 'near' : 'anywhere')
+    setStage('check')
+  }
+
   async function read() {
     if (!image) return
     setReading(true)
@@ -239,21 +279,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
           : "Couldn't find any artists' names in those. Try a clearer screenshot.")
       }
 
-      recordWrappedStep('added')
-      if (match) {
-        // Another screenshot, added to the list already made.
-        await addNames(list)
-        setImage(null)
-        setStage('check')
-        return
-      }
-      const result = await postMatch(list, origin)
-      setMatch(result)
-      setMatchedFor(originKey)
-      setNames(list)
-      setTicked(new Set(result.artists.filter(a => a.matched).map(a => a.name)))
-      setPlace(origin ? 'near' : 'anywhere')
-      setStage('check')
+      await takeNames(list)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't read those screenshots. Try again.")
     } finally {
@@ -533,6 +559,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
         error={error}
         onPick={pick}
         onRead={read}
+        onLink={readLink}
         onClose={match ? () => { setImage(null); setError(null); setStage('check') } : close}
       />
     )
