@@ -27,8 +27,13 @@ export function ReviewText({ text, tagged }: { text: string; tagged: string[] })
   )
 }
 
-// "with @mo and @mei" under a feed card's review: everyone tagged on it.
-export function WithLine({ people }: { people: { username: string; avatar_url: string | null }[] }) {
+// "with @mo and @mei" under a review: everyone tagged on it. Compact is the
+// feed card's size; `large` matches the bigger card on a shared review
+// (/r/<handle>/<show id>), where it sits beside a 13px @username.
+export function WithLine({ people, large = false }: {
+  people: { username: string; avatar_url: string | null }[]
+  large?: boolean
+}) {
   if (people.length === 0) return null
   const shown = people.length > 3 ? people.slice(0, 2) : people
   const rest = people.length - shown.length
@@ -44,13 +49,18 @@ export function WithLine({ people }: { people: { username: string; avatar_url: s
   if (rest > 0) parts.push(` and ${rest} other${rest === 1 ? '' : 's'}`)
 
   return (
-    <div className="flex items-center gap-1.5 min-w-0">
-      <div className="flex flex-shrink-0 -space-x-1.5">
+    <div className={`flex items-center min-w-0 ${large ? 'gap-2' : 'gap-1.5'}`}>
+      <div className={`flex flex-shrink-0 ${large ? '-space-x-2' : '-space-x-1.5'}`}>
         {people.slice(0, 3).map(p => (
-          <PersonPhoto key={p.username} name={p.username} src={p.avatar_url} className="w-[18px] h-[18px] text-[8px] border border-cream" />
+          <PersonPhoto
+            key={p.username}
+            name={p.username}
+            src={p.avatar_url}
+            className={large ? 'w-6 h-6 text-[10px] border-1.5 border-cream' : 'w-[18px] h-[18px] text-[8px] border border-cream'}
+          />
         ))}
       </div>
-      <p className="min-w-0 truncate text-[10.5px] text-ink-muted">with {parts}</p>
+      <p className={`min-w-0 truncate text-ink-muted ${large ? 'text-[13px]' : 'text-[10.5px]'}`}>with {parts}</p>
     </div>
   )
 }
