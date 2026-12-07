@@ -23,6 +23,32 @@ export interface TaggedPerson {
 // can't be part of a word, so an email address or "a@b" is never a mention.
 const MENTION = /(^|[^a-z0-9_@])@([a-z0-9_]{1,30})/gi
 
+// "with @mo and @mei" as plain text, for a link preview: the names the
+// Feed's line (WithLine in components/TagDisplay.tsx) shows, by the same
+// rule, past three it's the first two "and 2 others". Null with no one.
+export function withLineText(usernames: string[]): string | null {
+  if (usernames.length === 0) return null
+  const shown = usernames.length > 3 ? usernames.slice(0, 2) : usernames
+  const rest = usernames.length - shown.length
+  const names = shown.map(u => `@${u}`)
+  const list = rest > 0
+    ? `${names.join(', ')} and ${rest} other${rest === 1 ? '' : 's'}`
+    : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
+  return `with ${list}`
+}
+
+// The usernames of everyone tagged on one log (show_tags), in one read
+// each, for the server-drawn link previews. Empty when there's no one or a
+// read fails: the preview still draws without the line.
+export async function taggedUsernames(client: SupabaseClient, logId: string): Promise<string[]> {
+  const { data: tags } = await client.from('show_tags').select('tagged_user_id').eq('logged_show_id', logId)
+  const ids = Array.from(new Set((tags ?? []).map(t => t.tagged_user_id as string | null).filter((id): id is string => !!id)))
+  if (ids.length === 0) return []
+  const { data: profiles } = await client.from('profiles').select('id, username').in('id', ids)
+  const byId = new Map((profiles ?? []).map(p => [p.id as string, p.username as string | null]))
+  return ids.flatMap(id => byId.get(id) ?? [])
+}
+
 // Every @username in a review, lower-cased, in order, without repeats.
 export function mentionedUsernames(text: string | null | undefined): string[] {
   if (!text) return []

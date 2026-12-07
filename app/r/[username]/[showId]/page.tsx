@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { supabase } from '@/lib/supabase'
 import { formatShowDate } from '@/lib/dates'
 import { ReviewLanding } from '@/components/ReviewLanding'
+import { taggedUsernames, withLineText } from '@/lib/tags'
 
 // /r/<handle>/<show id> - one person's review of one show, the link "Send
 // your take" shares (components/ShareReviewSheet.tsx). The page is
@@ -24,16 +25,21 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!profile) return { title: 'Gigl' }
   const { data: log } = await supabase
     .from('logged_shows')
-    .select('artist_name, venue, stage, show_date, review')
+    .select('id, artist_name, venue, stage, show_date, review')
     .eq('user_id', profile.id).eq('artist_id', showId).maybeSingle()
   if (!log) return { title: 'Gigl' }
 
   const who = (profile.display_name?.trim() || profile.username).split(/\s+/)[0]
   const blind = searchParams.b === '1'
   const title = blind ? `${who} rated ${log.artist_name}. What would you give it?` : `${who} on ${log.artist_name}`
-  const description = log.review && !blind
-    ? log.review.slice(0, 160)
-    : [log.venue || log.stage, log.show_date ? formatShowDate(log.show_date) : null].filter(Boolean).join(' · ')
+  // Who they went with closes the description, as it closes the card.
+  const withLine = withLineText(await taggedUsernames(supabase, log.id))
+  const description = [
+    log.review && !blind
+      ? log.review.slice(0, 160)
+      : [log.venue || log.stage, log.show_date ? formatShowDate(log.show_date) : null].filter(Boolean).join(' · '),
+    withLine,
+  ].filter(Boolean).join(' · ')
   const image = `/api/og/review?u=${encodeURIComponent(profile.username)}&s=${encodeURIComponent(showId)}${blind ? '&b=1' : ''}`
   return {
     title,
