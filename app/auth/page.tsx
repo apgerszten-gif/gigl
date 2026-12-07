@@ -67,7 +67,9 @@ function PhoneAuthPage() {
     <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col">
       <header className="pt-5 flex items-center justify-between">
         <Logo size="hero" />
-        <Label>Live music, logged</Label>
+        {/* Someone back from the Wrapped flow sees "Keep your shows" below; everyone
+            else sees "Be the critic. Own the moment.", so the tagline doesn't repeat it. */}
+        <Label>{kept ? 'Be the critic' : 'Live music, logged'}</Label>
       </header>
 
       {kept ? <KeptCollage stash={kept} /> : (
