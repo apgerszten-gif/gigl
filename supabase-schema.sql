@@ -1273,24 +1273,17 @@ insert into public.app_settings (key, value) values ('review_texts_mode', '"off"
 on conflict (key) do nothing;
 
 -- ── Saved shows on a public profile ──────────────────────────────────────────
--- saved_shows stays owner-only under RLS: where someone is going to be is
--- more sensitive than where they've been. A person can choose to show their
--- upcoming saved shows on their public profile (/u/<name>) with the switch
--- under Saved shows on You. The switch is this column: null is private (the
--- default for everyone), a time is when they turned it on. The existing
--- profiles_update policy already limits the write to your own row.
-alter table public.profiles add column if not exists saved_shows_public_at timestamp with time zone;
-
--- What a profile's visitors see. Security definer, like get_show_invite(), so
--- the table itself stays unreadable to everyone else: this returns nothing at
--- all unless that person has switched it on, and only the columns the page
--- draws, only shows still to come (a day of slack, since the server's date is
--- UTC and the page trims to the visitor's own today), not dismissed, and not
--- already logged. The date comes from the catalogue when it has the show, so
--- one that has been rescheduled shows its new day before its owner has
--- opened You. At most 30, soonest first. "Get tickets" links aren't returned
--- here: the page reads them from the catalogue itself, so this doesn't depend
--- on shows.ticket_url having been added.
+-- A person's upcoming saved shows appear on their public profile (/u/<name>,
+-- components/PublicSavedShows.tsx) for anyone who opens it. saved_shows itself
+-- stays owner-only under RLS: visitors don't read the table, they call this,
+-- which is security definer like get_show_invite() and returns only the
+-- columns the page draws, only shows still to come (a day of slack, since the
+-- server's date is UTC and the page trims to the visitor's own today), not
+-- dismissed, and not already logged. The date comes from the catalogue when it
+-- has the show, so one that has been rescheduled shows its new day before its
+-- owner has opened You. At most 30, soonest first. "Get tickets" links aren't
+-- returned here: the page reads them from the catalogue itself, so this
+-- doesn't depend on shows.ticket_url having been added.
 create or replace function public.get_public_saved_shows(profile_id uuid)
 returns table (
   id uuid, show_id text, artist text, venue text, city text, state text, show_date date, image_url text
@@ -1299,10 +1292,8 @@ language sql stable security definer set search_path = public as $$
   select s.id, s.show_id, s.artist, s.venue, s.city, s.state,
          coalesce(c.show_date, s.show_date) as show_date, s.image_url
   from public.saved_shows s
-  join public.profiles p on p.id = s.user_id
   left join public.shows c on c.id = s.show_id
   where s.user_id = profile_id
-    and p.saved_shows_public_at is not null
     and s.dismissed_at is null
     and coalesce(c.show_date, s.show_date) >= current_date - 1
     and not exists (

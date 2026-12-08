@@ -7,10 +7,9 @@ import { localTodayIso } from '@/lib/dates'
 import { fetchTicketUrls } from '@/lib/ticketLinks'
 import type { PublicSavedShow } from '@/lib/publicSavedShows'
 
-// "Going to" on a public profile (/u/<name>): the upcoming shows its owner
-// saved and chose to show (lib/publicSavedShows.ts). Nothing at all when
-// there are none, so a visitor can't tell "keeps them private" from "has
-// nothing coming up". Read-only: no remove, no invite.
+// "Going to" on a public profile (/u/<name>): the upcoming shows its owner has
+// saved (lib/publicSavedShows.ts). Nothing at all when there are none.
+// Read-only: no remove, no invite.
 //
 // The server hands over everything from yesterday on, since its date is UTC
 // and already tomorrow by a US evening; once on the page, a show drops off

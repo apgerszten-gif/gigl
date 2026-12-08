@@ -40,7 +40,7 @@ export default async function PublicProfile({ params }: { params: { username: st
     supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profile.id),
     supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', profile.id),
     loadTaggedIn(supabase, profile.id),
-    // Empty unless they've switched it on under Saved shows on You.
+    // Their upcoming saved shows (nothing when they have none, or before the SQL has run).
     loadPublicSavedShows(supabase, profile.id),
   ])
 
