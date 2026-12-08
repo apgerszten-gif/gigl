@@ -1271,3 +1271,103 @@ alter table public.saved_shows add column if not exists review_texted_at timesta
 alter table public.profiles add column if not exists review_texts_off_at timestamp with time zone;
 insert into public.app_settings (key, value) values ('review_texts_mode', '"off"')
 on conflict (key) do nothing;
+
+-- ── Saved shows on a public profile ──────────────────────────────────────────
+-- A person's upcoming saved shows appear on their public profile (/u/<name>,
+-- components/PublicSavedShows.tsx) for anyone who opens it. saved_shows itself
+-- stays owner-only under RLS: visitors don't read the table, they call this,
+-- which is security definer like get_show_invite() and returns only the
+-- columns the page draws, only shows still to come (a day of slack, since the
+-- server's date is UTC and the page trims to the visitor's own today), not
+-- dismissed, and not already logged. The date comes from the catalogue when it
+-- has the show, so one that has been rescheduled shows its new day before its
+-- owner has opened You. At most 30, soonest first. "Get tickets" links aren't
+-- returned here: the page reads them from the catalogue itself, so this
+-- doesn't depend on shows.ticket_url having been added.
+create or replace function public.get_public_saved_shows(profile_id uuid)
+returns table (
+  id uuid, show_id text, artist text, venue text, city text, state text, show_date date, image_url text
+)
+language sql stable security definer set search_path = public as $$
+  select s.id, s.show_id, s.artist, s.venue, s.city, s.state,
+         coalesce(c.show_date, s.show_date) as show_date, s.image_url
+  from public.saved_shows s
+  left join public.shows c on c.id = s.show_id
+  where s.user_id = profile_id
+    and s.dismissed_at is null
+    and coalesce(c.show_date, s.show_date) >= current_date - 1
+    and not exists (
+      select 1 from public.logged_shows l where l.user_id = s.user_id and l.artist_id = s.show_id
+    )
+  order by coalesce(c.show_date, s.show_date), s.created_at
+  limit 30
+$$;
+grant execute on function public.get_public_saved_shows(uuid) to anon, authenticated;
+
+-- ── Crews on a public profile ────────────────────────────────────────────────
+-- A "crew" is who else is going to a show someone has listed under "Going to"
+-- on their profile (components/PublicSavedShows.tsx): the people who have that
+-- show saved AND follow, and are followed by, the profile's owner. Nothing is
+-- stored for it. Joining is just saving the show to your own list (the same
+-- "I'm going too" as an invite link), and leaving is removing it, so a crew
+-- grows when someone you follow back taps join on your profile, or opens an
+-- invite link (/i/<token>) one of you shared, and can't be out of step with
+-- saved_shows. saved_shows stays owner-only under RLS: this is security
+-- definer like get_public_saved_shows() and returns only the columns the page
+-- draws. It covers the same upcoming shows that function returns, at most 8
+-- people each, in the order they joined, skips anyone who has logged the show,
+-- and hides anyone the signed-in viewer has blocked or been blocked by
+-- (auth.uid() is the caller's even inside a security definer function).
+create or replace function public.get_show_crews(profile_id uuid)
+returns table (
+  show_id text, user_id uuid, username text, display_name text, avatar_url text
+)
+language sql stable security definer set search_path = public as $$
+  select g.show_id, crew.user_id, crew.username, crew.display_name, crew.avatar_url
+  from public.get_public_saved_shows(profile_id) g
+  cross join lateral (
+    select s.user_id, p.username, p.display_name, p.avatar_url, s.created_at
+    from public.saved_shows s
+    join public.profiles p on p.id = s.user_id
+    where s.show_id = g.show_id
+      and s.user_id <> profile_id
+      and s.dismissed_at is null
+      and exists (select 1 from public.follows f where f.follower_id = profile_id and f.following_id = s.user_id)
+      and exists (select 1 from public.follows f where f.follower_id = s.user_id and f.following_id = profile_id)
+      and not exists (
+        select 1 from public.logged_shows l where l.user_id = s.user_id and l.artist_id = s.show_id
+      )
+      and not private.is_blocked_with(s.user_id)
+    order by s.created_at
+    limit 8
+  ) crew
+  order by g.show_date, g.show_id, crew.created_at
+$$;
+grant execute on function public.get_show_crews(uuid) to anon, authenticated;
+
+-- ── Who's going, on an invite's link preview ─────────────────────────────────
+-- The preview a group chat draws for /i/<token> (/api/og/invite) shows photos
+-- and first names of everyone going: the owner (unless the invite is
+-- anonymous) then the people who said "I'm in", in the order they did, at most
+-- 8. Only for a live invite, like get_show_invite(), and only the columns the
+-- card draws. Anyone holding the link sees them, so it is what the people who
+-- tapped "I'm going too" are agreeing to.
+create or replace function public.get_invite_going(invite_token text)
+returns table (username text, display_name text, avatar_url text)
+language sql stable security definer set search_path = public as $$
+  select p.username, p.display_name, p.avatar_url
+  from (
+    select i.owner_id as uid, 0 as ord, i.created_at as at
+    from public.show_invites i
+    where i.token = invite_token and not i.anonymous and i.revoked_at is null and i.show_date >= current_date - 1
+    union all
+    select r.user_id, 1, r.created_at
+    from public.invite_rsvps r
+    join public.show_invites i on i.token = r.token
+    where r.token = invite_token and i.revoked_at is null and i.show_date >= current_date - 1
+  ) g
+  join public.profiles p on p.id = g.uid
+  order by g.ord, g.at
+  limit 8
+$$;
+grant execute on function public.get_invite_going(text) to anon, authenticated;

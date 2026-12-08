@@ -8,6 +8,9 @@ import { FollowButton } from '@/components/FollowButton'
 import { ContentMenu } from '@/components/ContentMenu'
 import { TaggedInList } from '@/components/TagDisplay'
 import { PublicShowHistory, type PublicLog } from '@/components/PublicShowHistory'
+import { PublicSavedShows } from '@/components/PublicSavedShows'
+import { loadPublicSavedShows } from '@/lib/publicSavedShows'
+import { loadShowCrews } from '@/lib/crews'
 import type { HistoryPerson } from '@/components/ShowHistory'
 import { loadTagsForLogs, loadTaggedIn } from '@/lib/tags'
 import { Logo } from '@/components/Logo'
@@ -33,11 +36,15 @@ export default async function PublicProfile({ params }: { params: { username: st
 
   if (!profile) notFound()
 
-  const [{ data: showsRaw }, { count: followerCount }, { count: followingCount }, taggedIn] = await Promise.all([
+  const [{ data: showsRaw }, { count: followerCount }, { count: followingCount }, taggedIn, savedShows, crews] = await Promise.all([
     supabase.from('logged_shows').select('*').eq('user_id', profile.id),
     supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profile.id),
     supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', profile.id),
     loadTaggedIn(supabase, profile.id),
+    // Their upcoming saved shows (nothing when they have none, or before the SQL has run).
+    loadPublicSavedShows(supabase, profile.id),
+    // Who else is going to each of them, among people who follow each other with this one.
+    loadShowCrews(supabase, profile.id),
   ])
 
   const shows = (showsRaw ?? []).slice().sort((a, b) => showScore(b) - showScore(a))
@@ -112,6 +119,8 @@ export default async function PublicProfile({ params }: { params: { username: st
             </div>
           </div>
         </Card>
+
+        <PublicSavedShows shows={savedShows} crews={crews ?? {}} profileId={profile.id} />
 
         <PublicShowHistory logs={logs} artistImages={artistImages} />
 

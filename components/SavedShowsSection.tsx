@@ -10,18 +10,20 @@ import { TicketPill } from '@/components/TicketPill'
 import { fetchTicketUrls } from '@/lib/ticketLinks'
 import { Toggle } from '@/components/Sheet'
 import { createClient } from '@/lib/supabase/client'
+import { CrewLine } from '@/components/CrewLine'
+import { loadShowCrews, type CrewMember } from '@/lib/crews'
 import { loadInviteRsvps } from '@/lib/invites'
 import { loadSavedShows, unsaveShow, type SavableShow, type SavedShow } from '@/lib/savedShows'
-import { ArtistPhoto, Chip, DateTag, Label, Place } from '@/components/ui'
+import { ArtistPhoto, DateTag, Label, Place } from '@/components/ui'
 
-// Your own upcoming plans, on your own profile only: where someone is going
-// to be is theirs to share, so saved_shows is private and the public profile
-// never shows it. Once a show passes it moves to the Feed's review prompt.
+// Your own upcoming plans, on You. The upcoming ones also show on your public
+// profile (PublicSavedShows) for anyone who opens it, so the heading says so.
+// Once a show passes it moves to the Feed's review prompt.
 export function SavedShowsSection() {
   const { user } = useAuth()
   const [shows, setShows]   = useState<SavedShow[] | null>(null)
-  // Who said "I'm in" through your invites, by show id (lib/invites.ts).
-  const [goingWith, setGoingWith] = useState<Record<string, string[]>>({})
+  // Everyone going with you, by show id (lib/crews.ts, lib/invites.ts).
+  const [crews, setCrews]         = useState<Record<string, CrewMember[]>>({})
   const [inviting, setInviting]   = useState<SavableShow | null>(null)
   // Where to buy tickets, by show id, read from the catalogue (lib/ticketLinks.ts).
   const [tickets, setTickets]     = useState<Record<string, string>>({})
@@ -59,9 +61,23 @@ export function SavedShowsSection() {
         console.error('saved shows failed:', err)
         if (!cancelled) setShows([])
       })
-    loadInviteRsvps(user.id)
-      .then(found => { if (!cancelled) setGoingWith(found) })
-      .catch(err => console.error('invite replies failed:', err))
+    // Everyone going with you, drawn as photos whoever they follow: friends
+    // who said "I'm in" through an invite link, and the crew (lib/crews.ts)
+    // who joined from your profile. Someone in both is shown once.
+    Promise.all([
+      loadInviteRsvps(user.id).catch(err => { console.error('invite replies failed:', err); return {} as Record<string, CrewMember[]> }),
+      loadShowCrews(createClient(), user.id),
+    ]).then(([replies, crew]) => {
+      if (cancelled) return
+      const merged: Record<string, CrewMember[]> = {}
+      for (const source of [crew ?? {}, replies]) {
+        for (const [showId, members] of Object.entries(source)) {
+          const list = (merged[showId] ??= [])
+          for (const member of members) if (!list.some(m => m.user_id === member.user_id)) list.push(member)
+        }
+      }
+      setCrews(merged)
+    })
     return () => { cancelled = true }
   }, [user?.id])
 
@@ -78,7 +94,8 @@ export function SavedShowsSection() {
 
   return (
     <section>
-      <Label className="mb-2.5">Saved shows</Label>
+      <Label className="mb-0.5">Saved shows</Label>
+      <p className="mb-2.5 text-[11px] leading-snug text-ink-faint">Shown on your profile until the day of the show.</p>
 
       {shows.length > 0 && (
         <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden mb-3">
@@ -94,11 +111,7 @@ export function SavedShowsSection() {
                 <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist}</h3>
                 <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
                 <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
-                {goingWith[show.show_id] && goingWith[show.show_id].length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {goingWith[show.show_id].map(name => <Chip key={name} active>{name}&apos;s in</Chip>)}
-                  </div>
-                )}
+                {(crews[show.show_id] ?? []).length > 0 && <CrewLine members={crews[show.show_id]} viewerId={user?.id ?? null} />}
               </div>
               <button
                 type="button"
