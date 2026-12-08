@@ -1303,3 +1303,44 @@ language sql stable security definer set search_path = public as $$
   limit 30
 $$;
 grant execute on function public.get_public_saved_shows(uuid) to anon, authenticated;
+
+-- ── Crews on a public profile ────────────────────────────────────────────────
+-- A "crew" is who else is going to a show someone has listed under "Going to"
+-- on their profile (components/PublicSavedShows.tsx): the people who have that
+-- show saved AND follow, and are followed by, the profile's owner. Nothing is
+-- stored for it. Joining is just saving the show to your own list (the same
+-- "I'm going too" as an invite link), and leaving is removing it, so a crew
+-- grows when someone you follow back taps join on your profile, or opens an
+-- invite link (/i/<token>) one of you shared, and can't be out of step with
+-- saved_shows. saved_shows stays owner-only under RLS: this is security
+-- definer like get_public_saved_shows() and returns only the columns the page
+-- draws. It covers the same upcoming shows that function returns, at most 8
+-- people each, in the order they joined, skips anyone who has logged the show,
+-- and hides anyone the signed-in viewer has blocked or been blocked by
+-- (auth.uid() is the caller's even inside a security definer function).
+create or replace function public.get_show_crews(profile_id uuid)
+returns table (
+  show_id text, user_id uuid, username text, display_name text, avatar_url text
+)
+language sql stable security definer set search_path = public as $$
+  select g.show_id, crew.user_id, crew.username, crew.display_name, crew.avatar_url
+  from public.get_public_saved_shows(profile_id) g
+  cross join lateral (
+    select s.user_id, p.username, p.display_name, p.avatar_url, s.created_at
+    from public.saved_shows s
+    join public.profiles p on p.id = s.user_id
+    where s.show_id = g.show_id
+      and s.user_id <> profile_id
+      and s.dismissed_at is null
+      and exists (select 1 from public.follows f where f.follower_id = profile_id and f.following_id = s.user_id)
+      and exists (select 1 from public.follows f where f.follower_id = s.user_id and f.following_id = profile_id)
+      and not exists (
+        select 1 from public.logged_shows l where l.user_id = s.user_id and l.artist_id = s.show_id
+      )
+      and not private.is_blocked_with(s.user_id)
+    order by s.created_at
+    limit 8
+  ) crew
+  order by g.show_date, g.show_id, crew.created_at
+$$;
+grant execute on function public.get_show_crews(uuid) to anon, authenticated;

@@ -10,7 +10,8 @@ import { TicketPill } from '@/components/TicketPill'
 import { fetchTicketUrls } from '@/lib/ticketLinks'
 import { Toggle } from '@/components/Sheet'
 import { createClient } from '@/lib/supabase/client'
-import { loadInviteRsvps } from '@/lib/invites'
+import { loadShowCrews } from '@/lib/crews'
+import { firstName, loadInviteRsvps } from '@/lib/invites'
 import { loadSavedShows, unsaveShow, type SavableShow, type SavedShow } from '@/lib/savedShows'
 import { ArtistPhoto, Chip, DateTag, Label, Place } from '@/components/ui'
 
@@ -59,9 +60,24 @@ export function SavedShowsSection() {
         console.error('saved shows failed:', err)
         if (!cancelled) setShows([])
       })
-    loadInviteRsvps(user.id)
-      .then(found => { if (!cancelled) setGoingWith(found) })
-      .catch(err => console.error('invite replies failed:', err))
+    // "Sam's in": friends who said so through an invite link, plus the crew
+    // (lib/crews.ts), the people who followed you back and joined from your profile.
+    Promise.all([
+      loadInviteRsvps(user.id).catch(err => { console.error('invite replies failed:', err); return {} as Record<string, string[]> }),
+      loadShowCrews(createClient(), user.id),
+    ]).then(([replies, crews]) => {
+      if (cancelled) return
+      const merged: Record<string, string[]> = {}
+      for (const [showId, names] of Object.entries(replies)) merged[showId] = [...names]
+      for (const [showId, members] of Object.entries(crews ?? {})) {
+        const names = (merged[showId] ??= [])
+        for (const member of members) {
+          const name = firstName(member.display_name, member.username)
+          if (!names.includes(name)) names.push(name)
+        }
+      }
+      setGoingWith(merged)
+    })
     return () => { cancelled = true }
   }, [user?.id])
 
