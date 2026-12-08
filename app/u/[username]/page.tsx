@@ -8,6 +8,8 @@ import { FollowButton } from '@/components/FollowButton'
 import { ContentMenu } from '@/components/ContentMenu'
 import { TaggedInList } from '@/components/TagDisplay'
 import { PublicShowHistory, type PublicLog } from '@/components/PublicShowHistory'
+import { PublicSavedShows } from '@/components/PublicSavedShows'
+import { loadPublicSavedShows } from '@/lib/publicSavedShows'
 import type { HistoryPerson } from '@/components/ShowHistory'
 import { loadTagsForLogs, loadTaggedIn } from '@/lib/tags'
 import { Logo } from '@/components/Logo'
@@ -33,11 +35,13 @@ export default async function PublicProfile({ params }: { params: { username: st
 
   if (!profile) notFound()
 
-  const [{ data: showsRaw }, { count: followerCount }, { count: followingCount }, taggedIn] = await Promise.all([
+  const [{ data: showsRaw }, { count: followerCount }, { count: followingCount }, taggedIn, savedShows] = await Promise.all([
     supabase.from('logged_shows').select('*').eq('user_id', profile.id),
     supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profile.id),
     supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', profile.id),
     loadTaggedIn(supabase, profile.id),
+    // Empty unless they've switched it on under Saved shows on You.
+    loadPublicSavedShows(supabase, profile.id),
   ])
 
   const shows = (showsRaw ?? []).slice().sort((a, b) => showScore(b) - showScore(a))
@@ -112,6 +116,8 @@ export default async function PublicProfile({ params }: { params: { username: st
             </div>
           </div>
         </Card>
+
+        <PublicSavedShows shows={savedShows} />
 
         <PublicShowHistory logs={logs} artistImages={artistImages} />
 

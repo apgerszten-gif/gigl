@@ -14,9 +14,10 @@ import { loadInviteRsvps } from '@/lib/invites'
 import { loadSavedShows, unsaveShow, type SavableShow, type SavedShow } from '@/lib/savedShows'
 import { ArtistPhoto, Chip, DateTag, Label, Place } from '@/components/ui'
 
-// Your own upcoming plans, on your own profile only: where someone is going
-// to be is theirs to share, so saved_shows is private and the public profile
-// never shows it. Once a show passes it moves to the Feed's review prompt.
+// Your own upcoming plans, on You. Where someone is going to be is theirs to
+// share, so saved_shows is private and the public profile leaves it out unless
+// they turn on the switch at the bottom (PublicSavedShows, which shows the
+// upcoming ones). Once a show passes it moves to the Feed's review prompt.
 export function SavedShowsSection() {
   const { user } = useAuth()
   const [shows, setShows]   = useState<SavedShow[] | null>(null)
@@ -29,6 +30,24 @@ export function SavedShowsSection() {
   // The morning-after review texts (lib/reviewTexts.ts), on unless turned off
   // here or by replying STOP. Only for accounts with a phone number.
   const [textsOn, setTextsOn] = useState<boolean | null>(null)
+  // Whether these show on your public profile (profiles.saved_shows_public_at).
+  // Null until read, and stays null, hiding the switch, if the column hasn't
+  // been added yet (end of supabase-schema.sql).
+  const [onProfile, setOnProfile] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    createClient().from('profiles').select('saved_shows_public_at').eq('id', user.id).single()
+      .then(({ data, error }) => { if (!error) setOnProfile(!!data?.saved_shows_public_at) })
+  }, [user?.id])
+
+  async function changeOnProfile(next: boolean) {
+    if (!user) return
+    setOnProfile(next)
+    const { error } = await createClient().from('profiles')
+      .update({ saved_shows_public_at: next ? new Date().toISOString() : null }).eq('id', user.id)
+    if (error) { console.error('profile visibility switch failed:', error.message); setOnProfile(!next) }
+  }
 
   useEffect(() => {
     if (!user?.phone) return
@@ -136,6 +155,17 @@ export function SavedShowsSection() {
           <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">We&apos;ll remind you to review it</p>
         </div>
       </Link>
+
+      {onProfile !== null && (
+        <div className="mt-3 rounded-card border-1.5 border-ink/15 bg-cream px-3.5 py-3">
+          <Toggle label="Show my upcoming shows on my profile" checked={onProfile} onChange={changeOnProfile} />
+          <p className="mt-1.5 text-[11px] leading-snug text-ink-faint">
+            {onProfile
+              ? "Anyone who opens your profile can see the shows you've saved that are still to come."
+              : 'Off: only you can see your saved shows. Turn it on and anyone who opens your profile can see the ones still to come.'}
+          </p>
+        </div>
+      )}
 
       {textsOn !== null && (
         <div className="mt-3 rounded-card border-1.5 border-ink/15 bg-cream px-3.5 py-3">
