@@ -18,7 +18,9 @@ import { WrappedLoading } from './WrappedLoading'
 export const MAX_SCREENSHOTS = 4
 
 // Shown faded behind the add buttons until a screenshot is picked: what to
-// add. Small copies of real Wrapped 2026 screens, in public/wrapped-examples/.
+// add. Small copies of real Wrapped 2026 screens, in public/wrapped-examples/:
+// 360px wide with a 0.6px Gaussian blur baked in, just enough to make out
+// the names.
 const EXAMPLES = [
   { src: '/wrapped-examples/summary.jpg',     label: 'Summary' },
   { src: '/wrapped-examples/top-artists.jpg', label: 'Top artists' },
@@ -94,8 +96,11 @@ export function WrappedUpload({
                 {EXAMPLES.map(example => (
                   <button key={example.label} type="button" onClick={choose} aria-label={`Add a ${example.label.toLowerCase()} screenshot`}>
                     <span className="relative block h-[140px] rounded-[10px] border-1.5 border-dashed border-accent bg-cream overflow-hidden">
+                      {/* The slight blur is in the files themselves, not a CSS
+                          filter: iPhone browsers draw a filtered element at low
+                          resolution, which turned the names to mush there. */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={example.src} alt="" className="w-full h-full object-cover object-top opacity-[0.85] blur-[0.25px] scale-[1.03]" />
+                      <img src={example.src} alt="" className="w-full h-full object-cover object-top opacity-[0.85]" />
                       <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[34px] h-[34px] rounded-full border-1.5 border-ink bg-accent text-cream flex items-center justify-center">
                         <Plus className="w-4 h-4" strokeWidth={3} />
                       </span>
