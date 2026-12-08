@@ -49,7 +49,7 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
 
   const { data: logs } = await timeQuery(`artist:logged_shows(${params.artistId})`, supabase
     .from('logged_shows')
-    .select('id, user_id, performance_rating, venue_rating, review, tags, photo_url, media_urls, artist_name, stage, day, venue, show_date')
+    .select('id, user_id, performance_rating, venue_rating, review, tags, photo_url, media_urls, artist_name, stage, day, venue, show_date, city')
     .eq('artist_id', params.artistId))
 
   if (!logs || logs.length === 0) notFound()
@@ -105,9 +105,18 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
   const keptPhotos = new Set(everyMedia.filter(u => !isVideoUrl(u)).slice(0, 6 - keptVideos.size))
   const photos = everyMedia.filter(u => keptVideos.has(u) || keptPhotos.has(u))
 
+  // The venue's city, so "Ziggo Dome" reads "Ziggo Dome, Amsterdam". The
+  // catalogue row knows it; a show it doesn't have (setlist.fm, older ones)
+  // falls back to the city saved on a log (lib/shows/locate.ts). Left off
+  // when the venue's name already says it ("Brooklyn Steel, Brooklyn").
+  const city = (listing?.city || logs.find(l => l.city)?.city || '').trim()
+  const venueLine = venueName && city && !venueName.toLowerCase().includes(city.toLowerCase())
+    ? `${venueName}, ${city}`
+    : venueName
+
   const place = stage
     ? [stage, day ? dayLabel(day) : null].filter(Boolean).join(' · ')
-    : [venueName, showDate ? formatShowDate(showDate) : null].filter(Boolean).join(' · ')
+    : [venueLine, showDate ? formatShowDate(showDate) : null].filter(Boolean).join(' · ')
 
   timeMark(`artist:page total (${logs.length} logs)`, pageStart)
 
