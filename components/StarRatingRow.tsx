@@ -3,8 +3,8 @@
 // One tappable 1-5 star sub-rating (Performance or Venue), as used on the log
 // screen, the Wrapped and photo-finder log sheet, and the style guide. Once a
 // star is tapped, a tape sticker under the stars says what that score means
-// (RATING_WORDS in lib/rating.ts), so a 5 reads as "Best show ever" rather
-// than "good"; until then it asks for a tap.
+// (RATING_WORDS in lib/rating.ts), so a 5 reads as "Best ever" rather than
+// "good"; until then it asks for a tap.
 
 const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
 
