@@ -355,7 +355,15 @@ export function BackHeader({ title, href, onBack, right }: {
       ) : (
         <button type="button" onClick={onBack} aria-label="Back" className="-ml-1 p-1 text-ink-muted">{icon}</button>
       )}
-      <div className="flex-1 min-w-0 font-display text-[17px] font-bold tracking-tight truncate">{title}</div>
+      {/* A text title truncates; anything else (the Logo) must not, because
+          `truncate` hides overflow and the neon logo deliberately hangs past
+          its box (`-my-2` plus the drop in Logo.tsx), which cut off its glow
+          and the g's descender. Laid out like TopBar's, as on the Feed. */}
+      {typeof title === 'string' ? (
+        <div className="flex-1 min-w-0 font-display text-[17px] font-bold tracking-tight truncate">{title}</div>
+      ) : (
+        <div className="flex-1 min-w-0 flex items-center">{title}</div>
+      )}
       {right}
     </header>
   )
