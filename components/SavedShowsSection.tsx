@@ -81,6 +81,13 @@ export function SavedShowsSection() {
     return () => { cancelled = true }
   }, [user?.id])
 
+  function invite(show: SavedShow) {
+    setInviting({
+      id: show.show_id, artist: show.artist, venue: show.venue, city: show.city, state: show.state,
+      isoDate: show.show_date, imageUrl: show.image_url,
+    })
+  }
+
   function remove(show: SavedShow) {
     if (!user) return
     setShows(current => current?.filter(s => s.id !== show.id) ?? null)
@@ -99,41 +106,40 @@ export function SavedShowsSection() {
 
       {shows.length > 0 && (
         <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden mb-3">
-          {shows.map((show, i) => (
-            <div
-              key={show.id}
-              className={`flex items-center gap-3 px-3 py-2.5 ${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}
-            >
-              <ArtistPhoto name={show.artist} src={show.image_url} className="w-12 h-12" iconSize={16}>
-                <DateTag isoDate={show.show_date} />
-              </ArtistPhoto>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist}</h3>
-                <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
-                <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
-                {(crews[show.show_id] ?? []).length > 0 && <CrewLine members={crews[show.show_id]} viewerId={user?.id ?? null} />}
+          {shows.map((show, i) => {
+            const crew = crews[show.show_id] ?? []
+            return (
+              <div key={show.id} className={`${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}>
+                <div className="flex items-center gap-3 px-3 py-2.5">
+                  <ArtistPhoto name={show.artist} src={show.image_url} className="w-12 h-12" iconSize={16}>
+                    <DateTag isoDate={show.show_date} />
+                  </ArtistPhoto>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist}</h3>
+                    <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
+                    <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => invite(show)}
+                    aria-label={`Invite friends to ${show.artist}`}
+                    className="flex-shrink-0 p-1 text-ink-muted hover:text-accent"
+                  >
+                    <TextBubble className="w-4 h-4" strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => remove(show)}
+                    aria-label={`Remove ${show.artist} from saved shows`}
+                    className="flex-shrink-0 p-1 text-ink-muted"
+                  >
+                    <X className="w-4 h-4" strokeWidth={2} />
+                  </button>
+                </div>
+                {crew.length > 0 && <CrewLine members={crew} viewerId={user?.id ?? null} onInvite={() => invite(show)} />}
               </div>
-              <button
-                type="button"
-                onClick={() => setInviting({
-                  id: show.show_id, artist: show.artist, venue: show.venue, city: show.city, state: show.state,
-                  isoDate: show.show_date, imageUrl: show.image_url,
-                })}
-                aria-label={`Invite friends to ${show.artist}`}
-                className="flex-shrink-0 p-1 text-ink-muted hover:text-accent"
-              >
-                <TextBubble className="w-4 h-4" strokeWidth={2} />
-              </button>
-              <button
-                type="button"
-                onClick={() => remove(show)}
-                aria-label={`Remove ${show.artist} from saved shows`}
-                className="flex-shrink-0 p-1 text-ink-muted"
-              >
-                <X className="w-4 h-4" strokeWidth={2} />
-              </button>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
