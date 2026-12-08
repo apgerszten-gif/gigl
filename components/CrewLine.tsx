@@ -2,31 +2,22 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Plus } from 'lucide-react'
 import { PersonPhoto } from '@/components/ui'
 import type { CrewMember } from '@/lib/crews'
 import { firstName } from '@/lib/invites'
 
-// "Crew" under a show: a strip across the bottom of the show's row, with a
-// photo for each person going (each opens that profile) and their first name
-// under it, the viewer first as "You". Used under "Going to" on a public
-// profile and under Saved shows on You, so it looks the same in both
-// (lib/crews.ts). It sits under the whole row rather than in the text column
-// beside the show's photo, because names under the photos need the width.
+// "Crew" under a show's tickets pill: a small photo for each person going
+// (each opens that profile) with their first name under it in tiny type, the
+// viewer first as "You". Used under "Going to" on a public profile and under
+// Saved shows on You, so it looks the same in both (lib/crews.ts). It stays in
+// the show's text column, with no rule above it, so a show and its crew read
+// as one thing.
 //
-// Six places fit across a phone. Past six people the sixth is "+N more",
-// which opens the rest. `onInvite` adds a dashed Invite place at the end.
-const FIT = 6
+// Four fit beside "Crew" on a 375px phone, even next to You's two buttons.
+// Past four people the fourth place is "+N", which opens the rest.
+const FIT = 4
 
-const PLACE = 'w-12 flex flex-col items-center gap-1'
-const CIRCLE = 'w-[34px] h-[34px] flex-shrink-0 rounded-full flex items-center justify-center'
-const NAME = 'max-w-full truncate text-[11px] leading-tight'
-
-export function CrewLine({ members, viewerId, onInvite }: {
-  members:   CrewMember[]
-  viewerId:  string | null
-  onInvite?: () => void
-}) {
+export function CrewLine({ members, viewerId }: { members: CrewMember[]; viewerId: string | null }) {
   const [open, setOpen] = useState(false)
 
   const people = members
@@ -36,34 +27,33 @@ export function CrewLine({ members, viewerId, onInvite }: {
   const hidden = people.length - shown.length
 
   return (
-    <div className="border-t border-ink/10 px-3 pt-2 pb-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">
-        Crew · {people.length} going
-      </p>
-      <div className="mt-1.5 flex flex-wrap gap-x-1 gap-y-2">
+    <div className="mt-1.5 flex items-start gap-2 min-w-0">
+      <span className="flex-shrink-0 h-6 flex items-center text-[10px] font-semibold uppercase tracking-label text-ink-faint">Crew</span>
+      <div className="flex flex-wrap gap-x-1.5 gap-y-1 min-w-0">
         {shown.map(member => {
           const name = member.display_name || member.username
           return (
-            <Link key={member.user_id} href={`/u/${member.username}`} aria-label={`${name}'s profile`} className={PLACE}>
-              <PersonPhoto name={name} src={member.avatar_url} className="w-[34px] h-[34px] text-[14px] border border-ink/15" />
-              <span className={`${NAME} text-ink-muted`}>
+            <Link
+              key={member.user_id}
+              href={`/u/${member.username}`}
+              aria-label={`${name}'s profile`}
+              className="flex flex-col items-center min-w-0"
+            >
+              <PersonPhoto name={name} src={member.avatar_url} className="w-6 h-6 text-[11px] border border-ink/15" />
+              <span className="mt-0.5 max-w-[40px] truncate text-[10px] leading-[12px] text-ink-muted">
                 {member.user_id === viewerId ? 'You' : firstName(member.display_name, member.username)}
               </span>
             </Link>
           )
         })}
         {hidden > 0 && (
-          <button type="button" onClick={() => setOpen(true)} aria-label={`Show ${hidden} more people going`} className={PLACE}>
-            <span className={`${CIRCLE} bg-paper border border-ink/15 text-[12px] font-bold text-ink`}>+{hidden}</span>
-            <span className={`${NAME} text-ink-faint`}>more</span>
-          </button>
-        )}
-        {onInvite && (
-          <button type="button" onClick={onInvite} className={PLACE}>
-            <span className={`${CIRCLE} border-1.5 border-dashed border-ink/30 text-ink-muted`}>
-              <Plus className="w-4 h-4" strokeWidth={2} />
-            </span>
-            <span className={`${NAME} text-ink-faint`}>Invite</span>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label={`Show ${hidden} more people going`}
+            className="w-6 h-6 flex-shrink-0 rounded-full bg-paper border border-ink/15 flex items-center justify-center text-[10px] font-bold text-ink-muted"
+          >
+            +{hidden}
           </button>
         )}
       </div>
