@@ -17,6 +17,11 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 - `npm run dev`, `npm run build`
 - `npx tsc --noEmit` to type-check (there is no test suite or lint script)
 
+## Shipping changes
+
+- Each change goes on its own branch and reaches `main` through a pull request, squash-merged. The owner checks it on the PR's Vercel preview (the `gigl-app` deployment).
+- **Once the owner has approved the preview, opening the PR and merging it are one step:** merge as soon as they approve, without asking again, then check that the `gigl-app` production deploy succeeded. Don't merge before they've approved the preview.
+
 ## Things that have bitten us
 
 - **Next 14 caches `fetch` indefinitely, including supabase-js requests.** A GET route handler that reads Supabase needs `export const fetchCache = 'default-no-store'` (see `app/api/shows/search/route.ts`), or it keeps serving its first result forever. So does a server page that reads Supabase, **even with `dynamic = 'force-dynamic'`**, which in 14.2.3 only re-renders the page and leaves its reads cached: Rankings and a show's page of reviews went on listing the retired email accounts' festival logs weeks after they were deleted.
