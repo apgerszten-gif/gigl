@@ -41,6 +41,12 @@ type View = 'past' | 'upcoming'
 // different sentence. Once search started returning only shows that have
 // already happened there was no second idea left to express, so the Search
 // tab and the mode flag both went.
+//
+// Until something is typed it's three things and nothing else: the search,
+// "Find shows in your photos" and "Add a show yourself". It used to open on
+// a list of the past week's shows from everywhere, which was busy and
+// random. Typing brings up Near me and the results in place of the two
+// buttons, and the add tile follows the results.
 export default function SelectShowPage() {
   const { user } = useAuth()
   const select = useStartLogging()
@@ -91,7 +97,7 @@ export default function SelectShowPage() {
   const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving()
 
   const [results, setResults] = useState<Show[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError]     = useState(false)
   const [retryToken, setRetryToken] = useState(0)
 
@@ -102,15 +108,23 @@ export default function SelectShowPage() {
   const [upcomingMoreLoading, setUpcomingMoreLoading] = useState(false)
   const upcomingSearch = useRef('')
 
-  // Debounced so typing doesn't fire a request per keystroke — a cleared or
-  // empty query still fetches (the trending/browse list), but fires
-  // immediately rather than waiting out the debounce, so first paint and
-  // "backspaced to empty" don't sit on an artificial delay.
+  // Debounced so typing doesn't fire a request per keystroke. With nothing
+  // typed there's no list on Been to, so nothing is fetched. (The dormant
+  // Upcoming list still browses with an empty query, at once.)
   useEffect(() => {
     const trimmed = query.trim()
     upcomingSearch.current = `${view}|${trimmed}|${nearLat}|${nearLng}|${retryToken}`
     setUpcomingNext(null)
     setUpcomingMoreLoading(false)
+    if (!trimmed && view === 'past') {
+      setResults([])
+      setError(false)
+      setLoading(false)
+      return
+    }
+    // A first search shimmers while the debounce runs, rather than saying
+    // nothing matched before it has asked.
+    if (results.length === 0) setLoading(true)
     const controller = new AbortController()
     const timeoutId = setTimeout(async () => {
       setLoading(true)
@@ -258,6 +272,9 @@ export default function SelectShowPage() {
   // `pastNext` alone keeps the section up too: a first load can be all
   // announced dates with older shows still to come.
   const showPast = view === 'past' && typed.text.length >= PAST_MIN_QUERY && (pastLoading || pastShown.length > 0 || pastNext != null)
+  // Nothing typed: just the search and the two other ways in. The dormant
+  // Upcoming list browses without a search.
+  const searching = trimmedQuery.length > 0 || view === 'upcoming'
 
   return (
     <div className="min-h-full bg-paper text-ink pb-6">
@@ -271,16 +288,6 @@ export default function SelectShowPage() {
       </AppHeader>
 
       <div className="px-5 pt-3">
-        {view === 'past' && <Link href="/photos" className="mb-2.5 flex items-center gap-3 rounded-card border-1.5 border-accent bg-accent/5 px-3.5 py-3">
-          <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
-            <ImagePlus className="w-4 h-4" strokeWidth={2} />
-          </span>
-          <div className="min-w-0">
-            <p className="font-display text-[15px] font-bold leading-tight">Find shows in your photos</p>
-            <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Matched by where and when</p>
-          </div>
-        </Link>}
-
         <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
           <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
           <input
@@ -290,8 +297,33 @@ export default function SelectShowPage() {
             className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none"
           />
         </label>
-
       </div>
+
+      {!searching && (
+        <div className="px-5 pt-3 space-y-2.5">
+          <Link href="/photos" className="flex items-center gap-3 rounded-card border-1.5 border-accent bg-accent/5 px-3.5 py-3">
+            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
+              <ImagePlus className="w-4 h-4" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-[15px] font-bold leading-tight">Find shows in your photos</p>
+              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Matched by where and when</p>
+            </div>
+          </Link>
+
+          {/* The catalogue stops at ticketed rooms, so this is the only route
+              a house show or a local bill has into Gigl at all. */}
+          <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
+            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
+              <Plus className="w-4 h-4" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-[15px] font-bold leading-tight">Add a show yourself</p>
+              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">House shows, local bills, anything</p>
+            </div>
+          </Link>
+        </div>
+      )}
 
       {/* Saving now always means a review text the morning after, for phone
           accounts; this line is how people know before they tap Save. */}
@@ -299,126 +331,126 @@ export default function SelectShowPage() {
 
       {saveFailed && <div className="px-5 pt-2.5"><ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote></div>}
 
-      {/* Near me: shows within 50 miles. Off until tapped. */}
-      <div className="px-5 pt-4">
-        <button type="button" aria-pressed={near.status === 'on'} onClick={toggleNearMe}>
-          <Chip active={near.status === 'on'} tone="place" compact>
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="w-3 h-3" strokeWidth={2.5} />
-              {near.status === 'locating' ? 'Locating…' : `Near me · ${NEAR_ME_MILES} mi`}
-            </span>
-          </Chip>
-        </button>
-        {(near.status === 'denied' || near.status === 'failed') && (
-          <p className="pt-1.5 text-[11px] leading-snug text-ink-faint">
-            {near.status === 'denied'
-              ? 'Gigl can’t see your location. Allow it in your browser’s site settings, then tap Near me again.'
-              : 'Couldn’t get your location. Check that location services are on, then tap Near me again.'}
-          </p>
-        )}
-      </div>
-
-      <Label className="px-5 pt-3 pb-2">
-        {trimmedQuery
-          ? <>Results for &ldquo;{trimmedQuery}&rdquo;{area ? ` · ${area}` : ''}</>
-          : view === 'upcoming'
-          ? 'Coming up'
-          : area ? `This past week ${area}` : 'This past week'}
-      </Label>
-
-      <main className="px-5 space-y-3">
-        {loading && <ShimmerRows count={4} />}
-
-        {!loading && error && (
-          <EmptyState>
-            Couldn&apos;t load shows right now.
-            <button
-              type="button"
-              onClick={() => setRetryToken(t => t + 1)}
-              className="block mx-auto mt-2.5 text-xs font-bold uppercase tracking-label text-accent"
-            >
-              Try again
+      {searching && (
+        <>
+          {/* Near me: shows within 50 miles. Only offered once there's a
+              search to narrow, and off until tapped. */}
+          <div className="px-5 pt-4">
+            <button type="button" aria-pressed={near.status === 'on'} onClick={toggleNearMe}>
+              <Chip active={near.status === 'on'} tone="place" compact>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3 h-3" strokeWidth={2.5} />
+                  {near.status === 'locating' ? 'Locating…' : `Near me · ${NEAR_ME_MILES} mi`}
+                </span>
+              </Chip>
             </button>
-          </EmptyState>
-        )}
+            {(near.status === 'denied' || near.status === 'failed') && (
+              <p className="pt-1.5 text-[11px] leading-snug text-ink-faint">
+                {near.status === 'denied'
+                  ? 'Gigl can’t see your location. Allow it in your browser’s site settings, then tap Near me again.'
+                  : 'Couldn’t get your location. Check that location services are on, then tap Near me again.'}
+              </p>
+            )}
+          </div>
 
-        {/* Held back while setlist.fm is still looking or has found
-            something, so "nothing matched" never sits above a list of
-            matches. */}
-        {!loading && !error && results.length === 0 && !showPast && (
-          <EmptyState>
-            {view === 'upcoming'
-              ? (trimmedQuery
-                ? <>Nothing coming up matched &ldquo;{trimmedQuery}&rdquo;.</>
-                : 'No upcoming shows to show right now.')
-              : trimmedQuery
-              ? <>Nothing from the past year matched &ldquo;{trimmedQuery}&rdquo;{area ? ` ${area}` : ''}. Try fewer words{area ? ', or turn Near me off' : ''}, or add the show yourself below.</>
-              : area ? `No shows in the past week ${area}. Turn Near me off to see everywhere.` : 'No shows from the past week to show right now.'}
-          </EmptyState>
-        )}
+          <Label className="px-5 pt-3 pb-2">
+            {trimmedQuery
+              ? <>Results for &ldquo;{trimmedQuery}&rdquo;{area ? ` · ${area}` : ''}</>
+              : 'Coming up'}
+          </Label>
 
-        {!loading && !error && results.length > 0 && (
-          view === 'upcoming'
-            ? <UpcomingShowRows shows={results} savedIds={savedIds} onToggleSave={toggleSave} />
-            : <PastShowRows shows={results} onLog={select} loggedIds={loggedIds} />
-        )}
+          <main className="px-5 space-y-3">
+            {loading && <ShimmerRows count={4} />}
 
-        {!loading && !error && view === 'upcoming' && upcomingNext != null && (
-          <button
-            type="button"
-            onClick={loadMoreUpcoming}
-            disabled={upcomingMoreLoading}
-            className={`${btnSecondary} w-full py-2.5 text-[11px]`}
-          >
-            {upcomingMoreLoading ? 'Loading…' : 'Show more'}
-          </button>
-        )}
+            {!loading && error && (
+              <EmptyState>
+                Couldn&apos;t load shows right now.
+                <button
+                  type="button"
+                  onClick={() => setRetryToken(t => t + 1)}
+                  className="block mx-auto mt-2.5 text-xs font-bold uppercase tracking-label text-accent"
+                >
+                  Try again
+                </button>
+              </EmptyState>
+            )}
 
-        {/* setlist.fm's terms ask for a credit wherever its data appears,
-            with a link search engines can follow - so no rel="nofollow". */}
-        {!loading && showPast && (
-          <section>
-            <div className="flex items-baseline justify-between gap-3 pt-1 pb-2">
-              <Label>More shows</Label>
-              <a
-                href="https://www.setlist.fm"
-                target="_blank"
-                rel="noopener"
-                className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
-              >
-                via setlist.fm
-              </a>
-            </div>
-            {pastLoading
-              ? <ShimmerRows count={2} />
-              : pastShown.length > 0
-              ? <PastShowRows shows={pastShown} onLog={select} loggedIds={loggedIds} />
-              : <p className="text-[12px] text-ink-muted">Nothing that matches in what&apos;s loaded yet.</p>}
-            {!pastLoading && pastNext && (
+            {/* Held back while setlist.fm is still looking or has found
+                something, so "nothing matched" never sits above a list of
+                matches. */}
+            {!loading && !error && results.length === 0 && !showPast && (
+              <EmptyState>
+                {view === 'upcoming'
+                  ? (trimmedQuery
+                    ? <>Nothing coming up matched &ldquo;{trimmedQuery}&rdquo;.</>
+                    : 'No upcoming shows to show right now.')
+                  : <>Nothing from the past year matched &ldquo;{trimmedQuery}&rdquo;{area ? ` ${area}` : ''}. Try fewer words{area ? ', or turn Near me off' : ''}, or add the show yourself below.</>}
+              </EmptyState>
+            )}
+
+            {!loading && !error && results.length > 0 && (
+              view === 'upcoming'
+                ? <UpcomingShowRows shows={results} savedIds={savedIds} onToggleSave={toggleSave} />
+                : <PastShowRows shows={results} onLog={select} loggedIds={loggedIds} />
+            )}
+
+            {!loading && !error && view === 'upcoming' && upcomingNext != null && (
               <button
                 type="button"
-                onClick={loadEarlier}
-                disabled={moreLoading}
-                className={`${btnSecondary} w-full mt-3 py-2.5 text-[11px]`}
+                onClick={loadMoreUpcoming}
+                disabled={upcomingMoreLoading}
+                className={`${btnSecondary} w-full py-2.5 text-[11px]`}
               >
-                {moreLoading ? 'Loading…' : 'Show earlier shows'}
+                {upcomingMoreLoading ? 'Loading…' : 'Show more'}
               </button>
             )}
-          </section>
-        )}
 
-        {/* The catalogue stops at ticketed rooms, so this is the only route
-            a house show or a local bill has into Gigl at all. */}
-        {view === 'past' && <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
-          <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
-            <Plus className="w-4 h-4" strokeWidth={2} />
-          </span>
-          <div className="min-w-0">
-            <p className="font-display text-[15px] font-bold leading-tight">Can&apos;t find your show?</p>
-            <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Add it yourself</p>
-          </div>
-        </Link>}
-      </main>
+            {/* setlist.fm's terms ask for a credit wherever its data appears,
+                with a link search engines can follow - so no rel="nofollow". */}
+            {!loading && showPast && (
+              <section>
+                <div className="flex items-baseline justify-between gap-3 pt-1 pb-2">
+                  <Label>More shows</Label>
+                  <a
+                    href="https://www.setlist.fm"
+                    target="_blank"
+                    rel="noopener"
+                    className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
+                  >
+                    via setlist.fm
+                  </a>
+                </div>
+                {pastLoading
+                  ? <ShimmerRows count={2} />
+                  : pastShown.length > 0
+                  ? <PastShowRows shows={pastShown} onLog={select} loggedIds={loggedIds} />
+                  : <p className="text-[12px] text-ink-muted">Nothing that matches in what&apos;s loaded yet.</p>}
+                {!pastLoading && pastNext && (
+                  <button
+                    type="button"
+                    onClick={loadEarlier}
+                    disabled={moreLoading}
+                    className={`${btnSecondary} w-full mt-3 py-2.5 text-[11px]`}
+                  >
+                    {moreLoading ? 'Loading…' : 'Show earlier shows'}
+                  </button>
+                )}
+              </section>
+            )}
+
+            {/* After the results, for the show the catalogue doesn't have. */}
+            {view === 'past' && <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
+              <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
+                <Plus className="w-4 h-4" strokeWidth={2} />
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-[15px] font-bold leading-tight">Can&apos;t find your show?</p>
+                <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Add it yourself</p>
+              </div>
+            </Link>}
+          </main>
+        </>
+      )}
 
       {signUpSheet}
 
