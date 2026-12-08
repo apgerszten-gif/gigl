@@ -13,7 +13,7 @@ const Email = () => <a href={SUPPORT_MAILTO} className={linkClass}>{SUPPORT_EMAI
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="Privacy Policy" updated="Last updated: December 6, 2026">
+    <LegalPageShell title="Privacy Policy" updated="Last updated: December 8, 2026">
       <P>This Privacy Policy explains what Gigl (&quot;Gigl,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects when you use the Gigl website and app (the &quot;Service&quot;), how we use it, who we share it with, and the choices you have.</P>
 
       <H2>1. Information You Give Us</H2>
@@ -34,7 +34,8 @@ export default function PrivacyPage() {
         <li><strong>Technical information.</strong> Like any website, our hosting provider receives your IP address, browser type, and the pages you request, and keeps them in logs for a short time for security and troubleshooting.</li>
         <li><strong>Storage on your device.</strong> Gigl keeps some things in your browser&apos;s local storage: settings like your search city and festival, a copy of the feed so it opens quickly, and logs that haven&apos;t finished sending, so a bad connection can&apos;t lose them.</li>
       </Ul>
-      <P>We don&apos;t use advertising cookies or third-party analytics, and we don&apos;t track you across other websites or apps.</P>
+      <P><strong>Ticket affiliate tracking.</strong> Gigl is applying to Ticketmaster&apos;s affiliate programme, which is run through Impact (impact.com). Our feed loads Impact&apos;s tracking tag. Impact may use cookies or similar identifiers and receive your IP address, information about your device and browser, the page you&apos;re on, and which ticket links you tap, including to connect a visit here with a purchase on a ticket seller&apos;s site. It may also change ticket links so that Gigl is credited, and may earn a commission, if you buy. Impact handles this information under its own privacy policy.</P>
+      <P>Apart from that, we don&apos;t use advertising cookies or third-party analytics.</P>
 
       <H2>3. Your Contacts</H2>
       <P>On devices that support it (currently Chrome on Android), &quot;Find friends&quot; lets you pick contacts to see which of them are on Gigl. Your device turns each phone number into a one-way hash before sending it. We compare those hashes with our members&apos; numbers in memory and don&apos;t store them, so nothing is kept about anyone who isn&apos;t on Gigl.</P>
@@ -48,11 +49,12 @@ export default function PrivacyPage() {
         <li>To understand and improve Gigl, for example by counting visits and sign-ups.</li>
         <li>To contact you about your account when we need to.</li>
       </Ul>
-      <P>We do not sell or rent your personal information, and we don&apos;t use it for advertising.</P>
+      <P>We do not sell or rent your personal information, and we don&apos;t use what you post or your account details to target advertising.</P>
 
       <H2>5. What Other People Can See</H2>
-      <P>Gigl is a public, social app. Anyone, including people without an account, can see your username, display name, profile photo, logged shows, ratings, reviews, highlight tags, photos and videos, Battle Mode record, comments and reactions, who you follow and who follows you, and the logs you&apos;ve been tagged on. Please don&apos;t post anything you don&apos;t want seen publicly.</P>
-      <P>These stay private: your phone number or email address, your saved shows, the artists and venues you follow, the accounts you block, and the reports you file. If you share an invite to a show you&apos;ve saved, anyone with that link sees your name and the show, and you see who taps &quot;I&apos;m going too&quot;. Someone you report isn&apos;t told who reported them, and someone you block isn&apos;t told either.</P>
+      <P>Gigl is a public, social app. Anyone, including people without an account, can see your username, display name, profile photo, logged shows, upcoming shows you&apos;ve saved, ratings, reviews, highlight tags, photos and videos, Battle Mode record, comments and reactions, who you follow and who follows you, and the logs you&apos;ve been tagged on. Please don&apos;t post anything you don&apos;t want seen publicly.</P>
+      <P>The upcoming shows you save are listed on your profile under &quot;Going to&quot;, along with anyone you follow each other with who has saved the same show.</P>
+      <P>These stay private: your phone number or email address, the artists and venues you follow, the accounts you block, and the reports you file. If you share an invite to a show you&apos;ve saved, anyone with that link sees the show and the names and photos of people going, including yours unless the invite is anonymous. Someone you report isn&apos;t told who reported them, and someone you block isn&apos;t told either.</P>
       <P>When you tag someone, their username appears on your log, and your log appears under &quot;Tagged in&quot; on their profile. Anyone tagged can remove the tag from their own profile. Once either person has blocked the other, they can&apos;t tag each other, and neither sees the other&apos;s logs or comments while signed in.</P>
 
       <H2>6. Service Providers</H2>
@@ -77,6 +79,8 @@ export default function PrivacyPage() {
         <li>Block anyone, and report content that breaks our Terms, from the &bull;&bull;&bull; menu beside it.</li>
         <li>Turn off &quot;Near me&quot; in search, or deny location access in your browser or device settings.</li>
         <li>Turn off review texts under Saved shows on your profile, or reply STOP to one.</li>
+        <li>Block cookies or tracking scripts in your browser. Gigl still works without Impact&apos;s tag.</li>
+        <li>Remove a saved show to take it off your public profile.</li>
         <li>Choose not to use Find friends; we never read your contacts unless you pick them.</li>
       </Ul>
       <P>To get a copy of your data, correct it, or be left out of contact matching, email us at <Email />. Depending on where you live, for example California, the EU, or the UK, you may have further rights to access, correct, delete, or move your data, or to object to how we use it. We&apos;ll honor those requests, and won&apos;t treat you differently for making them.</P>
