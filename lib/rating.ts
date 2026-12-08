@@ -8,6 +8,18 @@ export function computeShowScore(performance: number, venue: number): number {
   return (performance + venue) / 2
 }
 
+// What each star means, shown as a tape sticker under the star rows while
+// someone rates (components/StarRatingRow.tsx), 1 star first. Performance and
+// Venue use the same five words, so a star means the same on both rows. A
+// prompt for the rater only: a saved rating is still shown as stars alone,
+// never with these words.
+const STAR_WORDS = ['Never again', 'Meh', 'Solid', 'Loved it', 'Best ever'] as const
+
+export const RATING_WORDS = {
+  performance: STAR_WORDS,
+  venue:       STAR_WORDS,
+} as const
+
 interface RatedRow {
   performance_rating: number | null
   venue_rating:       number | null

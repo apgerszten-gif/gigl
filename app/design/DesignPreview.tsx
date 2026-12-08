@@ -10,6 +10,8 @@ import type { Notification } from '@/lib/notifications'
 import { UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SuggestField } from '@/components/SuggestField'
 import { Logo } from '@/components/Logo'
+import { StarRatingRow } from '@/components/StarRatingRow'
+import { RATING_WORDS } from '@/lib/rating'
 import { WrappedCardView } from '@/components/wrapped/WrappedCard'
 import type { SavedWrapped } from '@/lib/wrapped/artists'
 import type { SavedShow } from '@/lib/savedShows'
@@ -250,7 +252,6 @@ function RankingsScreen({ onProfile }: { onProfile: () => void }) {
 
 // ── Screen 3: Log a show ─────────────────────────────────────────────────────
 
-const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
 const VIBES = ['Surprise guest', 'Acoustic moment', 'Crowd surf', 'Sing along', 'Cool lighting']
 
 function LogShowScreen() {
@@ -286,24 +287,13 @@ function LogShowScreen() {
             <Stars score={rating} size={16} />
           </div>
           {(Object.keys(ratings) as (keyof typeof ratings)[]).map(label => (
-            <div key={label} className="flex items-center justify-between gap-3">
-              <p className="font-display text-base font-bold">{label}<span className="text-accent">*</span></p>
-              <div className="flex gap-0.5 text-star">
-                {[1, 2, 3, 4, 5].map(n => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={`${label} ${n} stars`}
-                    onClick={() => setRatings(r => ({ ...r, [label]: n }))}
-                    className="p-0.5"
-                  >
-                    <svg width={30} height={30} viewBox="0 0 24 24" fill={n <= ratings[label] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5">
-                      <polygon points={STAR_POINTS} />
-                    </svg>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <StarRatingRow
+              key={label}
+              label={label}
+              value={ratings[label]}
+              onChange={n => setRatings(r => ({ ...r, [label]: n }))}
+              words={label === 'Performance' ? RATING_WORDS.performance : RATING_WORDS.venue}
+            />
           ))}
         </Card>
 

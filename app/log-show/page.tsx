@@ -6,12 +6,13 @@ import { Lock, Play, Plus, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { getFestival, hasDayOccurred, formatSetTime, LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { formatShowDate } from '@/lib/dates'
-import { computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
+import { RATING_WORDS, computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { resolveMediaUrls } from '@/lib/media'
 import { FirstShowCelebration } from '@/components/FirstShowCelebration'
 import { useAuth } from '@/components/AuthProvider'
 import { ArtistPhoto, Card, Label, Place, Stars, btnPrimary, btnSecondary, headerClass } from '@/components/ui'
 import { SignUpSheet } from '@/components/SignUpSheet'
+import { StarRatingRow } from '@/components/StarRatingRow'
 import { ShareReviewSheet } from '@/components/ShareReviewSheet'
 import { Sheet } from '@/components/Sheet'
 import { NotesWithMentions, WentWithField, usePeopleGraph } from '@/components/TagPeople'
@@ -32,7 +33,6 @@ const MAX_VIDEO_SECONDS = 30
 // is ~30 MB, but 4K runs ~3-7 MB a second, so it's caught here, on pick.
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
-const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
 
 function getVideoDuration(file: File): Promise<number> {
   return new Promise(resolve => {
@@ -58,42 +58,6 @@ interface MediaItem {
   // account), and Save waits until it's done or has failed.
   stage?:   MediaStage | 'done' | 'failed'
   upload?:  Promise<MediaResult>
-}
-
-function Star({ filled, size }: { filled: boolean; size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5">
-      <polygon points={STAR_POINTS} />
-    </svg>
-  )
-}
-
-// One tappable 1-5 star sub-rating.
-function StarRow({
-  label, value, onChange,
-}: {
-  label: string; value: number; onChange: (n: number) => void
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="font-display text-base font-bold">
-        {label}<span className="text-accent">*</span>
-      </p>
-      <div className="flex gap-0.5 text-star">
-        {[1, 2, 3, 4, 5].map(n => (
-          <button
-            key={n}
-            type="button"
-            aria-label={`${label} ${n} star${n === 1 ? '' : 's'}`}
-            onClick={() => onChange(n)}
-            className="p-0.5"
-          >
-            <Star filled={n <= value} size={30} />
-          </button>
-        ))}
-      </div>
-    </div>
-  )
 }
 
 // Title bar for the log flow: no profile photo, just a way out.
@@ -610,8 +574,8 @@ function LogShowInner() {
               ? <Stars score={computeShowScore(performance, venue)} size={16} />
               : <span className="text-[11px] italic text-ink-faint">Both required</span>}
           </div>
-          <StarRow label="Performance" value={performance} onChange={setPerformance} />
-          <StarRow label="Venue"       value={venue}       onChange={setVenue} />
+          <StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} />
+          <StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} />
         </Card>
 
         <section className="space-y-1.5">
