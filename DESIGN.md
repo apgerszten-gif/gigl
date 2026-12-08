@@ -12,7 +12,7 @@ This document is the source of truth. Every screen is built from the shared piec
 - **Surfaces**: Paper page (`#EDE3D0`), cream cards (`#FAF3E2`), and a slightly darker cream for alternating rows (`#F5EDD8`).
 - **Ink**: Dark brown `#4A3528` is used for text, borders and shadows. Muted text is `#8B7560`; faint text is `#B8A898`.
 - **Accent**: Burnt sienna `#B85827` (hover `#9C4B21`) is used for primary actions, active states, the logo slash and star ratings. `#D4845A` (terra) is a softer secondary accent.
-- **Ratings**: Always stars out of 5, in sienna, with partial fills for averages. No numeric scores and no tier descriptors (Elite, Epic, Top Tier…).
+- **Ratings**: Always stars out of 5, in sienna, with partial fills for averages. No numeric scores and no tier descriptors (Elite, Epic, Top Tier…). The one place words appear is while someone rates: a tape sticker under each star row names the star they tapped ("Best show ever"), as a prompt; a saved rating is still shown as stars alone.
 - **Type**: Space Grotesk for display (logo, headings, big numbers, pull quotes) and Inter for body and UI text. Labels are small, uppercase and letter-spaced.
 - **Print details**: 1.5px ink borders, hard offset shadows with no blur, and 5px corners.
 - **Photos**: Artists and people are shown with photos. Artist photos sit in square ink-bordered frames, and profile photos are round. When there's no photo, artists get a halftone tile with a mic icon and people get their initial. Show dates are stuck onto an artist photo's corner like a slightly tilted sticker.
@@ -174,7 +174,7 @@ Where the photos come from:
 ### Log a show (`/log-show`)
 - Title bar ("Log a show" or "Update log") with a close button. There's no dock or profile photo in this flow.
 - Selected-show card: the artist photo, the date as a sienna label, the artist and the place line.
-- Rating card: the overall stars once both are set (or "Both required" in faint italic until then), then tappable Performance and Venue star rows. There's no Crowd rating any more.
+- Rating card: the overall stars once both are set (or "Both required" in faint italic until then), then tappable Performance and Venue star rows (`components/StarRatingRow.tsx`, shared with the Wrapped and photo-finder log sheet). Under each row's stars, right-aligned, a tilted tan-tape sticker (`tape-edge`, `bg-tape`, 12px Courier caps, `text-tape-ink`) names the star tapped, from `RATING_WORDS` in `lib/rating.ts`: Performance runs Left early / Meh / Worth the ticket / They delivered / Best show ever, Venue Never again / Meh / Does the job / Would go back / Best room ever. Before a tap it reads "Tap a star" in 11px `ink-faint` Courier. There's no Crowd rating any more.
 - Field notes (the review) and "Photos & video" (up to 1 video and 2 photos). Highlight tags were taken off to keep logging quick; a log re-rated here keeps any it already had, and they still show on feed cards and can be edited from You.
 - Tagging who you went with (`components/TagPeople.tsx`), in two places that add nothing to the screen until they're used:
   - Typing `@` in Field notes opens a list under the box: "People you follow" while nothing's typed after the @, then "Following" and "Everyone on Gigl" as you type. Each row is the person's photo, name and handle, with a small "+ Follow" (`btnSecondary`) on anyone you don't follow, which tags and follows in one tap; tapping the row just tags. Picking writes `@username` into the review, tinted `bg-accent/15 text-accent`.

@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { Camera } from 'lucide-react'
 import { Sheet } from '@/components/Sheet'
 import { ArtistPhoto, Card, Label, Place, Stars, btnPrimary } from '@/components/ui'
-import { computeShowScore } from '@/lib/rating'
+import { RATING_WORDS, computeShowScore } from '@/lib/rating'
+import { StarRatingRow } from '@/components/StarRatingRow'
 import { formatLongDate } from '@/lib/dates'
 import type { GuestDraft } from '@/lib/pendingLogs'
 import type { WrappedShow } from '@/lib/wrapped/types'
@@ -14,25 +15,6 @@ import type { WrappedShow } from '@/lib/wrapped/types'
 // screen's ratings (Performance and Venue, both required) and field notes.
 // Photos and tagging who you went with need an account, so for someone
 // without one they wait until after sign-up; the full log screen has them.
-
-const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
-
-function StarRow({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <p className="font-display text-base font-bold">{label}<span className="text-accent">*</span></p>
-      <div className="flex gap-0.5 text-star">
-        {[1, 2, 3, 4, 5].map(n => (
-          <button key={n} type="button" aria-label={`${label} ${n} star${n === 1 ? '' : 's'}`} onClick={() => onChange(n)} className="p-0.5">
-            <svg width={28} height={28} viewBox="0 0 24 24" fill={n <= value ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5">
-              <polygon points={STAR_POINTS} />
-            </svg>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onClose }: {
   show:     WrappedShow
@@ -83,8 +65,8 @@ export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onClo
               ? <Stars score={computeShowScore(performance, venue)} size={15} />
               : <span className="text-[11px] italic text-ink-faint">Both required</span>}
           </div>
-          <StarRow label="Performance" value={performance} onChange={setPerformance} />
-          <StarRow label="Venue" value={venue} onChange={setVenue} />
+          <StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} size={28} />
+          <StarRatingRow label="Venue" value={venue} onChange={setVenue} words={RATING_WORDS.venue} size={28} />
         </Card>
 
         <section className="space-y-1.5">
