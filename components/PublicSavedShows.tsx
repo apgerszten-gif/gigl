@@ -114,45 +114,44 @@ export function PublicSavedShows({ shows, crews: firstCrews, profileId }: {
         {visible.map((show, i) => {
           const crew = crews[show.show_id] ?? []
           return (
-            <div
-              key={show.id}
-              className={`flex items-center gap-3 px-3 py-2.5 ${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}
-            >
-              <ArtistPhoto name={show.artist} src={show.image_url} className="w-12 h-12" iconSize={16}>
-                <DateTag isoDate={show.show_date} />
-              </ArtistPhoto>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist}</h3>
-                <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
-                <div className="flex flex-wrap items-center gap-x-2">
-                  <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
-                  {canJoin && !going.has(show.show_id) && (
-                    <button
-                      type="button"
-                      onClick={() => join(show)}
-                      disabled={joining !== null}
-                      aria-label={`Add yourself to ${show.artist}`}
-                      className={`${btnPrimary} mt-1.5 px-3 py-1 text-[10px]`}
-                    >
-                      {joining === show.show_id ? 'One sec…' : "I'm going too"}
-                    </button>
+            <div key={show.id} className={`${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}>
+              <div className="flex items-center gap-3 px-3 py-2.5">
+                <ArtistPhoto name={show.artist} src={show.image_url} className="w-12 h-12" iconSize={16}>
+                  <DateTag isoDate={show.show_date} />
+                </ArtistPhoto>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist}</h3>
+                  <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
+                    {canJoin && !going.has(show.show_id) && (
+                      <button
+                        type="button"
+                        onClick={() => join(show)}
+                        disabled={joining !== null}
+                        aria-label={`Add yourself to ${show.artist}`}
+                        className={`${btnPrimary} mt-1.5 px-3 py-1 text-[10px]`}
+                      >
+                        {joining === show.show_id ? 'One sec…' : "I'm going too"}
+                      </button>
+                    )}
+                  </div>
+                  {canJoin && going.has(show.show_id) && (
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <Chip active compact><Check className="w-3 h-3" strokeWidth={2.5} /> You&apos;re going</Chip>
+                      <button
+                        type="button"
+                        onClick={() => setInviting(savable(show))}
+                        aria-label={`Invite friends to ${show.artist}`}
+                        className={`${btnSecondary} px-2.5 py-1 text-[10px]`}
+                      >
+                        Invite friends
+                      </button>
+                    </div>
                   )}
                 </div>
-                {crew.length > 0 && <CrewLine members={crew} viewerId={viewerId} />}
-                {canJoin && going.has(show.show_id) && (
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <Chip active compact><Check className="w-3 h-3" strokeWidth={2.5} /> You&apos;re going</Chip>
-                    <button
-                      type="button"
-                      onClick={() => setInviting(savable(show))}
-                      aria-label={`Invite friends to ${show.artist}`}
-                      className={`${btnSecondary} px-2.5 py-1 text-[10px]`}
-                    >
-                      Invite friends
-                    </button>
-                  </div>
-                )}
               </div>
+              {crew.length > 0 && <CrewLine members={crew} viewerId={viewerId} />}
             </div>
           )
         })}
