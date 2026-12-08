@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Pencil, Plus, Search, Share2 } from 'lucide-react'
+import { ImagePlus, MapPin, Pencil, Plus, Search, Share2 } from 'lucide-react'
 import { BattleModeCard } from '@/components/BattleModeCard'
 import { useBattleMode } from '@/lib/battleMode'
 import { DockBar } from '@/components/BottomNav'
@@ -350,8 +350,9 @@ const RESULTS = [
 function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; onPick: () => void; onAdd: () => void }) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  const results = RESULTS.filter(r => !q || r.artist.toLowerCase().includes(q) || r.place.toLowerCase().includes(q))
+  const results = RESULTS.filter(r => r.artist.toLowerCase().includes(q) || r.place.toLowerCase().includes(q))
 
+  // Nothing typed: the search and the two other ways in, and no list.
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
@@ -367,45 +368,83 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Artist or venue"
+            placeholder="Artist, venue, city or date"
             className="flex-1 min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-faint focus:outline-none"
           />
         </label>
       </div>
 
-      <Label className="px-5 pt-4 pb-2">{q ? `${results.length} matches` : 'This past week'}</Label>
-
-      <main className="mx-5 rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden">
-        {results.map((r, i) => (
-          <div key={r.artist} className={`flex items-center gap-3 px-3 py-2.5 ${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}>
-            <ArtistPhoto name={r.artist} className="w-14 h-14" iconSize={18}>
-              <DateTag isoDate={r.date} />
-            </ArtistPhoto>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-display text-[15px] font-bold leading-tight truncate">{r.artist}</h3>
-              <Place className="mt-0.5">{r.place}</Place>
+      {!q ? (
+        <div className="px-5 pt-3 space-y-2.5">
+          <div className="flex items-center gap-3 rounded-card border-1.5 border-accent bg-accent/5 px-3.5 py-3">
+            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
+              <ImagePlus className="w-4 h-4" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-[15px] font-bold leading-tight">Find shows in your photos</p>
+              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Matched by where and when</p>
             </div>
-            <button type="button" onClick={onPick} className={`${btnSecondary} flex-shrink-0 px-2.5 py-1 text-[10px]`}>+ Log</button>
           </div>
-        ))}
-        {results.length === 0 && (
-          <p className="px-3.5 py-6 text-center text-xs text-ink-muted">No shows match &ldquo;{query}&rdquo;</p>
-        )}
-      </main>
-
-      <button
-        type="button"
-        onClick={onAdd}
-        className="mt-3 mx-5 w-[calc(100%-40px)] flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 text-left"
-      >
-        <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
-          <Plus className="w-4 h-4" strokeWidth={2} />
-        </span>
-        <div className="min-w-0">
-          <p className="font-display text-[15px] font-bold leading-tight">Can&apos;t find your show?</p>
-          <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Add it yourself</p>
+          <button
+            type="button"
+            onClick={onAdd}
+            className="w-full flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 text-left"
+          >
+            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
+              <Plus className="w-4 h-4" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-[15px] font-bold leading-tight">Add a show yourself</p>
+              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">House shows, local bills, anything</p>
+            </div>
+          </button>
         </div>
-      </button>
+      ) : (
+        <>
+          <div className="px-5 pt-4">
+            <Chip tone="place" compact>
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3 h-3" strokeWidth={2.5} />
+                Near me · 50 mi
+              </span>
+            </Chip>
+          </div>
+
+          <Label className="px-5 pt-3 pb-2">Results for &ldquo;{query.trim()}&rdquo;</Label>
+
+          <main className="mx-5 rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden">
+            {results.map((r, i) => (
+              <div key={r.artist} className={`flex items-center gap-3 px-3 py-2.5 ${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}>
+                <ArtistPhoto name={r.artist} className="w-14 h-14" iconSize={18}>
+                  <DateTag isoDate={r.date} />
+                </ArtistPhoto>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-display text-[15px] font-bold leading-tight truncate">{r.artist}</h3>
+                  <Place className="mt-0.5">{r.place}</Place>
+                </div>
+                <button type="button" onClick={onPick} className={`${btnSecondary} flex-shrink-0 px-2.5 py-1 text-[10px]`}>+ Log</button>
+              </div>
+            ))}
+            {results.length === 0 && (
+              <p className="px-3.5 py-6 text-center text-xs text-ink-muted">No shows match &ldquo;{query}&rdquo;</p>
+            )}
+          </main>
+
+          <button
+            type="button"
+            onClick={onAdd}
+            className="mt-3 mx-5 w-[calc(100%-40px)] flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 text-left"
+          >
+            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
+              <Plus className="w-4 h-4" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-[15px] font-bold leading-tight">Can&apos;t find your show?</p>
+              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Add it yourself</p>
+            </div>
+          </button>
+        </>
+      )}
     </div>
   )
 }
