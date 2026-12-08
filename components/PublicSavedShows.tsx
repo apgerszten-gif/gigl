@@ -1,16 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { Check } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
+import { CrewLine } from '@/components/CrewLine'
 import { InviteSheet } from '@/components/InviteSheet'
 import { TextReminderNote } from '@/components/TextReminderNote'
 import { TicketPill } from '@/components/TicketPill'
-import { ArtistPhoto, Card, Chip, DateTag, ErrorNote, Label, PersonPhoto, Place, btnPrimary, btnSecondary } from '@/components/ui'
+import { ArtistPhoto, Card, Chip, DateTag, ErrorNote, Label, Place, btnPrimary, btnSecondary } from '@/components/ui'
 import { loadMutualFollow, loadShowCrews, type CrewMember } from '@/lib/crews'
 import { localTodayIso } from '@/lib/dates'
-import { firstName } from '@/lib/invites'
 import type { PublicSavedShow } from '@/lib/publicSavedShows'
 import { fetchSavedShowIds, saveShow, type SavableShow } from '@/lib/savedShows'
 import { createClient } from '@/lib/supabase/client'
@@ -35,31 +34,6 @@ function savable(show: PublicSavedShow): SavableShow {
     id: show.show_id, artist: show.artist, venue: show.venue, city: show.city, state: show.state,
     isoDate: show.show_date, imageUrl: show.image_url,
   }
-}
-
-// "You, Sam, Jo": the viewer first, then first names, three at most.
-function crewNames(members: CrewMember[], viewerId: string | null): string {
-  const names = members
-    .slice()
-    .sort((a, b) => Number(b.user_id === viewerId) - Number(a.user_id === viewerId))
-    .map(member => member.user_id === viewerId ? 'You' : firstName(member.display_name, member.username))
-  return names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`
-}
-
-function CrewLine({ members, viewerId }: { members: CrewMember[]; viewerId: string | null }) {
-  return (
-    <div className="mt-1.5 flex items-center gap-2 min-w-0">
-      <span className="flex-shrink-0 text-[10px] font-semibold uppercase tracking-label text-ink-faint">Crew</span>
-      <div className="flex flex-shrink-0 -space-x-1.5">
-        {members.slice(0, 4).map(member => (
-          <Link key={member.user_id} href={`/u/${member.username}`} aria-label={`${member.display_name || member.username}'s profile`}>
-            <PersonPhoto name={member.display_name || member.username} src={member.avatar_url} className="w-5 h-5 text-[10px] border border-cream" />
-          </Link>
-        ))}
-      </div>
-      <span className="text-[12px] text-ink-muted truncate">{crewNames(members, viewerId)}</span>
-    </div>
-  )
 }
 
 export function PublicSavedShows({ shows, crews: firstCrews, profileId }: {
