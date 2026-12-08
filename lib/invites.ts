@@ -1,4 +1,5 @@
 import { createClient } from './supabase/client'
+import type { CrewMember } from './crews'
 import type { SavableShow } from './savedShows'
 
 // "Alex is going, you in?" links for a show someone has saved (see
@@ -96,9 +97,9 @@ export async function rsvp(token: string): Promise<void> {
   if (data === false) throw new Error('This invite has ended.')
 }
 
-// For the owner's Saved shows: show id -> first names of everyone who said
-// they're in through any of the owner's invites to it.
-export async function loadInviteRsvps(userId: string): Promise<Record<string, string[]>> {
+// For the owner's Saved shows: show id -> everyone who said they're in through
+// any of the owner's invites to it, with their photo, whoever they follow.
+export async function loadInviteRsvps(userId: string): Promise<Record<string, CrewMember[]>> {
   const supabase = createClient()
   const { data: invites, error } = await supabase.from('show_invites').select('token, show_id').eq('owner_id', userId)
   if (error || !invites || invites.length === 0) return {}
@@ -108,16 +109,19 @@ export async function loadInviteRsvps(userId: string): Promise<Record<string, st
   if (!rsvps || rsvps.length === 0) return {}
 
   const ids = Array.from(new Set(rsvps.map(r => r.user_id as string)))
-  const { data: people } = await supabase.from('profiles').select('id, username, display_name').in('id', ids)
-  const nameOf = new Map((people ?? []).map(p => [p.id as string, firstName(p.display_name, p.username)]))
+  const { data: people } = await supabase.from('profiles').select('id, username, display_name, avatar_url').in('id', ids)
+  const personOf = new Map((people ?? []).map(p => [p.id as string, {
+    user_id: p.id as string, username: p.username as string,
+    display_name: (p.display_name as string | null) ?? null, avatar_url: (p.avatar_url as string | null) ?? null,
+  }]))
 
-  const result: Record<string, string[]> = {}
+  const result: Record<string, CrewMember[]> = {}
   for (const r of rsvps) {
     const showId = showOf.get(r.token as string)
-    const name = nameOf.get(r.user_id as string)
-    if (!showId || !name) continue
-    const names = (result[showId] ??= [])
-    if (!names.includes(name)) names.push(name)
+    const person = personOf.get(r.user_id as string)
+    if (!showId || !person) continue
+    const list = (result[showId] ??= [])
+    if (!list.some(m => m.user_id === person.user_id)) list.push(person)
   }
   return result
 }

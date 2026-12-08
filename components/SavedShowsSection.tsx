@@ -12,9 +12,9 @@ import { Toggle } from '@/components/Sheet'
 import { createClient } from '@/lib/supabase/client'
 import { CrewLine } from '@/components/CrewLine'
 import { loadShowCrews, type CrewMember } from '@/lib/crews'
-import { firstName, loadInviteRsvps } from '@/lib/invites'
+import { loadInviteRsvps } from '@/lib/invites'
 import { loadSavedShows, unsaveShow, type SavableShow, type SavedShow } from '@/lib/savedShows'
-import { ArtistPhoto, Chip, DateTag, Label, Place } from '@/components/ui'
+import { ArtistPhoto, DateTag, Label, Place } from '@/components/ui'
 
 // Your own upcoming plans, on You. The upcoming ones also show on your public
 // profile (PublicSavedShows) for anyone who opens it, so the heading says so.
@@ -22,9 +22,7 @@ import { ArtistPhoto, Chip, DateTag, Label, Place } from '@/components/ui'
 export function SavedShowsSection() {
   const { user } = useAuth()
   const [shows, setShows]   = useState<SavedShow[] | null>(null)
-  // Who said "I'm in" through your invites, by show id (lib/invites.ts).
-  const [goingWith, setGoingWith] = useState<Record<string, string[]>>({})
-  // Who joined each show from your profile, by show id (lib/crews.ts).
+  // Everyone going with you, by show id (lib/crews.ts, lib/invites.ts).
   const [crews, setCrews]         = useState<Record<string, CrewMember[]>>({})
   const [inviting, setInviting]   = useState<SavableShow | null>(null)
   // Where to buy tickets, by show id, read from the catalogue (lib/ticketLinks.ts).
@@ -63,13 +61,23 @@ export function SavedShowsSection() {
         console.error('saved shows failed:', err)
         if (!cancelled) setShows([])
       })
-    // Friends who said "I'm in" through an invite link ("Sam's in"), and the
-    // crew (lib/crews.ts): people who follow you back and joined from your
-    // profile, drawn as photos. Someone in both is only shown in the crew.
-    loadInviteRsvps(user.id)
-      .then(found => { if (!cancelled) setGoingWith(found) })
-      .catch(err => console.error('invite replies failed:', err))
-    loadShowCrews(createClient(), user.id).then(found => { if (!cancelled && found) setCrews(found) })
+    // Everyone going with you, drawn as photos whoever they follow: friends
+    // who said "I'm in" through an invite link, and the crew (lib/crews.ts)
+    // who joined from your profile. Someone in both is shown once.
+    Promise.all([
+      loadInviteRsvps(user.id).catch(err => { console.error('invite replies failed:', err); return {} as Record<string, CrewMember[]> }),
+      loadShowCrews(createClient(), user.id),
+    ]).then(([replies, crew]) => {
+      if (cancelled) return
+      const merged: Record<string, CrewMember[]> = {}
+      for (const source of [crew ?? {}, replies]) {
+        for (const [showId, members] of Object.entries(source)) {
+          const list = (merged[showId] ??= [])
+          for (const member of members) if (!list.some(m => m.user_id === member.user_id)) list.push(member)
+        }
+      }
+      setCrews(merged)
+    })
     return () => { cancelled = true }
   }, [user?.id])
 
@@ -80,12 +88,6 @@ export function SavedShowsSection() {
       console.error('removing a saved show failed:', err)
       setShows(current => current ? [...current, show].sort((a, b) => a.show_date.localeCompare(b.show_date)) : current)
     })
-  }
-
-  // Invite replies from people who aren't already in the crew line above.
-  function inviteOnly(showId: string): string[] {
-    const inCrew = new Set((crews[showId] ?? []).map(member => firstName(member.display_name, member.username)))
-    return (goingWith[showId] ?? []).filter(name => !inCrew.has(name))
   }
 
   if (shows === null) return null
@@ -110,11 +112,6 @@ export function SavedShowsSection() {
                 <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
                 <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
                 {(crews[show.show_id] ?? []).length > 0 && <CrewLine members={crews[show.show_id]} viewerId={user?.id ?? null} />}
-                {inviteOnly(show.show_id).length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {inviteOnly(show.show_id).map(name => <Chip key={name} active>{name}&apos;s in</Chip>)}
-                  </div>
-                )}
               </div>
               <button
                 type="button"

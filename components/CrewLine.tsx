@@ -5,7 +5,7 @@ import { PersonPhoto } from '@/components/ui'
 import type { CrewMember } from '@/lib/crews'
 import { firstName } from '@/lib/invites'
 
-// "Crew" under a show: overlapping photos of the people going (each opens that
+// "Crew" under a show: photos side by side of the people going (each opens that
 // profile) and their first names. Used under "Going to" on a public profile and
 // under Saved shows on You, so it looks the same in both (lib/crews.ts).
 //
@@ -22,10 +22,10 @@ export function CrewLine({ members, viewerId }: { members: CrewMember[]; viewerI
   return (
     <div className="mt-1.5 flex items-center gap-2 min-w-0">
       <span className="flex-shrink-0 text-[10px] font-semibold uppercase tracking-label text-ink-faint">Crew</span>
-      <div className="flex flex-shrink-0 -space-x-1.5">
-        {members.slice(0, 4).map(member => (
+      <div className="flex flex-shrink-0 gap-1.5">
+        {members.slice(0, 5).map(member => (
           <Link key={member.user_id} href={`/u/${member.username}`} aria-label={`${member.display_name || member.username}'s profile`}>
-            <PersonPhoto name={member.display_name || member.username} src={member.avatar_url} className="w-5 h-5 text-[10px] border border-cream" />
+            <PersonPhoto name={member.display_name || member.username} src={member.avatar_url} className="w-6 h-6 text-[11px] border border-ink/15" />
           </Link>
         ))}
       </div>

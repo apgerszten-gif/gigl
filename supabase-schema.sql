@@ -1344,3 +1344,30 @@ language sql stable security definer set search_path = public as $$
   order by g.show_date, g.show_id, crew.created_at
 $$;
 grant execute on function public.get_show_crews(uuid) to anon, authenticated;
+
+-- ── Who's going, on an invite's link preview ─────────────────────────────────
+-- The preview a group chat draws for /i/<token> (/api/og/invite) shows photos
+-- and first names of everyone going: the owner (unless the invite is
+-- anonymous) then the people who said "I'm in", in the order they did, at most
+-- 8. Only for a live invite, like get_show_invite(), and only the columns the
+-- card draws. Anyone holding the link sees them, so it is what the people who
+-- tapped "I'm going too" are agreeing to.
+create or replace function public.get_invite_going(invite_token text)
+returns table (username text, display_name text, avatar_url text)
+language sql stable security definer set search_path = public as $$
+  select p.username, p.display_name, p.avatar_url
+  from (
+    select i.owner_id as uid, 0 as ord, i.created_at as at
+    from public.show_invites i
+    where i.token = invite_token and not i.anonymous and i.revoked_at is null and i.show_date >= current_date - 1
+    union all
+    select r.user_id, 1, r.created_at
+    from public.invite_rsvps r
+    join public.show_invites i on i.token = r.token
+    where r.token = invite_token and i.revoked_at is null and i.show_date >= current_date - 1
+  ) g
+  join public.profiles p on p.id = g.uid
+  order by g.ord, g.at
+  limit 8
+$$;
+grant execute on function public.get_invite_going(text) to anon, authenticated;
