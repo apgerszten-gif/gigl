@@ -11,13 +11,13 @@ export type FeedSortId = 'post' | 'show' | 'closest' | 'high' | 'low' | 'tagged'
 
 export const DEFAULT_SORT: FeedSortId = 'post'
 
-export const FEED_SORTS: { id: FeedSortId; label: string; hint: string; applied: string }[] = [
-  { id: 'post',    label: 'Most recent post',     hint: 'Newest logs first',                          applied: 'most recent post' },
-  { id: 'show',    label: 'Most recent show',     hint: 'By the night of the show, newest first',     applied: 'most recent show' },
-  { id: 'closest', label: 'Closest to me',        hint: 'Nearest venue first. Uses your location',    applied: 'closest to me' },
-  { id: 'high',    label: 'Highest rated',        hint: 'Most stars first',                           applied: 'highest rated' },
-  { id: 'low',     label: 'Lowest rated',         hint: 'Fewest stars first',                         applied: 'lowest rated' },
-  { id: 'tagged',  label: 'Shows I’m tagged in',  hint: 'Only logs where someone tagged you',         applied: 'shows you’re tagged in' },
+export const FEED_SORTS: { id: FeedSortId; label: string; applied: string }[] = [
+  { id: 'post',    label: 'Most recent post', applied: 'most recent post' },
+  { id: 'show',    label: 'Most recent show', applied: 'most recent show' },
+  { id: 'closest', label: 'Closest to me', applied: 'closest to me' },
+  { id: 'high',    label: 'Highest rated', applied: 'highest rated' },
+  { id: 'low',     label: 'Lowest rated', applied: 'lowest rated' },
+  { id: 'tagged',  label: 'Shows I’m tagged in', applied: 'shows you’re tagged in' },
 ]
 
 export function FeedSortSheet({ sort, onPick, onClose }: {
@@ -37,15 +37,12 @@ export function FeedSortSheet({ sort, onPick, onClose }: {
               role="radio"
               aria-checked={on}
               onClick={() => onPick(s.id)}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-left ${i > 0 ? 'border-t border-ink/10' : ''} ${i % 2 ? 'bg-cream-alt' : ''}`}
+              className={`w-full flex items-center gap-3 px-3.5 py-3.5 text-left ${i > 0 ? 'border-t border-ink/10' : ''} ${i % 2 ? 'bg-cream-alt' : ''}`}
             >
               <span className={`flex-shrink-0 w-[18px] h-[18px] rounded-full border flex items-center justify-center ${on ? 'border-accent bg-accent text-cream' : 'border-ink/40'}`}>
                 {on && <Check className="w-3 h-3" strokeWidth={3} />}
               </span>
-              <span className="min-w-0">
-                <span className={`block text-[13.5px] font-semibold leading-tight ${on ? 'text-accent-light' : 'text-ink'}`}>{s.label}</span>
-                <span className="block text-[11px] leading-snug text-ink-faint">{s.hint}</span>
-              </span>
+              <span className={`min-w-0 text-[14px] font-semibold leading-tight ${on ? 'text-accent-light' : 'text-ink'}`}>{s.label}</span>
             </button>
           )
         })}
