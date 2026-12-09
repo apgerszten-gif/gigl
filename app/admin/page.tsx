@@ -355,7 +355,7 @@ export default function AdminPage() {
             {' '}{plural(t.ticketTaps ?? 0, 'tap')} on Get tickets from {plural(t.ticketPhones ?? 0, 'phone')}.
           </p>
           <p className="text-[12px] text-ink-muted">
-            All time: {plural(stats.totals.accounts, 'account')}, {plural(stats.totals.logs, 'log')}.
+            All time: {plural(stats.totals.accounts, 'phone account')}, {plural(stats.totals.logs, 'log')}.
           </p>
         </Card>
 
