@@ -15,6 +15,7 @@ import { Logo } from '@/components/Logo'
 import { PhoneCodeForm, type PhoneStep } from '@/components/PhoneCodeForm'
 import { EmailAuthPage } from '@/components/EmailAuthPage'
 import { GoogleSignInButton } from '@/components/GoogleSignInButton'
+import { OrDivider } from '@/components/OrDivider'
 import { useSignupMethod } from '@/lib/signupMethod'
 import {
   ArtistPhoto, Card, Chip, DateTag, ErrorNote, Field, Label, PersonPhoto, Place, PullQuote, Segmented, Stars,
@@ -28,17 +29,6 @@ import {
 // / Sign in toggle with email and password.
 type Step = PhoneStep | 'email'
 type EmailMode = 'signup' | 'signin'
-
-// "or", between the phone card and the other ways in.
-function OrDivider() {
-  return (
-    <div className="my-4 flex items-center gap-3" aria-hidden>
-      <span className="h-px flex-1 bg-ink/20" />
-      <Label>or</Label>
-      <span className="h-px flex-1 bg-ink/20" />
-    </div>
-  )
-}
 
 // The admin page's sign-up switch (app/admin) can put the older email page
 // back if texts stop getting through.
