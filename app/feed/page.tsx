@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useState, Suspense } from 'react'
+import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Pencil, Plus } from 'lucide-react'
+import { ArrowUpDown, Pencil, Plus } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { editLogHref } from '@/lib/editLog'
 import { createClient } from '@/lib/supabase/client'
@@ -38,7 +38,8 @@ import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { useNearby } from '@/lib/useNearby'
 import { distanceInMiles } from '@/lib/geo'
-import { FeedNearMe } from '@/components/FeedNearMe'
+import { AppliedLine, PromptButton } from '@/components/PromptButton'
+import { DEFAULT_SORT, FEED_SORTS, FeedSortSheet, type FeedSortId } from '@/components/FeedSort'
 import { WrappedFlow } from '@/components/wrapped/WrappedFlow'
 import { WrappedCard } from '@/components/wrapped/WrappedCard'
 
@@ -101,6 +102,10 @@ type LogRow = Omit<GlobalLog, 'username' | 'avatar_url' | 'tagged' | 'like_user_
   show_comments?: { count: number }[] | null
 }
 
+function distanceFrom(centre: { lat: number; lng: number }, log: GlobalLog): number {
+  return log.lat != null && log.lng != null ? distanceInMiles(centre, { lat: log.lat, lng: log.lng }) : Infinity
+}
+
 function FeedInner() {
   const router     = useRouter()
   const supabase   = createClient()
@@ -148,6 +153,19 @@ function FeedInner() {
   // artist or venue page it opened lands on the same results.
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') ?? '')
 
+  // How the stream is ordered (components/FeedSort.tsx). Most recent post is
+  // the order the Feed always had; the others each read their own 200 logs,
+  // so "highest rated" is the 200 best of everything, not a re-sort of the
+  // newest 200. "Closest to me" is the exception: it re-orders the newest
+  // 200 by distance from you, here, since a log's place is only known to
+  // the kilometre and Postgres has no sort for it without PostGIS.
+  const [sort, setSort] = useState<FeedSortId>(DEFAULT_SORT)
+  const [sortOpen, setSortOpen] = useState(false)
+  // Closest to me re-orders the same newest 200, so it needs no read of its own.
+  const readSort: FeedSortId = sort === 'closest' ? DEFAULT_SORT : sort
+  // A newer read has started: the answer to an older one is dropped.
+  const feedRequest = useRef(0)
+
   // Location is asked for as the app opens, here, rather than on the Log
   // screen: the Feed is where the app lands, and Near me is its default
   // view. The answer is shared with the Log screen (lib/useNearby.ts).
@@ -186,7 +204,8 @@ function FeedInner() {
   useEffect(() => {
     if (authLoading) return
     fetchFeed(user?.id ?? null)
-  }, [authLoading, user])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, user, readSort])
 
   // Pull down from the top to reload the list (components/PullToRefresh.tsx).
   useEffect(() => {
@@ -197,7 +216,7 @@ function FeedInner() {
     window.addEventListener(REFRESH_EVENT, onRefresh)
     return () => window.removeEventListener(REFRESH_EVENT, onRefresh)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, user])
+  }, [authLoading, user, readSort])
 
   // `userId` is null for someone who hasn't signed up: the logs, names and
   // reaction counts are all public, and only the per-person lookups (your
@@ -206,11 +225,7 @@ function FeedInner() {
     const loadStart = Date.now()
     console.log(`[perf] feed:load start userId=${userId}`)
 
-    const logsQuery = supabase
-      .from('logged_shows')
-      .select(LOG_COLUMNS)
-      .order('created_at', { ascending: false })
-      .limit(200)
+    const request = ++feedRequest.current
 
     // Stands in for the per-person queries when nobody is signed in.
     const nothing = Promise.resolve({ data: null, error: null })
@@ -219,11 +234,14 @@ function FeedInner() {
       userId
         ? timeQuery('feed:profiles', supabase.from('profiles').select('username_set, has_seen_log_tip, battle_mode_unlocked, battle_card_dismissed').eq('id', userId).single())
         : nothing,
-      timeQuery('feed:logged_shows', logsQuery),
+      readLogs(readSort, userId),
       userId
         ? timeQuery('feed:follows', supabase.from('follows').select('following_id').eq('follower_id', userId))
         : nothing,
     ])
+
+    // A newer read (another sort picked, say) has taken over from this one.
+    if (request !== feedRequest.current) return
 
     // An account that never picked a username does that first. This used to
     // happen on `/`, which is now a plain redirect here (next.config.js).
@@ -257,12 +275,61 @@ function FeedInner() {
     if (!logs) { setLoading(false); timeMark('feed:load total (no logs)', loadStart); return }
 
     const withUsernames = await withPeople(logs as unknown as LogRow[])
+    if (request !== feedRequest.current) return
     setGlobalFeed(withUsernames)
-    writeCache(FEED_CACHE_KEY, withUsernames)
+    // Only the default order is cached, which is what a repeat visit opens on.
+    if (readSort === DEFAULT_SORT) writeCache(FEED_CACHE_KEY, withUsernames)
     // Comment changes made before this read began are in it now.
     setCommentDeltas(prev => Object.fromEntries(Object.entries(prev).filter(([, d]) => d.at > loadStart)))
     setLoading(false)
     timeMark(`feed:load total (${logs.length} logs)`, loadStart)
+  }
+
+  // The 200 logs for a sort. Each one orders in the database, so the 200 are
+  // the right ones: the best rated of everything, not the best of the newest.
+  async function readLogs(sortId: FeedSortId, userId: string | null): Promise<{ data: unknown[] | null; error: { message: string } | null }> {
+    const logs = () => supabase.from('logged_shows').select(LOG_COLUMNS)
+    const newest = { ascending: false }
+    const last = { ascending: false, nullsFirst: false }
+
+    switch (sortId) {
+      case 'show':
+        return timeQuery('feed:logged_shows(show)', logs().order('show_date', last).order('created_at', newest).limit(200))
+
+      case 'high':
+      case 'low': {
+        const asc = sortId === 'low'
+        // show_score() is the two ratings averaged, a function added by hand at
+        // the end of supabase-schema.sql. Until that has run, fall back to
+        // ordering by Performance and then Venue, which is close, rather than
+        // an empty Feed.
+        const scored = await timeQuery('feed:logged_shows(score)', logs().order('show_score', { ascending: asc, nullsFirst: false }).order('created_at', newest).limit(200))
+        if (!scored.error) return scored
+        return timeQuery('feed:logged_shows(score fallback)', logs()
+          .order('performance_rating', { ascending: asc, nullsFirst: false })
+          .order('venue_rating', { ascending: asc, nullsFirst: false })
+          .order('created_at', newest)
+          .limit(200))
+      }
+
+      case 'tagged': {
+        if (!userId) return { data: [], error: null }
+        const { data: tagRows } = await timeQuery('feed:tagged-ids', supabase
+          .from('show_tags')
+          .select('logged_show_id')
+          .eq('tagged_user_id', userId)
+          .order('created_at', newest)
+          // The ids go back in a URL: a hundred keeps it well short of the
+          // limit on a request line.
+          .limit(100))
+        const ids = (tagRows ?? []).map(r => r.logged_show_id as string)
+        if (ids.length === 0) return { data: [], error: null }
+        return timeQuery('feed:logged_shows(tagged)', logs().in('id', ids).order('created_at', newest).limit(200))
+      }
+
+      default:
+        return timeQuery('feed:logged_shows', logs().order('created_at', newest).limit(200))
+    }
   }
 
   // Each log's poster and the people they tagged (one profiles read), with
@@ -367,13 +434,37 @@ function FeedInner() {
     ? globalFeed.filter(item => item.user_id === user?.id || followingIds.has(item.user_id))
     : globalFeed
 
-  // Near me keeps the logs of shows within the chosen radius. A log that
-  // hasn't been placed yet (no lat/lng) can't be shown as near anything.
-  const centre = nearby.active ? nearby.coords : null
+  // Closest to me puts the logs of the nearest shows first. A log that hasn't
+  // been placed yet (no lat/lng) can't be near anything, so it goes last.
+  const centre = sort === 'closest' && nearby.active ? nearby.coords : null
   const visibleFeed = centre
-    ? byPeople.filter(item => item.lat != null && item.lng != null
-        && distanceInMiles(centre, { lat: item.lat, lng: item.lng }) <= nearby.radiusMiles)
+    ? [...byPeople].sort((a, b) => distanceFrom(centre, a) - distanceFrom(centre, b))
     : byPeople
+
+  // Picking a sort. Tagged-in needs an account, like Following; Closest to me
+  // needs a position, which is asked for here if it isn't already on.
+  function pickSort(next: FeedSortId) {
+    setSortOpen(false)
+    if (next === sort) return
+    if (next === 'tagged' && !user) { setSignUpMode('signup'); return }
+    if (next === 'closest' && !nearby.active) nearby.enable()
+    // A sort that reads different logs clears the stream first, so the old
+    // order doesn't sit there until the new one lands.
+    if ((next === 'closest' ? DEFAULT_SORT : next) !== readSort) { setGlobalFeed([]); setLoading(true) }
+    setSort(next)
+    setSearchQuery('')
+  }
+
+  const sortChanged = sort !== DEFAULT_SORT
+  const sortName = FEED_SORTS.find(s => s.id === sort)!.applied
+  const sortNote =
+    sort === 'closest' && !nearby.active
+      ? (nearby.status === 'denied'
+          ? 'Gigl can’t see your location, so this is newest first. Allow it in your browser’s site settings.'
+          : nearby.status === 'locating'
+            ? 'Finding you…'
+            : 'Couldn’t get your location, so this is newest first. Tap Sort and Closest to me to try again.')
+      : `Sorted by ${sortName}`
 
   // The open review, from the logs loaded here when it's among them.
   const reviewInFeed = openReviewId ? globalFeed.find(item => item.id === openReviewId) ?? null : null
@@ -581,9 +672,17 @@ function FeedInner() {
               setSearchQuery('')
             }}
           />
-          <FeedSearchBar value={searchQuery} onChange={setSearchQuery} />
-          {/* Search looks everywhere, so the filter steps aside while it's on. */}
-          {!searching && <FeedNearMe nearby={nearby} />}
+          <div className="flex items-stretch gap-2">
+            <div className="flex-1 min-w-0">
+              <FeedSearchBar value={searchQuery} onChange={setSearchQuery} />
+            </div>
+            {/* Search looks everywhere, so the sort sits out while it's on.
+                The button stays put, dimmed, so the box doesn't move. */}
+            <PromptButton label="Sort" icon={ArrowUpDown} on={sortChanged} disabled={searching} onClick={() => setSortOpen(true)} />
+          </div>
+          {sortChanged && !searching && (
+            <AppliedLine clearLabel="Reset" onClear={() => pickSort(DEFAULT_SORT)}>{sortNote}</AppliedLine>
+          )}
         </div>
       </div>
 
@@ -595,26 +694,21 @@ function FeedInner() {
         )}
 
         {!loading && visibleFeed.length === 0 && (
-          centre && byPeople.length > 0 ? (
-            <EmptyState>
-              Nothing logged within {nearby.radiusMiles} mi of you yet.{' '}
-              <button type="button" onClick={nearby.disable} className="font-semibold text-accent underline underline-offset-[3px]">
-                See everywhere
-              </button>
-            </EmptyState>
-          ) : (
-            <EmptyState>
-              {activeFilter === 'following'
+          <EmptyState>
+            {sort === 'tagged'
+              ? 'Nobody has tagged you in a show yet. When someone does, it lands here.'
+              : activeFilter === 'following'
                 ? 'No activity yet from people you follow.'
                 : 'No ratings yet. Be the first to log a show.'}
-            </EmptyState>
-          )
+          </EmptyState>
         )}
 
         {visibleFeed.map((item, i) => renderCard(item, item.id || `${item.user_id}-${item.artist_id}-${i}`))}
       </main>}
 
       <BottomNav showLogTip={showLogTip} onDismissLogTip={() => setShowLogTip(false)} />
+
+      {sortOpen && <FeedSortSheet sort={sort} onPick={pickSort} onClose={() => setSortOpen(false)} />}
 
       {/* The Wrapped popup, once per person while it's switched on in /admin. */}
       <WrappedFlow nearby={nearby} />

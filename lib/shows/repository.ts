@@ -16,6 +16,8 @@ import { SYNC_CITIES } from './cities'
 import { KNOWN_ARTISTS } from './knownArtists'
 import type { Show, SyncShow } from '../ticketmaster'
 import { hasTicketColumn } from './ticketColumn'
+import { hasGenreColumn } from './genreColumn'
+import type { GenreId } from './genre'
 
 // Matches the `shows` table's columns; the API layer maps this to the `Show`
 // shape the client already consumes, so switching search from Ticketmaster to
@@ -37,15 +39,19 @@ interface ShowRow {
   lng:       number | null
   // Where to buy tickets; absent until the column exists (lib/shows/ticketColumn.ts).
   ticket_url?: string | null
+  // One of Gigl's genre buckets (lib/shows/genre.ts); absent until the column
+  // exists (lib/shows/genreColumn.ts), null on rows no sync has classified.
+  genre?: string | null
 }
 
 const BASE_COLUMNS = 'id, artist, support, venue, city, state, show_date, emoji, image_url, lat, lng'
 
-// The columns every catalogue read asks for, with ticket_url once it exists.
-// Typed as the base list so supabase-js still types the rows; ShowRow already
-// allows ticket_url to be there or not.
+// The columns every catalogue read asks for, with ticket_url and genre once
+// they exist. Typed as the base list so supabase-js still types the rows;
+// ShowRow already allows both to be there or not.
 async function showColumns(): Promise<typeof BASE_COLUMNS> {
-  return ((await hasTicketColumn()) ? `${BASE_COLUMNS}, ticket_url` : BASE_COLUMNS) as typeof BASE_COLUMNS
+  const [tickets, genre] = await Promise.all([hasTicketColumn(), hasGenreColumn()])
+  return `${BASE_COLUMNS}${tickets ? ', ticket_url' : ''}${genre ? ', genre' : ''}` as typeof BASE_COLUMNS
 }
 
 // Ticketmaster's own browse list returned 20; keeping the same ceiling so the
@@ -284,10 +290,13 @@ function upcomingBounds(from?: string, until?: string): { from: string; until: s
 
 export async function upcomingShows(
   keyword: string,
-  options: { limit: number; offset?: number; nearby?: NearbyFilter | null; from?: string; until?: string },
+  options: { limit: number; offset?: number; nearby?: NearbyFilter | null; from?: string; until?: string; genres?: GenreId[] },
 ): Promise<UpcomingPage> {
   const { limit, offset = 0, nearby } = options
   const trimmed = escapeForOrFilter(keyword)
+  // A genre filter can't be honoured until shows.genre exists: say "nothing"
+  // rather than hand back an unfiltered list that claims to be filtered.
+  if (options.genres?.length && !(await hasGenreColumn())) return { shows: [], next: null }
   const rowsToRead = nearby ? limit * NEARBY_OVERFETCH : limit
   const bounds = upcomingBounds(options.from, options.until)
 
@@ -307,6 +316,7 @@ export async function upcomingShows(
       .gte('lat', box.minLat).lte('lat', box.maxLat)
       .gte('lng', box.minLng).lte('lng', box.maxLng)
   }
+  if (options.genres?.length) query = query.in('genre', options.genres)
   for (const group of termFilters(trimmed)) query = query.or(group)
 
   const { data, error } = await query
@@ -350,8 +360,10 @@ export async function followedUpcoming(options: {
   from?:   string
   until?:  string
   nearby?: NearbyFilter | null
+  genres?: GenreId[]
 }): Promise<Show[]> {
-  const { artists, venues, nearby } = options
+  const { artists, venues, nearby, genres } = options
+  if (genres?.length && !(await hasGenreColumn())) return []
   const bounds = upcomingBounds(options.from, options.until)
   const windowed = <T extends { gte: (c: string, v: string) => T; lte: (c: string, v: string) => T }>(q: T) =>
     q.gte('show_date', bounds.from).lte('show_date', bounds.until)
@@ -384,6 +396,7 @@ export async function followedUpcoming(options: {
   }
 
   return Array.from(byId.values())
+    .filter(row => !genres?.length || (row.genre != null && (genres as string[]).includes(row.genre)))
     .sort((a, b) => (a.show_date ?? '').localeCompare(b.show_date ?? '') || a.id.localeCompare(b.id))
     .map(row => toShow(row, nearby?.centre))
     .filter(show => !nearby || (show.distanceMiles != null && show.distanceMiles <= nearby.radiusMiles))
@@ -679,7 +692,7 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
   if (shows.length === 0) return { upserted: 0, failed: 0 }
 
   const now = new Date().toISOString()
-  const withTickets = await hasTicketColumn()
+  const [withTickets, withGenre] = await Promise.all([hasTicketColumn(), hasGenreColumn()])
   const rows = shows.map(s => ({
     id:           s.id,
     source:       'ticketmaster',
@@ -696,6 +709,7 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
     image_url:    s.imageUrl,
     last_seen_at: now,
     ...(withTickets ? { ticket_url: s.ticketUrl ?? null } : {}),
+    ...(withGenre ? { genre: s.genre ?? null } : {}),
   }))
 
   let upserted = 0

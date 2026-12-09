@@ -1371,3 +1371,43 @@ language sql stable security definer set search_path = public as $$
   limit 8
 $$;
 grant execute on function public.get_invite_going(text) to anon, authenticated;
+
+-- ── Genre filter on Upcoming, and sort by rating on the Feed ─────────────────
+-- Run by hand in the Supabase SQL editor, like the rest of this file. Both
+-- pieces are safe to run before the app that uses them is live, and the app is
+-- safe without them (it checks for the genre column before naming it, and the
+-- Feed falls back to a close ordering if show_score isn't there).
+
+-- 1. shows.genre: one of 'electronic', 'hip-hop', 'rock', 'indie-alt', 'pop',
+-- 'latin', 'rnb-soul' (lib/shows/genre.ts), read off Ticketmaster's
+-- classification by the nightly syncs as they next see each show; null where
+-- the classification fits none of them, and always null for shows read from a
+-- venue's website, festival lineups and hand-added shows. The Upcoming tab's
+-- genre chips filter on it (/api/shows/search?genre=...). Until a sync has
+-- seen a show it has no genre, so the filter fills in over the first night.
+alter table public.shows add column if not exists genre text;
+
+-- A head start for tonight, from what's already stored: the sync picked each
+-- show's emoji from the same Ticketmaster genre (lib/ticketmaster.ts), and
+-- three of those emoji name exactly one of the seven buckets. The rest
+-- (rock, indie, pop, hip-hop) share an emoji with each other, so they wait for
+-- the sync. Safe to re-run; only touches upcoming Ticketmaster rows with no
+-- genre yet.
+update public.shows
+   set genre = case emoji when '🎧' then 'electronic' when '💃' then 'latin' when '🎶' then 'rnb-soul' end
+ where genre is null
+   and source = 'ticketmaster'
+   and emoji in ('🎧', '💃', '🎶')
+   and show_date >= current_date - 1;
+
+-- 2. A log's score, for "Highest rated" and "Lowest rated" on the Feed. It's
+-- the two ratings averaged, as lib/rating.ts computes it (computeShowScore),
+-- and a log missing either rating has none. A function over the row, not a
+-- column: PostgREST lets a request order by it (order=show_score.desc), and
+-- logged_shows itself stays as it is, which matters because
+-- retire_email_accounts() copies whole rows with `select l.*`.
+create or replace function public.show_score(public.logged_shows)
+returns numeric
+language sql stable as $$
+  select ($1.performance_rating + $1.venue_rating) / 2.0
+$$;

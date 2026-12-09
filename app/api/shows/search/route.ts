@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { followedUpcoming, searchStoredShows, upcomingShows, type FollowedVenue } from '@/lib/shows/repository'
 import { readNearby } from '@/lib/shows/nearby'
+import { readGenres } from '@/lib/shows/genre'
 import { artistPhotos } from '@/lib/shows/artistImageSync'
 import { retainStartIso, windowEndIso } from '@/lib/dates'
 import type { Show } from '@/lib/ticketmaster'
@@ -84,8 +85,10 @@ const PHOTO_LOOKUPS = 2
 // haven't happened, soonest first, a page at a time: pass the response's
 // `next` back as `offset` for more. Nothing on that list can be logged until
 // the date has passed. `from` and `until` narrow it to the Upcoming tab's
-// dates, and `following=1` with `artist` and `venue` params returns, unpaged,
-// only shows by those artists or at those venues (its Following view).
+// dates, `genre=electronic,latin` (ids from lib/shows/genre.ts) keeps only
+// shows stored with one of those genres, and `following=1` with `artist` and
+// `venue` params returns, unpaged, only shows by those artists or at those
+// venues (its Following view).
 //
 // This used to proxy Ticketmaster on every request, which made each visitor
 // cost an upstream call against a 5000/day cap. Reading Postgres makes that a
@@ -119,9 +122,10 @@ export async function GET(req: NextRequest) {
     // "the catalogue hasn't captured a week yet". Nothing upstream can fill
     // that gap, so there is nothing to fall back to.
     const upcomingRange = upcoming ? readUpcomingRange(req.nextUrl.searchParams) : {}
+    const genres = upcoming ? readGenres(req.nextUrl.searchParams) : []
     const page = following
-      ? { shows: await followedUpcoming({ ...readFollowed(req.nextUrl.searchParams), ...upcomingRange, nearby }), next: null }
-      : upcoming ? await upcomingShows(q, { nearby, offset, limit: UPCOMING_LIMIT, ...upcomingRange }) : null
+      ? { shows: await followedUpcoming({ ...readFollowed(req.nextUrl.searchParams), ...upcomingRange, nearby, genres }), next: null }
+      : upcoming ? await upcomingShows(q, { nearby, offset, limit: UPCOMING_LIMIT, ...upcomingRange, genres }) : null
     const today = req.nextUrl.searchParams.get('today')
     const shows = page ? page.shows : await searchStoredShows(q, { nearby, range: pastRange, today })
     const next = page ? { next: page.next } : {}

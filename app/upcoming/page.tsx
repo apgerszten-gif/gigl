@@ -7,14 +7,17 @@ import BottomNav from '@/components/BottomNav'
 import { placeName } from '@/components/CityPicker'
 import { FEED_SEARCH_MIN, FeedSearchBar } from '@/components/FeedSearch'
 import { UpcomingSearchResults } from '@/components/UpcomingSearch'
-import { PlaceFilter } from '@/components/PlaceFilter'
+import { AppliedLine, PromptButton } from '@/components/PromptButton'
+import { RANGES, UpcomingFilters, type RangeId } from '@/components/UpcomingFilters'
 import { ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SignUpSheet } from '@/components/SignUpSheet'
-import { Chip, EmptyState, ErrorNote, Label, Segmented, btnSecondary } from '@/components/ui'
+import { EmptyState, ErrorNote, Label, Segmented, btnSecondary } from '@/components/ui'
+import { SlidersHorizontal } from 'lucide-react'
+import { genreLabel, type GenreId } from '@/lib/shows/genre'
 import { localIso } from '@/lib/dates'
 import { artistHref } from '@/lib/showLinks'
 import { useFollowedNames } from '@/lib/useFollowedNames'
-import { useNearby } from '@/lib/useNearby'
+import { DEFAULT_RADIUS, useNearby } from '@/lib/useNearby'
 import { useSearchCity } from '@/lib/useSearchCity'
 import { useShowSaving } from '@/lib/useShowSaving'
 import { useShowSharing } from '@/lib/useShowSharing'
@@ -25,9 +28,12 @@ import { useShowSharing } from '@/lib/useShowSharing'
 // still got missed. This reads the same catalogue as the Log screen's
 // Upcoming list (/api/shows/search?when=upcoming), narrowed by:
 //
-//   - place: Near me or a typed city, the Log screen's chips (PlaceFilter)
-//   - when: Tonight, This weekend, Next 7 days, Next 30 days, worked out on
-//     this device, so "tonight" is the phone's tonight
+//   - one Filters button beside the search box (components/UpcomingFilters.tsx)
+//     with three parts, all kept in this page's state:
+//       when:  Tonight, This weekend, Next 7 days, Next 30 days, worked out on
+//              this device, so "tonight" is the phone's tonight
+//       genre: any of seven (lib/shows/genre.ts), read from shows.genre
+//       place: 10, 50 or 100 miles of you (or of a typed city), or anywhere
 //   - whose: Everything, or only the artists and venues you follow
 //     (lib/followedNames.ts), which you follow from their pages
 //
@@ -40,15 +46,7 @@ import { useShowSharing } from '@/lib/useShowSharing'
 // list while it holds a search, and it's kept in the URL (?q=) like the
 // Feed's, so coming back from an artist page lands on the same results.
 
-type RangeId = 'tonight' | 'weekend' | 'week' | 'month'
 type Scope = 'all' | 'following'
-
-const RANGES: { id: RangeId; label: string }[] = [
-  { id: 'tonight', label: 'Tonight' },
-  { id: 'weekend', label: 'This weekend' },
-  { id: 'week',    label: 'Next 7 days' },
-  { id: 'month',   label: 'Next 30 days' },
-]
 
 // Two decimal places is about 1km: the filter behaves the same, but a precise
 // home address never lands in a URL or a server log.
@@ -98,6 +96,8 @@ export default function UpcomingPage() {
 
   const [scope, setScope] = useState<Scope>('all')
   const [range, setRange] = useState<RangeId>('week')
+  const [genres, setGenres] = useState<GenreId[]>([])
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [askingSignUp, setAskingSignUp] = useState(false)
 
   // Read from the URL after mounting rather than with useSearchParams, which
@@ -148,6 +148,7 @@ export default function UpcomingPage() {
       p.set('lng', lng)
       p.set('radius', String(radius))
     }
+    if (genres.length) p.set('genre', genres.join(','))
     if (scope === 'following') {
       p.set('following', '1')
       for (const f of followed.follows) {
@@ -165,7 +166,7 @@ export default function UpcomingPage() {
     if (!nearby.ready) return
     if (scope === 'following' && !followed.loaded) return
 
-    const key = `${scope}|${range}|${lat}|${lng}|${radius}|${followKey}|${retryToken}`
+    const key = `${scope}|${range}|${genres.join(',')}|${lat}|${lng}|${radius}|${followKey}|${retryToken}`
     current.current = key
     setNext(null)
     setMoreLoading(false)
@@ -200,7 +201,7 @@ export default function UpcomingPage() {
       })
     return () => controller.abort()
     // params() reads exactly the values listed here.
-  }, [scope, range, lat, lng, radius, followKey, followed.loaded, nearby.ready, retryToken])
+  }, [scope, range, genres, lat, lng, radius, followKey, followed.loaded, nearby.ready, retryToken])
 
   async function loadMore() {
     if (next == null || moreLoading) return
@@ -240,6 +241,26 @@ export default function UpcomingPage() {
   const rangeLabel = RANGES.find(r => r.id === range)!.label.toLowerCase()
   const placeWords = searchCity.city ? `in ${where}` : centre ? 'near you' : ''
   const whenWords = range === 'tonight' ? 'tonight' : range === 'weekend' ? 'this weekend' : `in the ${rangeLabel}`
+  const genreWords = genres.length ? `for ${genres.map(genreLabel).join(', ')}` : ''
+
+  // What the Filters button has applied, in a line under the search box. The
+  // defaults (50 miles, the next 7 days, every genre) are what the page opens
+  // with, so the button only counts what has been changed from them.
+  const placeChanged = searchCity.city != null || nearby.status === 'off' || (nearby.active && radius !== DEFAULT_RADIUS)
+  const filterCount = (range !== 'week' ? 1 : 0) + (genres.length > 0 ? 1 : 0) + (placeChanged ? 1 : 0)
+  const appliedLine = [
+    centre ? `Within ${radius} mi${searchCity.city ? ` of ${placeName(searchCity.city)}` : ''}` : 'Anywhere',
+    RANGES.find(r => r.id === range)!.label,
+    genres.length ? genres.map(genreLabel).join(', ') : null,
+  ].filter(Boolean).join(' · ')
+
+  function clearFilters() {
+    setRange('week')
+    setGenres([])
+    searchCity.clear()
+    if (nearby.status === 'off') nearby.enable(DEFAULT_RADIUS)
+    else nearby.setRadius(DEFAULT_RADIUS)
+  }
 
   function changeScope(nextScope: Scope) {
     // As on the Feed, picking a view mid-search brings the list back, since
@@ -270,29 +291,30 @@ export default function UpcomingPage() {
           onChange={changeScope}
         />
 
-        <FeedSearchBar
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search artists and venues"
-          label="Search upcoming shows by artist or venue"
-        />
+        <div className="flex items-stretch gap-2">
+          <div className="flex-1 min-w-0">
+            <FeedSearchBar
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Search artists and venues"
+              label="Search upcoming shows by artist or venue"
+            />
+          </div>
+          {/* Search looks everywhere, so the filters sit out while it's on.
+              The button stays put, dimmed, so the box doesn't move. */}
+          <PromptButton
+            label="Filters"
+            icon={SlidersHorizontal}
+            count={filterCount}
+            disabled={searching}
+            onClick={() => setFiltersOpen(true)}
+          />
+        </div>
 
-        {/* Search looks everywhere, so the place and date filters step aside
-            while it's on. They sit below the box, so it doesn't move. */}
         {!searching && (
-          <>
-            <div>
-              <PlaceFilter nearby={nearby} searchCity={searchCity} />
-            </div>
-
-            <div className="flex flex-nowrap items-center gap-1">
-              {RANGES.map(r => (
-                <button key={r.id} type="button" aria-pressed={range === r.id} onClick={() => setRange(r.id)}>
-                  <Chip active={range === r.id} compact>{r.label}</Chip>
-                </button>
-              ))}
-            </div>
-          </>
+          <AppliedLine clearLabel={filterCount > 0 ? 'Clear' : undefined} onClear={clearFilters}>
+            {appliedLine}
+          </AppliedLine>
         )}
       </div>
 
@@ -325,8 +347,8 @@ export default function UpcomingPage() {
         {!loading && !error && days.length === 0 && !(scope === 'following' && followed.follows.length === 0) && (
           <EmptyState>
             {scope === 'following'
-              ? `${['Nobody you follow is playing', placeWords, whenWords].filter(Boolean).join(' ')}.`
-              : `${['Nothing listed', placeWords, whenWords].filter(Boolean).join(' ')}. ${centre ? 'Try a wider radius or a longer stretch.' : 'Try a longer stretch.'}`}
+              ? `${['Nobody you follow is playing', placeWords, whenWords, genreWords].filter(Boolean).join(' ')}.`
+              : `${['Nothing listed', placeWords, whenWords, genreWords].filter(Boolean).join(' ')}. ${centre ? 'Try a wider radius or a longer stretch.' : 'Try a longer stretch.'}`}
           </EmptyState>
         )}
 
@@ -354,6 +376,22 @@ export default function UpcomingPage() {
           </button>
         )}
       </main>}
+
+      {filtersOpen && (
+        <UpcomingFilters
+          range={range}
+          onRange={setRange}
+          genres={genres}
+          onGenres={setGenres}
+          nearby={nearby}
+          searchCity={searchCity}
+          count={shows.length}
+          hasMore={next != null}
+          loading={loading}
+          onClear={clearFilters}
+          onClose={() => setFiltersOpen(false)}
+        />
+      )}
 
       {askingSignUp && (
         <SignUpSheet
