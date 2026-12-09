@@ -14,6 +14,8 @@ import { loadShowCrews } from '@/lib/crews'
 import type { HistoryPerson } from '@/components/ShowHistory'
 import { loadTagsForLogs, loadTaggedIn } from '@/lib/tags'
 import { Logo } from '@/components/Logo'
+import { ProfileSongStrip } from '@/components/ProfileSong'
+import { parseSong } from '@/lib/profileSong'
 import { BackHeader, Card, PersonPhoto, Stars, Stat, btnPrimary } from '@/components/ui'
 
 // Read fresh on every visit: Next 14 would otherwise keep the first answer
@@ -35,6 +37,10 @@ export default async function PublicProfile({ params }: { params: { username: st
     .single()
 
   if (!profile) notFound()
+
+  // Its own read: the column is added by hand, and naming a missing one would fail the profile.
+  const { data: songRow } = await supabase.from('profiles').select('song').eq('id', profile.id).single()
+  const song = parseSong((songRow as { song?: unknown } | null)?.song)
 
   const [{ data: showsRaw }, { count: followerCount }, { count: followingCount }, taggedIn, savedShows, crews] = await Promise.all([
     supabase.from('logged_shows').select('*').eq('user_id', profile.id),
@@ -118,6 +124,7 @@ export default async function PublicProfile({ params }: { params: { username: st
               </Link>
             </div>
           </div>
+          <ProfileSongStrip song={song} />
         </Card>
 
         <PublicSavedShows shows={savedShows} crews={crews ?? {}} profileId={profile.id} />
