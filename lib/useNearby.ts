@@ -102,7 +102,8 @@ export interface Nearby {
   ready:       boolean
   /** True once there is a position to filter by. */
   active:      boolean
-  enable:      () => void
+  /** Ask for the position. A radius picked at the same moment is kept. */
+  enable:      (radius?: RadiusMiles) => void
   disable:     () => void
   setRadius:   (miles: RadiusMiles) => void
 }
@@ -192,10 +193,13 @@ export function useNearby(): Nearby {
     return () => { cancelled = true }
   }, [request])
 
-  const enable = useCallback(() => {
+  const enable = useCallback((radius?: RadiusMiles) => {
     // Also the retry after a refusal: someone who has since allowed Gigl in
-    // site settings gets an answer straight away.
-    request(radiusMiles)
+    // site settings gets an answer straight away. A radius picked in the same
+    // tap (Upcoming's Filters sheet) goes with it, since the state set by
+    // setRadius isn't visible to this closure yet.
+    if (radius) setRadiusMiles(radius)
+    request(radius ?? radiusMiles)
   }, [request, radiusMiles])
 
   const disable = useCallback(() => {

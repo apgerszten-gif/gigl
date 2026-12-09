@@ -4,6 +4,7 @@
 
 import { formatShowDate } from './dates'
 import { artistKey } from './artistImages'
+import { genreFromClassification, type GenreId } from './shows/genre'
 
 const TICKETMASTER_API_KEY = process.env.TICKETMASTER_API_KEY!
 
@@ -30,6 +31,7 @@ export interface Show {
 interface TMClassification {
   segment?: { name: string }
   genre?: { name: string }
+  subGenre?: { name: string }
 }
 
 interface TMImage {
@@ -108,6 +110,22 @@ function emojiFor(event: TMEvent, headliner?: TMAttraction): string {
   return GENRE_EMOJI[genreName.toLowerCase()] ?? DEFAULT_EMOJI
 }
 
+// The headliner's classification, else the event's. A sub-genre that fits no
+// bucket on its own ("Pop Rock") still has the genre beside it to go on.
+function genreOf(event: TMEvent): GenreId | null {
+  const lists = [
+    event._embedded?.attractions?.[0]?.classifications,
+    event.classifications,
+  ]
+  for (const list of lists) {
+    const c = list?.[0]
+    if (!c) continue
+    const found = genreFromClassification(c.genre?.name, c.subGenre?.name)
+    if (found) return found
+  }
+  return null
+}
+
 // Each artist/event carries ~10 crops of the same photo. Gigl shows them as
 // small squares (object-cover), so prefer the less-wide 3:2 / 4:3 crops at
 // roughly 600px, which stay sharp on retina without pulling the 2048px
@@ -178,6 +196,10 @@ export interface SyncShow extends Show {
   // surrounding towns. Stored so a city's rows can be re-synced or purged as
   // a unit without guessing at venue city spellings.
   metro: string
+  // One of Gigl's seven genre buckets (lib/shows/genre.ts), read off
+  // Ticketmaster's classification, or null when it fits none. Stored in
+  // shows.genre for the Upcoming tab's genre filter.
+  genre: GenreId | null
   // The headliner's own photo, for public.artist_images. Unlike imageUrl it
   // never falls back to the event's image, since that may not show the
   // artist, and it's null when the event lists no attraction at all.
@@ -214,6 +236,7 @@ function toSyncShow(event: TMEvent, city: SyncCity, region = false): SyncShow {
     lat: Number.isFinite(lat) ? lat : region ? null : city.lat,
     lng: Number.isFinite(lng) ? lng : region ? null : city.lng,
     metro: region ? `State sweep ${city.stateCode}` : `${city.city}, ${city.stateCode}`,
+    genre: genreOf(event),
     artistImage: pickImage(event._embedded?.attractions?.[0]?.images),
     cancelled: /^cancell?ed$/i.test(event.dates?.status?.code ?? ''),
   }
