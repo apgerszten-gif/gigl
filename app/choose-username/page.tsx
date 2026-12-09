@@ -38,7 +38,13 @@ export default function ChooseUsernamePage() {
       // An email sign-up starts with the part before the @ as its name,
       // which isn't one; anything else they typed themselves.
       const emailPart = user.email?.split('@')[0]
-      if (data?.display_name && data.display_name !== emailPart) setFullName(data.display_name)
+      if (data?.display_name && data.display_name !== emailPart) {
+        setFullName(data.display_name)
+      } else {
+        // A Google sign-in brings its name along, so the field starts filled in.
+        const googleName = user.user_metadata?.full_name ?? user.user_metadata?.name
+        if (typeof googleName === 'string') setFullName(normalizeFullName(googleName))
+      }
       setChecking(false)
     })
   }, [authLoading, user, router])
