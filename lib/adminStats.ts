@@ -36,6 +36,7 @@ export interface AdminStats {
     opens: number
     visitors: number
     visitorsFromQr: number
+    // By phone (saved copies of days before Dec 9 2026 counted email and Google too).
     signups: number
     signupsByPhone: number
     signupsByEmail: number
@@ -50,6 +51,7 @@ export interface AdminStats {
     ticketPhones: number
   }
   totals: {
+    // Finished phone accounts (saved copies of days before Dec 9 2026 counted email ones too).
     accounts: number
     logs: number
     // A floor: one code per phone account plus today's returning sign-ins;
