@@ -34,8 +34,7 @@ export default function PrivacyPage() {
         <li><strong>Technical information.</strong> Like any website, our hosting provider receives your IP address, browser type, and the pages you request, and keeps them in logs for a short time for security and troubleshooting.</li>
         <li><strong>Storage on your device.</strong> Gigl keeps some things in your browser&apos;s local storage: settings like your search city and festival, a copy of the feed so it opens quickly, and logs that haven&apos;t finished sending, so a bad connection can&apos;t lose them.</li>
       </Ul>
-      <P><strong>Ticket affiliate tracking.</strong> Gigl is applying to Ticketmaster&apos;s affiliate programme, which is run through Impact (impact.com). Our feed loads Impact&apos;s tracking tag. Impact may use cookies or similar identifiers and receive your IP address, information about your device and browser, the page you&apos;re on, and which ticket links you tap, including to connect a visit here with a purchase on a ticket seller&apos;s site. It may also change ticket links so that Gigl is credited, and may earn a commission, if you buy. Impact handles this information under its own privacy policy.</P>
-      <P>Apart from that, we don&apos;t use advertising cookies or third-party analytics.</P>
+      <P>We don&apos;t use advertising cookies or third-party analytics, and we don&apos;t track you across other websites or apps.</P>
 
       <H2>3. Your Contacts</H2>
       <P>On devices that support it (currently Chrome on Android), &quot;Find friends&quot; lets you pick contacts to see which of them are on Gigl. Your device turns each phone number into a one-way hash before sending it. We compare those hashes with our members&apos; numbers in memory and don&apos;t store them, so nothing is kept about anyone who isn&apos;t on Gigl.</P>
@@ -49,7 +48,7 @@ export default function PrivacyPage() {
         <li>To understand and improve Gigl, for example by counting visits and sign-ups.</li>
         <li>To contact you about your account when we need to.</li>
       </Ul>
-      <P>We do not sell or rent your personal information, and we don&apos;t use what you post or your account details to target advertising.</P>
+      <P>We do not sell or rent your personal information, and we don&apos;t use it for advertising.</P>
 
       <H2>5. What Other People Can See</H2>
       <P>Gigl is a public, social app. Anyone, including people without an account, can see your username, display name, profile photo, logged shows, upcoming shows you&apos;ve saved, ratings, reviews, highlight tags, photos and videos, Battle Mode record, comments and reactions, who you follow and who follows you, and the logs you&apos;ve been tagged on. Please don&apos;t post anything you don&apos;t want seen publicly.</P>
@@ -79,7 +78,6 @@ export default function PrivacyPage() {
         <li>Block anyone, and report content that breaks our Terms, from the &bull;&bull;&bull; menu beside it.</li>
         <li>Turn off &quot;Near me&quot; in search, or deny location access in your browser or device settings.</li>
         <li>Turn off review texts under Saved shows on your profile, or reply STOP to one.</li>
-        <li>Block cookies or tracking scripts in your browser. Gigl still works without Impact&apos;s tag.</li>
         <li>Remove a saved show to take it off your public profile.</li>
         <li>Choose not to use Find friends; we never read your contacts unless you pick them.</li>
       </Ul>
