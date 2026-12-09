@@ -22,6 +22,7 @@ import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
 import { Logo } from '@/components/Logo'
+import { MyProfileSong } from '@/components/ProfileSong'
 import {
   ArtistPhoto, Card, Chip, DateTag, EmptyState, ErrorNote, Label, PersonPhoto, Place, PullQuote, Stars, Stat, placeOf,
   btnPrimary, btnQuiet, btnSecondary, fieldInput, inputBox,
@@ -506,6 +507,7 @@ export default function ProfilePage() {
               </div>
             }
           />
+          {user && <MyProfileSong userId={user.id} />}
         </Card>
 
         <WrappedWelcome />

@@ -1411,3 +1411,10 @@ returns numeric
 language sql stable as $$
   select ($1.performance_rating + $1.venue_rating) / 2.0
 $$;
+
+-- ============================================================
+-- Profile song: one track on a profile, {id, title, artist, cover}
+-- (id is Deezer's; the 30-second preview is looked up at play time).
+-- Run by hand. Until it has run, the strip simply doesn't show.
+-- ============================================================
+alter table public.profiles add column if not exists song jsonb;
