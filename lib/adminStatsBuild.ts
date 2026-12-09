@@ -318,7 +318,9 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
       opens: visits.length,
       visitors: distinct(visits),
       visitorsFromQr: distinct(visits.filter(e => e.source === 'qr')),
-      signups: signedUpToday.length,
+      // The headline count is phone sign-ups only (Dec 2026, the owner's call);
+      // email and Google ones are still in the line under it.
+      signups: signedUpToday.filter(u => !!u.phone).length,
       signupsByPhone: signedUpToday.filter(u => !!u.phone).length,
       signupsByEmail: signedUpToday.filter(u => !u.phone).length,
       signupsFromQr: signedUpToday.filter(u => u.user_metadata?.signup_source === 'qr').length,
@@ -331,7 +333,9 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
       ticketPhones: distinct(ticketTaps),
     },
     totals: {
-      accounts: users.filter(finished).length,
+      // Phone accounts only, like today's sign-ups: the retired email accounts
+      // still sit in auth.users and would inflate it.
+      accounts: users.filter(u => !!u.phone && finished(u)).length,
       logs: logsTotal,
       preludeEurAtLeast: (users.filter(u => !!u.phone).length + returningPhoneSignIns.length) * PRELUDE_EUR_PER_CODE,
     },
