@@ -45,6 +45,10 @@ export interface AdminStats {
     teeScans?: number
     teeVisitors?: number
     teeSignups?: number
+    // The parking-lot card QR code (app/qr/car) on its own; missing from days saved before Dec 10 2026.
+    carScans?: number
+    carVisitors?: number
+    carSignups?: number
     newNumbers: number
     unfinishedNumbers: number
     returningPhoneSignIns: number
