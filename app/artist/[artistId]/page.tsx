@@ -118,6 +118,18 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
     ? [stage, day ? dayLabel(day) : null].filter(Boolean).join(' · ')
     : [venueLine, showDate ? formatShowDate(showDate) : null].filter(Boolean).join(' · ')
 
+  // Where the place line goes. The catalogue row names the venue exactly,
+  // state and all; without one, the log's venue name and the city above. A
+  // festival set goes to its stage, which lists only rated sets and has no
+  // page without one, so it's linked only once this set has a rating.
+  const placeHref = listing
+    ? venueHref({ name: listing.venue, city: listing.city, state: listing.state })
+    : stage
+      ? (rated.some(l => l.stage === stage) ? `/stage/${encodeURIComponent(stage)}` : null)
+      : venueName
+        ? venueHref({ name: venueName, city })
+        : null
+
   timeMark(`artist:page total (${logs.length} logs)`, pageStart)
 
   return (
@@ -131,12 +143,13 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
           </ArtistPhoto>
           <div className="flex-1 min-w-0 space-y-1.5">
             {/* The artist and the venue each open every show Gigl has for
-                them, past and coming up (/artists, /venues). */}
+                them, past and coming up (/artists, /venues); a festival
+                set's stage opens that stage's sets (/stage). */}
             <h1 className="font-display text-[28px] font-bold tracking-tight leading-none">
               <Link href={artistHref(artistName)} className="hover:text-accent">{artistName}</Link>
             </h1>
-            {place && (listing
-              ? <Link href={venueHref({ name: listing.venue, city: listing.city, state: listing.state })} className="block hover:text-accent"><Place>{place}</Place></Link>
+            {place && (placeHref
+              ? <Link href={placeHref} className="block hover:text-accent"><Place>{place}</Place></Link>
               : <Place>{place}</Place>)}
             <TicketPill showId={params.artistId} artist={artistName} url={ticketUrl} className="!mt-0" />
             {rated.length > 0 && <Stars score={avgScore} size={20} />}
@@ -148,6 +161,8 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
         <TextShowLink artistId={params.artistId} artist={artistName} place={place || null} />
 
         <ShowRatingsCard
+          showId={params.artistId}
+          artistName={artistName}
           count={rated.length}
           avgScore={avgScore}
           topScore={topScore}

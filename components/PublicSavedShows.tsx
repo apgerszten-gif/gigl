@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Check } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { CrewLine } from '@/components/CrewLine'
@@ -9,9 +10,10 @@ import { TextReminderNote } from '@/components/TextReminderNote'
 import { TicketPill } from '@/components/TicketPill'
 import { ArtistPhoto, Card, Chip, DateTag, ErrorNote, Label, Place, btnPrimary, btnSecondary } from '@/components/ui'
 import { loadMutualFollow, loadShowCrews, type CrewMember } from '@/lib/crews'
-import { localTodayIso } from '@/lib/dates'
+import { formatShowDate, localTodayIso } from '@/lib/dates'
 import type { PublicSavedShow } from '@/lib/publicSavedShows'
 import { fetchSavedShowIds, saveShow, type SavableShow } from '@/lib/savedShows'
+import { artistHref, venueHref } from '@/lib/showLinks'
 import { createClient } from '@/lib/supabase/client'
 import { fetchTicketUrls } from '@/lib/ticketLinks'
 
@@ -118,12 +120,22 @@ export function PublicSavedShows({ shows, crews: firstCrews, profileId }: {
               key={show.id}
               className={`flex items-center gap-3 px-3 py-2.5 ${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}
             >
-              <ArtistPhoto name={show.artist} src={show.image_url} className="w-12 h-12" iconSize={16}>
-                <DateTag isoDate={show.show_date} />
-              </ArtistPhoto>
+              {/* The photo and name open every show Gigl has for the artist, and the
+                  venue line the venue's (/artists, /venues). Not /artist/<id>: that
+                  page only exists once someone has logged the show. The photo's
+                  label carries the date, since its tape is the only place it shows. */}
+              <Link href={artistHref(show.artist)} aria-label={`${show.artist}, ${formatShowDate(show.show_date)}`} className="flex-shrink-0">
+                <ArtistPhoto name={show.artist} src={show.image_url} className="w-12 h-12" iconSize={16}>
+                  <DateTag isoDate={show.show_date} />
+                </ArtistPhoto>
+              </Link>
               <div className="flex-1 min-w-0">
-                <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist}</h3>
-                <Place className="mt-0.5">{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
+                <h3 className="font-display text-[15px] font-bold leading-tight">
+                  <Link href={artistHref(show.artist)} className="block truncate hover:text-accent">{show.artist}</Link>
+                </h3>
+                <Link href={venueHref({ name: show.venue, city: show.city, state: show.state })} className="block mt-0.5 hover:text-accent">
+                  <Place>{[show.venue, show.city, show.state].filter(Boolean).join(', ')}</Place>
+                </Link>
                 <div className="flex flex-wrap items-center gap-x-2">
                   <TicketPill showId={show.show_id} artist={show.artist} url={tickets[show.show_id]} />
                   {canJoin && !going.has(show.show_id) && (

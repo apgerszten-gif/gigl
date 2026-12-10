@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
+import { artistHref, venueHref } from '@/lib/showLinks'
 import type { ShowRating } from '@/lib/showRatings'
 import { shareLink } from '@/lib/share'
 import { useShowSaving } from '@/lib/useShowSaving'
@@ -102,6 +103,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
       note:  supporting ? `Supporting ${show.artist}` : support ? `with ${support.join(', ')}` : null,
     }
   }
+
+  // An upcoming row opens the page of whatever its title names: the venue on
+  // an artist's page, the act on a venue's. Not the show's own page, which
+  // only exists once someone has logged it.
+  const upcomingHref = (show: ListedShow): string => kind === 'venue'
+    ? artistHref(show.artist)
+    : venueHref({ name: show.venue, city: show.city, state: show.state })
 
   // ── Earlier shows, from setlist.fm ──────────────────────────────────────
   // `a:1` and `v:1` tell /api/shows/past to read the name only as an artist,
@@ -224,7 +232,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <EmptyState>No upcoming shows listed{kind === 'artist' ? ' for them' : ' here'} yet.</EmptyState>
           ) : (
             <div className="space-y-3">
-              <UpcomingShowRows shows={upcoming.slice(0, upcomingShown)} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} describe={describe} />
+              <UpcomingShowRows shows={upcoming.slice(0, upcomingShown)} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
               <TextReminderNote />
               {upcoming.length > upcomingShown && (
                 <button type="button" onClick={() => setUpcomingShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>

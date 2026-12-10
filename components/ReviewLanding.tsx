@@ -20,6 +20,7 @@ import { resolveMediaUrls } from '@/lib/media'
 import { computeShowScore, isRated } from '@/lib/rating'
 import { getPendingLogForArtist } from '@/lib/pendingLogs'
 import { reviewPath } from '@/lib/share'
+import { venueHref } from '@/lib/showLinks'
 import type { TaggedPerson } from '@/lib/tags'
 import { useArtistImages } from '@/lib/useArtistImages'
 
@@ -32,6 +33,8 @@ interface Log {
   artist_id:          string
   artist_name:        string
   venue:              string | null
+  // Missing on a log still waiting in this phone's queue (lib/pendingLogs.ts).
+  city?:              string | null
   stage:              string | null
   day:                string | null
   show_date:          string | null
@@ -45,7 +48,7 @@ interface Log {
 
 interface Profile { id: string; username: string; display_name: string | null; avatar_url: string | null }
 
-const LOG_COLUMNS = 'id, user_id, artist_id, artist_name, venue, stage, day, show_date, performance_rating, venue_rating, review, tags, photo_url, media_urls'
+const LOG_COLUMNS = 'id, user_id, artist_id, artist_name, venue, city, stage, day, show_date, performance_rating, venue_rating, review, tags, photo_url, media_urls'
 
 // One person's review of one show, opened from a link they sent. Readable
 // signed out; the big button asks "Were you there? Rate it" and opens the log
@@ -157,7 +160,12 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
                 <h1 className="font-display text-[24px] font-bold tracking-tight leading-tight">
                   <Link href={`/artist/${encodeURIComponent(log.artist_id)}`} className="hover:text-accent">{log.artist_name}</Link>
                 </h1>
-                {place && <Place className="mt-1">{place}</Place>}
+                {/* A festival set's place opens its stage, a show's its venue. */}
+                {place && (log.stage
+                  ? <Link href={`/stage/${encodeURIComponent(log.stage)}`} className="block mt-1 hover:text-accent"><Place>{place}</Place></Link>
+                  : log.venue
+                    ? <Link href={venueHref({ name: log.venue, city: log.city })} className="block mt-1 hover:text-accent"><Place>{place}</Place></Link>
+                    : <Place className="mt-1">{place}</Place>)}
                 {log.show_date && <p className="mt-0.5 text-[12px] text-ink-muted">{formatShowDate(log.show_date)}</p>}
               </div>
               <ArtistPhoto name={log.artist_name} src={artistImage(log.artist_name)} className="w-16 h-16" iconSize={20}>

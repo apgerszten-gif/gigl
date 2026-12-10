@@ -148,9 +148,10 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
 // Shows that haven't happened: nothing to log yet, so Save is the action,
 // and "Get tickets" opens the seller's page when the catalogue has one.
 // The Upcoming tab and the artist and venue pages also pass `onShare`, a
-// small share button beside Save that sends a friend the show, and the
-// Upcoming tab passes `hrefOf` so a row opens that artist's page (where
-// they can be followed).
+// small share button beside Save that sends a friend the show. The Upcoming
+// tab, both searches and the artist and venue pages pass `hrefOf` so a row
+// opens the page of what its title names, where it can be followed: the
+// artist's, or on an artist's page the venue's.
 export function UpcomingShowRows({ shows, savedIds, onToggleSave, onShare, hrefOf, describe = describeByArtist }: {
   shows:        ListedShow[]
   savedIds:     Set<string>
