@@ -173,6 +173,7 @@ function SnapshotView({ snapshot }: { snapshot: AdminSnapshot }) {
         <p className="text-[12px] leading-snug text-ink-muted">
           {plural(t.phonesScanned, 'phone')} scanned, {t.visitorsFromQr} visitors came from a QR code.
           {' '}Sign-ups: {t.signupsByPhone} by phone, {t.signupsByEmail} by email, {t.signupsFromQr} from a QR code.
+          {' '}T-shirt code: {plural(t.teeScans ?? 0, 'scan')}, {plural(t.teeVisitors ?? 0, 'visitor')}, {plural(t.teeSignups ?? 0, 'sign-up')}.
           {' '}{plural(t.ticketTaps ?? 0, 'tap')} on Get tickets from {plural(t.ticketPhones ?? 0, 'phone')}.
         </p>
         <p className="text-[12px] text-ink-muted">
