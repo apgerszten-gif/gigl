@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { X } from 'lucide-react'
 import { splitMentions, type TaggedInLog } from '@/lib/tags'
 import { ArtistPhoto, DateTag, Label, PersonPhoto, Place, placeOf } from '@/components/ui'
+import { venueHref } from '@/lib/showLinks'
 
 // How tags look once a log is posted (lib/tags.ts). No hooks, so server
 // pages can render these too.
@@ -90,7 +91,14 @@ export function TaggedInList({ logs, artistImage, onRemove }: {
                 <Link href={`/artist/${log.artistId}`} className="block font-display text-[14px] font-bold leading-tight truncate">
                   {log.artistName}
                 </Link>
-                {place && <Place className="mt-0.5">{place}</Place>}
+                {/* A festival set's place opens its stage, a show's its venue.
+                    No city comes with a tagged-in log, so the venue page
+                    matches on the name alone. */}
+                {place && (log.stage
+                  ? <Link href={`/stage/${encodeURIComponent(log.stage)}`} className="block mt-0.5 hover:text-accent"><Place>{place}</Place></Link>
+                  : log.venue
+                    ? <Link href={venueHref({ name: log.venue })} className="block mt-0.5 hover:text-accent"><Place>{place}</Place></Link>
+                    : <Place className="mt-0.5">{place}</Place>)}
                 {log.by && (
                   <p className="mt-0.5 text-[11px] text-ink-muted truncate">
                     Tagged by <Link href={`/u/${log.by}`} className="font-semibold text-ink">@{log.by}</Link>
