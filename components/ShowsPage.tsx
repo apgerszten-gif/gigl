@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Building2, Check, Share2 } from 'lucide-react'
+import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
 import type { ShowRating } from '@/lib/showRatings'
 import { shareLink } from '@/lib/share'
@@ -12,6 +12,7 @@ import { TextReminderNote } from '@/components/TextReminderNote'
 import { useStartLogging } from '@/lib/useStartLogging'
 import { FollowNameButton } from '@/components/FollowNameButton'
 import { Logo } from '@/components/Logo'
+import { RankingDetailSheet } from '@/components/RankingDetailSheet'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow, type RowText } from '@/components/ShowRows'
 import { ArtistPhoto, BackHeader, Card, EmptyState, ErrorNote, Label, Place, Stars, Stat, btnSecondary, iconBtn } from '@/components/ui'
 
@@ -149,6 +150,12 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
     // Once, on arrival; later loads are the button's.
   }, [])
 
+  // "N Ratings" opens every rating behind it, reviews included, in the same
+  // sheet Rankings uses; each one taps through to that show's page.
+  const [ratingsOpen, setRatingsOpen] = useState(false)
+  const closeRatings = useCallback(() => setRatingsOpen(false), [])
+  const ratedShowIds = useMemo(() => Object.keys(ratings), [ratings])
+
   const showEarlier = !earlierAsked || earlierLoading || earlier.length > 0 || earlierNext != null
   const ratingCount = overall?.count ?? 0
   const place = [city, state].filter(Boolean).join(', ')
@@ -194,7 +201,18 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <Stat value={past.length} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
           </div>
           <div className="flex-1 flex border-l border-ink/10">
-            <Stat value={ratingCount} label="Ratings" />
+            {ratingCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setRatingsOpen(true)}
+                aria-label={`See the ${ratingCount === 1 ? 'rating' : `${ratingCount} ratings`} for ${name}`}
+                className="flex-1 flex hover:text-accent"
+              >
+                <Stat value={ratingCount} label="Ratings" after={<ChevronRight className="w-3 h-3 -mr-1" strokeWidth={2.5} />} />
+              </button>
+            ) : (
+              <Stat value={ratingCount} label="Ratings" />
+            )}
           </div>
         </Card>
 
@@ -263,6 +281,16 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         )}
       </div>
 
+      {ratingsOpen && (
+        <RankingDetailSheet
+          list={kind === 'artist' ? 'artists' : 'venues'}
+          mode="ratings"
+          name={name}
+          showIds={ratedShowIds}
+          metric="both"
+          onClose={closeRatings}
+        />
+      )}
       {signUpSheet}
       {shareSheet}
     </div>
