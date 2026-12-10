@@ -18,6 +18,12 @@ export type QrSource = typeof QR_SOURCES[number]
 export function isQrSource(source: string | null | undefined): boolean {
   return QR_SOURCES.includes(source as QrSource)
 }
+// What the admin page's QR section calls each code.
+export const QR_CODE_NAMES: Record<QrSource, string> = {
+  qr:  'Original code',
+  tee: 'T-shirts',
+  car: 'Car cards',
+}
 
 // Only the real site is counted. Local dev and preview deployments talk to
 // the production database, and their traffic would pad the numbers.

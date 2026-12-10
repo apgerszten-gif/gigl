@@ -7,16 +7,18 @@ import { createClient } from '@/lib/supabase/client'
 import type { AdminLog, AdminStats } from '@/lib/adminStats'
 import type { VenueSyncMode } from '@/lib/venues/report'
 import { applyTheme, type Theme } from '@/lib/theme-setting'
+import { AdminQrCodes } from '@/components/AdminQrCodes'
 import { AdminReports } from '@/components/AdminReports'
 import {
   BackHeader, Card, Chip, EmptyState, ErrorNote, Field, Label, LoadingLabel, Place, Segmented, Stars, Stat,
   btnPrimary, btnQuiet, btnSecondary, fieldInput, placeOf,
 } from '@/components/ui'
 
-// The owner's control room: reports waiting on a decision, today's QR
-// funnel, whether texts are getting through, the sign-up switch, the
-// venue-website sync, and the latest logs with a way to take one down. The /api/admin routes decide who gets in
-// (lib/adminAuth.ts); this page only shows what they return.
+// The owner's control room: reports waiting on a decision, today's numbers,
+// each QR code's scans and sign-ups, whether texts are getting through, the
+// switches, the venue-website sync, and the latest logs with a way to take
+// one down. The /api/admin routes decide who gets in (lib/adminAuth.ts); this
+// page only shows what they return.
 
 const REFRESH_MS = 30_000
 
@@ -34,11 +36,17 @@ function ago(iso: string, now: number): string {
 }
 
 const euro = (n: number) => `€${n.toFixed(2)}`
-// "Dec 2, 9:04am" for the Wrapped switch's dates.
-const shortDate = (iso: string | null) => iso
-  ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(' AM', 'am').replace(' PM', 'pm')
-  : ''
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+// A switch card's name, with "Saving…" beside it while a change is being saved.
+function SwitchLabel({ children, saving }: { children: React.ReactNode; saving: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <Label>{children}</Label>
+      {saving && <span className="text-[12px] text-ink-muted">Saving…</span>}
+    </div>
+  )
+}
 
 export default function AdminPage() {
   const supabase = createClient()
@@ -350,16 +358,15 @@ export default function AdminPage() {
             <Stat value={t.logs} label="Logs" />
           </div>
           <p className="text-[12px] leading-snug text-ink-muted">
-            {plural(t.phonesScanned, 'phone')} scanned, {t.visitorsFromQr} visitors came from a QR code.
-            {' '}Sign-ups: {t.signupsByPhone} by phone, {t.signupsByEmail} by email, {t.signupsFromQr} from a QR code.
-            {' '}T-shirt code: {plural(t.teeScans ?? 0, 'scan')}, {plural(t.teeVisitors ?? 0, 'visitor')}, {plural(t.teeSignups ?? 0, 'sign-up')}.
-            {' '}Parking-lot cards: {plural(t.carScans ?? 0, 'scan')}, {plural(t.carVisitors ?? 0, 'visitor')}, {plural(t.carSignups ?? 0, 'sign-up')}.
+            Sign-ups: {t.signupsByPhone} by phone, {t.signupsByEmail} by email.
             {' '}{plural(t.ticketTaps ?? 0, 'tap')} on Get tickets from {plural(t.ticketPhones ?? 0, 'phone')}.
           </p>
           <p className="text-[12px] text-ink-muted">
             All time: {plural(stats.totals.accounts, 'phone account')}, {plural(stats.totals.logs, 'log')}.
           </p>
         </Card>
+
+        {stats.qrCodes && <AdminQrCodes codes={stats.qrCodes} />}
 
         <Card className="p-4 space-y-3">
           <Label>Texting</Label>
@@ -389,17 +396,12 @@ export default function AdminPage() {
         </Card>
 
         <Card className="p-4 space-y-3">
-          <Label>Wrapped popup</Label>
+          <SwitchLabel saving={wrappedSaving}>Wrapped popup</SwitchLabel>
           <Segmented<'off' | 'on'>
             options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
             value={stats.wrapped.on && !wrappedOver ? 'on' : 'off'}
             onChange={switchWrapped}
           />
-          <p className="text-[12px] leading-snug text-ink-muted">
-            {wrappedSaving ? 'Saving…' : stats.wrapped.on && !wrappedOver
-              ? `On since ${shortDate(stats.wrapped.since)}. It opens on the Feed every visit and after every sign-in until each person finishes it, new visitors and members. It turns itself off after ${shortDate(stats.wrapped.endsAt)}.`
-              : 'Switch it on the day Spotify releases Wrapped. It then opens on the Feed every visit until each person finishes it, until the end of December. Add ?wrapped=1 to the Feed’s address to try it any time.'}
-          </p>
           {stats.wrapped.since && (
             <div className="flex">
               <Stat value={stats.wrapped.seen} label="Saw it" />
@@ -411,51 +413,33 @@ export default function AdminPage() {
         </Card>
 
         <Card className="p-4 space-y-3">
-          <Label>Look of the app</Label>
+          <SwitchLabel saving={themeSaving}>Look of the app</SwitchLabel>
           <Segmented<Theme>
             options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}
             value={stats.theme}
             onChange={switchTheme}
           />
-          <p className="text-[12px] leading-snug text-ink-muted">
-            {themeSaving ? 'Saving…' : stats.theme === 'light'
-              ? 'Everyone sees the light, tan look. Dark is the same design in a brown-black palette.'
-              : 'Everyone sees the dark, brown-black look. Switch back to Light any time.'}
-            {' '}It takes effect on each person&apos;s next visit, with no deploy.
-          </p>
         </Card>
 
         <Card className="p-4 space-y-3">
-          <Label>Battle Mode</Label>
+          <SwitchLabel saving={battleSaving}>Battle Mode</SwitchLabel>
           <Segmented<'off' | 'on'>
             options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
             value={stats.battleMode ? 'on' : 'off'}
             onChange={switchBattle}
           />
-          <p className="text-[12px] leading-snug text-ink-muted">
-            {battleSaving ? 'Saving…' : stats.battleMode
-              ? 'On. People who have logged 10 shows get the Battle Mode card on Feed and Rankings, and win-loss records show on Rankings and You.'
-              : 'Off. Nobody sees Battle Mode: no card, no win-loss records, and /battle goes back to the Feed. Past battles are kept, so switching it on brings everything back.'}
-          </p>
         </Card>
 
         <Card className="p-4 space-y-3">
-          <Label>Sign-up method</Label>
+          <SwitchLabel saving={saving}>Sign-up method</SwitchLabel>
           {stats.signupMethod === null ? (
             <ErrorNote>The switch needs its settings table. Run the app_settings SQL in Supabase, then refresh.</ErrorNote>
           ) : (
-            <>
-              <Segmented<Method>
-                options={[{ value: 'phone', label: 'Phone' }, { value: 'email', label: 'Email' }]}
-                value={stats.signupMethod}
-                onChange={switchSignup}
-              />
-              <p className="text-[12px] leading-snug text-ink-muted">
-                {saving ? 'Saving…' : stats.signupMethod === 'phone'
-                  ? 'New people sign up with a texted code. If texts stop arriving, switch to email. It takes effect in seconds, with no deploy.'
-                  : 'New people sign up with email and a password, the way it worked before phone sign-up. Switch back once texts are arriving again.'}
-              </p>
-            </>
+            <Segmented<Method>
+              options={[{ value: 'phone', label: 'Phone' }, { value: 'email', label: 'Email' }]}
+              value={stats.signupMethod}
+              onChange={switchSignup}
+            />
           )}
         </Card>
 

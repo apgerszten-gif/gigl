@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { AdminQrCodes } from '@/components/AdminQrCodes'
 import type { AdminSnapshot, AdminSnapshotDay } from '@/lib/adminStats'
 import {
   BackHeader, Card, Chip, EmptyState, ErrorNote, Label, LoadingLabel, Place, Stars, Stat, placeOf,
@@ -170,11 +171,19 @@ function SnapshotView({ snapshot }: { snapshot: AdminSnapshot }) {
           <Stat value={t.signups} label="Sign-ups" />
           <Stat value={t.logs} label="Logs" />
         </div>
+        {/* Days saved with the QR section get it as its own card below; older
+            ones keep their QR numbers in this line, as they were shown then. */}
         <p className="text-[12px] leading-snug text-ink-muted">
-          {plural(t.phonesScanned, 'phone')} scanned, {t.visitorsFromQr} visitors came from a QR code.
-          {' '}Sign-ups: {t.signupsByPhone} by phone, {t.signupsByEmail} by email, {t.signupsFromQr} from a QR code.
-          {' '}T-shirt code: {plural(t.teeScans ?? 0, 'scan')}, {plural(t.teeVisitors ?? 0, 'visitor')}, {plural(t.teeSignups ?? 0, 'sign-up')}.
-          {' '}Parking-lot cards: {plural(t.carScans ?? 0, 'scan')}, {plural(t.carVisitors ?? 0, 'visitor')}, {plural(t.carSignups ?? 0, 'sign-up')}.
+          {stats.qrCodes ? (
+            <>Sign-ups: {t.signupsByPhone} by phone, {t.signupsByEmail} by email.</>
+          ) : (
+            <>
+              {plural(t.phonesScanned, 'phone')} scanned, {t.visitorsFromQr} visitors came from a QR code.
+              {' '}Sign-ups: {t.signupsByPhone} by phone, {t.signupsByEmail} by email, {t.signupsFromQr} from a QR code.
+              {t.teeScans !== undefined && <>{' '}T-shirt code: {plural(t.teeScans, 'scan')}, {plural(t.teeVisitors ?? 0, 'visitor')}, {plural(t.teeSignups ?? 0, 'sign-up')}.</>}
+              {t.carScans !== undefined && <>{' '}Parking-lot cards: {plural(t.carScans, 'scan')}, {plural(t.carVisitors ?? 0, 'visitor')}, {plural(t.carSignups ?? 0, 'sign-up')}.</>}
+            </>
+          )}
           {' '}{plural(t.ticketTaps ?? 0, 'tap')} on Get tickets from {plural(t.ticketPhones ?? 0, 'phone')}.
         </p>
         <p className="text-[12px] text-ink-muted">
@@ -182,6 +191,8 @@ function SnapshotView({ snapshot }: { snapshot: AdminSnapshot }) {
           {snapshot.openReports !== null && ` ${plural(snapshot.openReports, 'report')} waiting.`}
         </p>
       </Card>
+
+      {stats.qrCodes && <AdminQrCodes codes={stats.qrCodes} allTime={false} />}
 
       <Card className="p-4 space-y-3">
         <Label>Texting</Label>
