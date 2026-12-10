@@ -14,9 +14,10 @@ import { ArtistPhoto, DateTag, EmptyState, PersonPhoto, PullQuote, Stars, placeO
 // What's behind one card on Rankings: tapping its "N shows" chip lists those
 // shows, each ranked on its own the way Rankings used to list every show, and
 // "N ratings" lists every rating behind it. Either way a row opens that show's
-// page of reviews (/artist/<id>). A sheet over the list, so closing it lands
-// back where you were. An artist's or venue's page (ShowsPage) opens the
-// same ratings list from its "Ratings" count.
+// page of reviews (/artist/<id>), except a rating's photo and @username, which
+// open the rater's profile (/u/<username>). A sheet over the list, so closing
+// it lands back where you were. An artist's or venue's page (ShowsPage) opens
+// the same ratings list from its "Ratings" count.
 
 interface Props {
   list:    'artists' | 'venues'
@@ -221,22 +222,37 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
                 const person = people[log.user_id]
                 const username = person?.username ?? 'anonymous'
                 const show = showTitle(log.artist_name ?? 'Unknown', placeOf(log) ?? '')
+                const rater = (
+                  <>
+                    <PersonPhoto name={username} src={person?.avatar_url} className="w-7 h-7 text-xs border border-ink/15" />
+                    <span className="text-[12px] font-semibold truncate">@{username}</span>
+                  </>
+                )
+                // The show line's link is stretched over the whole card, so a
+                // tap anywhere opens the show, while the rater's photo and name
+                // sit above it (z-10) as a link to their profile; an <a> inside
+                // another <a> isn't allowed. The stretch gets z-[1] so it also
+                // covers the review, whose quote is `relative` and would
+                // otherwise sit on top of it and swallow the tap.
                 return (
-                  <Link key={log.id} href={`/artist/${encodeURIComponent(log.artist_id)}`} className="block">
-                    <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso px-3.5 py-3 space-y-1.5 hover:bg-accent/5">
-                      <div className="flex items-center justify-between gap-2.5">
-                        <span className="flex items-center gap-2 min-w-0">
-                          <PersonPhoto name={username} src={person?.avatar_url} className="w-7 h-7 text-xs border border-ink/15" />
-                          <span className="text-[12px] font-semibold truncate">@{username}</span>
-                        </span>
-                        <Stars score={scoreOf(log, metric)} size={12} />
-                      </div>
-                      <p className="text-[11px] text-ink-muted truncate">
-                        {[show, log.show_date ? formatShowDate(log.show_date) : null].filter(Boolean).join(' · ')}
-                      </p>
-                      {log.review && <PullQuote compact>{log.review}</PullQuote>}
+                  <div key={log.id} className="relative rounded-card border-1.5 border-ink bg-cream shadow-riso px-3.5 py-3 space-y-1.5 hover:bg-accent/5">
+                    <div className="flex items-center justify-between gap-2.5">
+                      {person?.username ? (
+                        <Link href={`/u/${person.username}`} className="relative z-10 flex items-center gap-2 min-w-0 hover:text-accent">
+                          {rater}
+                        </Link>
+                      ) : (
+                        <span className="flex items-center gap-2 min-w-0">{rater}</span>
+                      )}
+                      <Stars score={scoreOf(log, metric)} size={12} />
                     </div>
-                  </Link>
+                    <p className="text-[11px] text-ink-muted truncate">
+                      <Link href={`/artist/${encodeURIComponent(log.artist_id)}`} className="after:absolute after:inset-0 after:z-[1]">
+                        {[show, log.show_date ? formatShowDate(log.show_date) : null].filter(Boolean).join(' · ')}
+                      </Link>
+                    </p>
+                    {log.review && <PullQuote compact>{log.review}</PullQuote>}
+                  </div>
                 )
               })}
             </div>
