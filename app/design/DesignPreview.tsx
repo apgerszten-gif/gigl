@@ -11,6 +11,12 @@ import { UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SuggestField } from '@/components/SuggestField'
 import { Logo } from '@/components/Logo'
 import { StarRatingRow } from '@/components/StarRatingRow'
+import { Sheet } from '@/components/Sheet'
+import {
+  FEEDBACK_COPY, FeedbackBubbleButton, FeedbackChatView, KIND_CHOICES, historyLines, replyChoice,
+  type ChatChoice, type ChatLine, type FeedbackComposer,
+} from '@/components/FeedbackChat'
+import type { FeedbackThread } from '@/lib/feedback'
 import { RATING_WORDS } from '@/lib/rating'
 import { WrappedCardView } from '@/components/wrapped/WrappedCard'
 import type { SavedWrapped } from '@/lib/wrapped/artists'
@@ -37,6 +43,9 @@ const ME = { name: 'Alex Gerszten', handle: 'gers_tunes' }
 export function DesignPreview() {
   const [screen, setScreen] = useState<Screen>('feed')
   const openProfile = () => setScreen('profile')
+  // The feedback bubble opens the sample chat; its dot stays until then.
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackSeen, setFeedbackSeen] = useState(false)
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -63,6 +72,20 @@ export function DesignPreview() {
         onSelect={tab => setScreen(tab === 'log' ? 'pick' : tab)}
         profileBadge={screen === 'profile' ? 0 : SAMPLE_NOTIFICATIONS.filter(n => n.unseen).length}
       />
+
+      {/* Talk to Gigl: on the four main tabs, as in the app (BottomNav). */}
+      {screen !== 'pick' && screen !== 'add' && screen !== 'log' && (
+        <FeedbackBubbleButton
+          floating
+          unread={!feedbackSeen}
+          onClick={() => { setFeedbackOpen(true); setFeedbackSeen(true) }}
+        />
+      )}
+      {feedbackOpen && (
+        <Sheet title={FEEDBACK_COPY.title} blurb={FEEDBACK_COPY.blurb} onClose={() => setFeedbackOpen(false)}>
+          <SampleFeedbackChat />
+        </Sheet>
+      )}
     </div>
   )
 }
@@ -514,6 +537,38 @@ function UpcomingScreen({ onProfile }: { onProfile: () => void }) {
   )
 }
 
+// ── Talk to Gigl (components/FeedbackChat.tsx) ──────────────────────────────
+
+// A bug sent with a screenshot, answered by the team a couple of days later,
+// then this visit's greeting with the pick pills and "Reply to Alex".
+const SAMPLE_FEEDBACK: FeedbackThread[] = [{
+  id: 'fb-1', kind: 'bug', status: 'replied', page: '/feed', rating: 4,
+  body: 'Save spun forever after I added a video to my log',
+  shotPath: 'sample/shot.jpg',
+  createdAt: '2026-12-01T18:04:00Z',
+  messages: [{
+    id: 'fbm-1', fromTeam: true, authorName: 'Alex', createdAt: '2026-12-03T17:30:00Z',
+    body: "Fixed in today's update: videos no longer hold up Save. Thanks for flagging it.",
+  }],
+}]
+
+const SAMPLE_CHAT_LINES: ChatLine[] = [
+  ...historyLines(SAMPLE_FEEDBACK, { 'sample/shot.jpg': '/wrapped-examples/summary.jpg' }),
+  { key: 'welcome', at: new Date().toISOString(), from: 'bot', text: FEEDBACK_COPY.welcomeBack },
+]
+const SAMPLE_CHAT_CHOICES: ChatChoice[] = [replyChoice(SAMPLE_FEEDBACK)!, ...KIND_CHOICES]
+
+// Static: the pills and the composer do nothing here. Until a pill is
+// picked the composer is off, as in the app.
+function SampleFeedbackChat({ className }: { className?: string }) {
+  const composer: FeedbackComposer = {
+    enabled: false, placeholder: FEEDBACK_COPY.idle, draft: '', onDraft: () => {},
+    canAttach: true, shot: null, onAttach: () => {}, onRemoveShot: () => {},
+    sending: false, error: null, onSend: () => {},
+  }
+  return <FeedbackChatView lines={SAMPLE_CHAT_LINES} choices={SAMPLE_CHAT_CHOICES} composer={composer} className={className} />
+}
+
 // ── Screen 5: You ────────────────────────────────────────────────────────────
 
 // One of each kind (components/NotificationsSection.tsx). The first four are
@@ -657,6 +712,21 @@ function ProfileScreen() {
           </div>
           <span className="p-1.5 text-ink-faint"><Pencil className="w-4 h-4" /></span>
         </Card>
+
+        {/* Talk to Gigl: the bubble (with its dot once the team has
+            replied) floats above the dock on Feed, Upcoming, Rankings and
+            You, and opens this chat in a Sheet. */}
+        <div className="flex items-center justify-between pt-2">
+          <Label>Feedback chat</Label>
+          <FeedbackBubbleButton unread onClick={() => {}} />
+        </div>
+        <div className="rounded-card border-1.5 border-ink bg-paper px-5 pt-4 pb-5">
+          <h2 className="font-display text-2xl font-bold tracking-tight leading-tight">
+            {FEEDBACK_COPY.title}<span className="text-accent">.</span>
+          </h2>
+          <p className="mt-1 text-[13px] leading-snug text-ink-muted">{FEEDBACK_COPY.blurb}</p>
+          <SampleFeedbackChat className="mt-4 h-[480px]" />
+        </div>
       </div>
     </div>
   )
