@@ -3,9 +3,10 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { isCountedHost, type QrSource } from '@/lib/visitor'
 
 // Where a QR code lands (app/qr for the original code, app/qr/tee for the
-// T-shirts). Counts the scan with the code's source, then sends the phone on
-// to the feed tagged ?src=<source>, so the visit it turns into, and any
-// sign-up after it, are credited to that code as well (lib/visitor.ts).
+// T-shirts, app/qr/car for the parking-lot cards). Counts the scan with the
+// code's source, then sends the phone on to the feed tagged ?src=<source>,
+// so the visit it turns into, and any sign-up after it, are credited to that
+// code as well (lib/visitor.ts).
 //
 // The scan is counted on the server before any page loads, so it includes
 // people whose phone gave up on festival signal before the feed appeared -
