@@ -41,6 +41,10 @@ export interface AdminStats {
     signupsByPhone: number
     signupsByEmail: number
     signupsFromQr: number
+    // The T-shirt QR code (app/qr/tee) on its own; missing from days saved before Dec 2026.
+    teeScans?: number
+    teeVisitors?: number
+    teeSignups?: number
     newNumbers: number
     unfinishedNumbers: number
     returningPhoneSignIns: number
