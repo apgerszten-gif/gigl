@@ -323,6 +323,10 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
       teeScans: scans.filter(e => e.source === 'tee').length,
       teeVisitors: distinct(visits.filter(e => e.source === 'tee')),
       teeSignups: signedUpToday.filter(u => u.user_metadata?.signup_source === 'tee').length,
+      // The parking-lot card code on its own (app/qr/car).
+      carScans: scans.filter(e => e.source === 'car').length,
+      carVisitors: distinct(visits.filter(e => e.source === 'car')),
+      carSignups: signedUpToday.filter(u => u.user_metadata?.signup_source === 'car').length,
       // The headline count is phone sign-ups only (Dec 2026, the owner's call);
       // email and Google ones are still in the line under it.
       signups: signedUpToday.filter(u => !!u.phone).length,
