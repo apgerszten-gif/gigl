@@ -82,7 +82,10 @@ export function useShowSaving() {
       )}
 
       {justSaved && !inviting && (
-        <div className="fixed inset-x-0 bottom-24 z-[90] px-5 flex justify-center pointer-events-none">
+        // Clear of the feedback chat bubble (components/FeedbackChat.tsx),
+        // which sits 14px over the dock's right end on Upcoming and the Feed.
+        // An inline style, since Tailwind doesn't read lib/ for classes.
+        <div style={{ bottom: 'calc(var(--dock-h, 40px) + 62px)' }} className="fixed inset-x-0 z-[90] px-5 flex justify-center pointer-events-none">
           <div className="pointer-events-auto w-full max-w-md flex items-center gap-3 rounded-full bg-ink text-cream shadow-riso-lg pl-4 pr-1.5 py-1.5">
             <Check className="w-4 h-4 flex-shrink-0" strokeWidth={2.5} />
             <span className="flex-1 min-w-0 truncate text-[12px] font-semibold">Saved {justSaved.artist}</span>

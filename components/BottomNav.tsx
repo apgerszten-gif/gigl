@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { CalendarDays, CircleUser, ListOrdered, Newspaper, Plus, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
+import { FeedbackBubble } from '@/components/FeedbackChat'
 import { useNotificationCount } from '@/lib/notifications'
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -55,8 +56,25 @@ export default function BottomNav(props: Props) {
   // clears it.
   const notificationCount = useNotificationCount(user?.id ?? null)
 
-  return <DockBar active={active} mode="links" profileHref={profileHref} profileBadge={notificationCount} {...props} />
+  // "Talk to Gigl." (components/FeedbackChat.tsx): a chat bubble just above
+  // the dock's right end on the four main tabs, never in the log flow, and
+  // only signed in (an answer needs somewhere to go). The button stands
+  // aside while the first-visit Log tip is up, whose card reaches under it
+  // on a narrow phone; a chat already open stays. The spacer lets the end
+  // of the page scroll clear of the bubble, so it never sits on a page's
+  // last line (You's footer links).
+  const showFeedback = !loading && !!user && !!active && FEEDBACK_TABS.includes(active)
+
+  return (
+    <>
+      {showFeedback && <div aria-hidden="true" className="h-10" />}
+      <DockBar active={active} mode="links" profileHref={profileHref} profileBadge={notificationCount} {...props} />
+      {showFeedback && <FeedbackBubble hidden={!!props.showLogTip} />}
+    </>
+  )
 }
+
+const FEEDBACK_TABS: DockTab[] = ['feed', 'upcoming', 'rankings', 'profile']
 
 // The dock itself, without routing. `mode` picks what the tabs are: links
 // (the app), buttons calling onSelect (the style guide), or inert (the intro

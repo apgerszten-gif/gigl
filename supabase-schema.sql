@@ -1418,3 +1418,138 @@ $$;
 -- Run by hand. Until it has run, the strip simply doesn't show.
 -- ============================================================
 alter table public.profiles add column if not exists song jsonb;
+
+-- ── Feedback chat ────────────────────────────────────────────────────────────
+-- "Talk to Gigl." (components/FeedbackChat.tsx, lib/feedback.ts): the small
+-- bubble on Feed, Upcoming, Rankings and You opens a scripted chat (no AI)
+-- where someone sends a bug, an idea or some love, with an optional
+-- screenshot and an optional star rating. The team answers from
+-- /admin/feedback (app/api/admin/feedback), which writes with the service
+-- role, and the answer appears in the same chat.
+--
+-- feedback is each thread's first message; feedback_messages is the
+-- conversation after it, team replies and the person's follow-ups alike.
+-- People read only their own threads. What they can write is held down by
+-- column grants as well as RLS, because Supabase grants anon and
+-- authenticated everything on a new public table and a policy can't say which
+-- columns a write names. So all of it is revoked and only this is handed
+-- back: a new thread's own fields (status, created_at and updated_at take
+-- their defaults), its rating afterwards, and a follow-up's thread and text.
+-- A team reply can't be forged (from_team and author_name aren't granted, and
+-- the insert policy checks them as well), and nothing can be deleted except
+-- by the account going, when the rows cascade with the auth user.
+--
+-- A new message moves its thread: the trigger stamps updated_at, which the
+-- inbox sorts on, and sets status to 'replied' for a team reply or back to
+-- 'new' for the person's follow-up, a 'done' thread included. Security
+-- definer, because people can't write either column themselves.
+--
+-- Screenshots go in the private feedback-shots bucket, in the sender's own
+-- folder (<user id>/<name>.jpg). People can upload there and read their own
+-- through signed URLs; /admin/feedback signs its URLs with the service role,
+-- and lib/accountDeletion.ts empties the folder.
+--
+-- Until this has run, the chat says feedback isn't switched on yet and
+-- /admin/feedback says to run it. Safe to re-run.
+create table if not exists public.feedback (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  kind        text not null check (kind in ('bug', 'idea', 'love')),
+  body        text not null check (char_length(btrim(body)) between 1 and 2000),
+  shot_path   text check (shot_path is null or char_length(shot_path) <= 200),  -- object in feedback-shots: <user id>/<name>.jpg
+  page        text check (page is null or char_length(page) <= 200),            -- pathname the chat was opened on
+  user_agent  text check (user_agent is null or char_length(user_agent) <= 400),
+  rating      smallint check (rating between 1 and 5),                           -- "How's Gigl so far?", optional, set after sending
+  status      text not null default 'new' check (status in ('new', 'replied', 'done')),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()                                 -- last message either way; the inbox sorts on it
+);
+create table if not exists public.feedback_messages (
+  id           uuid primary key default gen_random_uuid(),
+  feedback_id  uuid not null references public.feedback(id) on delete cascade,
+  from_team    boolean not null default false,
+  author_name  text check (author_name is null or char_length(author_name) <= 40),  -- team replies are signed ("— Alex")
+  body         text not null check (char_length(btrim(body)) between 1 and 2000),
+  created_at   timestamptz not null default now()
+);
+create index if not exists feedback_user_created_idx on public.feedback (user_id, created_at);
+create index if not exists feedback_status_updated_idx on public.feedback (status, updated_at desc);
+create index if not exists feedback_messages_thread_idx on public.feedback_messages (feedback_id, created_at);
+
+-- Revoking all also takes back any column grants, so a re-run starts clean.
+revoke all on public.feedback, public.feedback_messages from anon, authenticated;
+grant select on public.feedback, public.feedback_messages to authenticated;
+grant insert (user_id, kind, body, shot_path, page, user_agent, rating) on public.feedback to authenticated;
+grant update (rating) on public.feedback to authenticated;
+grant insert (feedback_id, body) on public.feedback_messages to authenticated;
+grant all on public.feedback, public.feedback_messages to service_role;
+
+alter table public.feedback enable row level security;
+drop policy if exists "feedback_read" on public.feedback;
+create policy "feedback_read" on public.feedback for select to authenticated
+  using (auth.uid() = user_id);
+drop policy if exists "feedback_insert" on public.feedback;
+create policy "feedback_insert" on public.feedback for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and status = 'new'
+    -- A screenshot can only be one in the sender's own folder, so a thread
+    -- can't point /admin/feedback at someone else's file.
+    and (shot_path is null or split_part(shot_path, '/', 1) = auth.uid()::text)
+  );
+drop policy if exists "feedback_update" on public.feedback;
+create policy "feedback_update" on public.feedback for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+alter table public.feedback_messages enable row level security;
+drop policy if exists "feedback_messages_read" on public.feedback_messages;
+create policy "feedback_messages_read" on public.feedback_messages for select to authenticated
+  using (exists (
+    select 1 from public.feedback f
+    where f.id = feedback_messages.feedback_id and f.user_id = auth.uid()
+  ));
+drop policy if exists "feedback_messages_insert" on public.feedback_messages;
+create policy "feedback_messages_insert" on public.feedback_messages for insert to authenticated
+  with check (
+    from_team = false
+    and author_name is null
+    and exists (
+      select 1 from public.feedback f
+      where f.id = feedback_messages.feedback_id and f.user_id = auth.uid()
+    )
+  );
+
+create or replace function public.feedback_message_added()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.feedback
+     set updated_at = now(),
+         status = case when new.from_team then 'replied' else 'new' end
+   where id = new.feedback_id;
+  return new;
+end;
+$$;
+revoke all on function public.feedback_message_added() from public, anon, authenticated;
+drop trigger if exists feedback_message_added on public.feedback_messages;
+create trigger feedback_message_added
+  after insert on public.feedback_messages
+  for each row execute function public.feedback_message_added();
+
+-- The screenshots' bucket: private, 5 MB, images only. A re-run puts those
+-- settings back if they were changed by hand.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('feedback-shots', 'feedback-shots', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists "feedback_shots_insert" on storage.objects;
+create policy "feedback_shots_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'feedback-shots' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "feedback_shots_read" on storage.objects;
+create policy "feedback_shots_read" on storage.objects for select to authenticated
+  using (bucket_id = 'feedback-shots' and (storage.foldername(name))[1] = auth.uid()::text);

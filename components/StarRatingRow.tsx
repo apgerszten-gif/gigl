@@ -8,20 +8,24 @@
 
 const STAR_POINTS = '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'
 
-export function StarRatingRow({ label, value, onChange, words, size = 30 }: {
+export function StarRatingRow({ label, value, onChange, words, size = 30, hideLabel = false }: {
   label:    string
   value:    number
   onChange: (n: number) => void
   // Five words, 1 star first.
   words:    readonly string[]
   size?:    number
+  // Just the stars and the sticker, as wide as the stars, where the question
+  // is already asked beside them (the feedback chat's "How's Gigl so far?").
+  // The label is still there for screen readers.
+  hideLabel?: boolean
 }) {
   const word = value > 0 ? words[value - 1] : null
   return (
-    <div className="space-y-1.5">
+    <div className={hideLabel ? 'w-fit space-y-1' : 'space-y-1.5'}>
       <div className="flex items-center justify-between gap-3">
-        <p className="font-display text-base font-bold">
-          {label}<span className="text-accent">*</span>
+        <p className={hideLabel ? 'sr-only' : 'font-display text-base font-bold'}>
+          {label}{!hideLabel && <span className="text-accent">*</span>}
         </p>
         <div className="flex gap-0.5 text-star">
           {[1, 2, 3, 4, 5].map(n => (
