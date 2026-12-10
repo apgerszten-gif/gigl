@@ -6,13 +6,14 @@
 
 import type { WrappedStep } from './wrapped/types'
 
-export const VISIT_SOURCES = ['qr', 'tee', 'share', 'direct'] as const
+export const VISIT_SOURCES = ['qr', 'tee', 'car', 'share', 'direct'] as const
 export type VisitSource = typeof VISIT_SOURCES[number]
 
 // The printed QR codes, each with its own landing route: 'qr' is the
-// original code (app/qr), 'tee' the one on the T-shirts (app/qr/tee).
+// original code (app/qr), 'tee' the one on the T-shirts (app/qr/tee),
+// 'car' the one on the cards left on parked cars (app/qr/car).
 // Every one of them counts as "from a QR code" on the admin page.
-export const QR_SOURCES = ['qr', 'tee'] as const
+export const QR_SOURCES = ['qr', 'tee', 'car'] as const
 export type QrSource = typeof QR_SOURCES[number]
 export function isQrSource(source: string | null | undefined): boolean {
   return QR_SOURCES.includes(source as QrSource)
