@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowUpDown, Pencil, Plus } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { editLogHref } from '@/lib/editLog'
+import { venueHref } from '@/lib/showLinks'
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore } from '@/lib/rating'
 import { textReview } from '@/lib/share'
@@ -50,7 +51,7 @@ const FEED_CACHE_KEY = 'gigl_feed_cache'
 // on its own. Likes and the comment count come with each log, one query,
 // rather than a third round trip after it: a single list of every like on
 // 200 logs also ran into the 1,000-row cap on a Supabase response.
-const LOG_COLUMNS = 'id, artist_id, artist_name, performance_rating, venue_rating, created_at, user_id, stage, day, venue, show_date, lat, lng, photo_url, media_urls, review, tags, show_tags(tagged_user_id), show_likes(user_id), show_comments(count)'
+const LOG_COLUMNS = 'id, artist_id, artist_name, performance_rating, venue_rating, created_at, user_id, stage, day, venue, city, show_date, lat, lng, photo_url, media_urls, review, tags, show_tags(tagged_user_id), show_likes(user_id), show_comments(count)'
 
 function resolvePhotoUrl(url: string): string {
   if (url.startsWith('http')) return url
@@ -74,6 +75,9 @@ interface GlobalLog {
   stage:       string | null
   day:         string | null
   venue:       string | null
+  // The venue's city, so its link opens the right one (nine cities have a
+  // Fillmore). Missing on feed caches written before it was read.
+  city?:       string | null
   show_date:   string | null
   username:    string | null
   avatar_url?: string | null
@@ -579,9 +583,12 @@ function FeedInner() {
               <Link href={`/artist/${item.artist_id}`} className="block font-display text-[17px] font-bold tracking-tight leading-tight">
                 {name}
               </Link>
+              {/* A festival set's place opens its stage, a show's its venue. */}
               {place && (item.stage
                 ? <Link href={`/stage/${encodeURIComponent(item.stage)}`} className="block"><Place compact>{place}</Place></Link>
-                : <Place compact>{place}</Place>)}
+                : item.venue
+                  ? <Link href={venueHref({ name: item.venue, city: item.city })} className="block hover:text-accent"><Place compact>{place}</Place></Link>
+                  : <Place compact>{place}</Place>)}
             </div>
             <Link href={`/artist/${item.artist_id}`} aria-label={name} className="flex-shrink-0">
               <ArtistPhoto name={name} src={artistImage(name)} className="w-[58px] h-[58px]" iconSize={20}>
