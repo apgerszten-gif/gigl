@@ -1,5 +1,6 @@
 import type { User } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { isQrSource } from '@/lib/visitor'
 import type { AdminLog, AdminSignup, AdminStats, WrappedSummary } from '@/lib/adminStats'
 import { parseWrappedPopup, popupEndsAt } from '@/lib/wrapped/popup'
 import { readVenueSyncMode, readVenueSyncReport } from '@/lib/venues/settings'
@@ -283,7 +284,7 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
       id: u.id,
       username: usernames.get(u.id) ?? null,
       method: u.phone ? 'phone' : 'email',
-      fromQr: u.user_metadata?.signup_source === 'qr',
+      fromQr: isQrSource(u.user_metadata?.signup_source),
       unfinished: !finished(u),
       createdAt: u.created_at,
     }))
@@ -303,7 +304,7 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
         id: p.id as string,
         username: (p.username as string | null) ?? null,
         method: u ? (u.phone ? 'phone' : 'email') : 'phone',
-        fromQr: u?.user_metadata?.signup_source === 'qr',
+        fromQr: isQrSource(u?.user_metadata?.signup_source),
         unfinished: u ? !finished(u) : false,
         createdAt: p.created_at as string,
       }
@@ -317,13 +318,17 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
       phonesScanned: distinct(scans),
       opens: visits.length,
       visitors: distinct(visits),
-      visitorsFromQr: distinct(visits.filter(e => e.source === 'qr')),
+      visitorsFromQr: distinct(visits.filter(e => isQrSource(e.source))),
+      // The T-shirt code on its own (app/qr/tee).
+      teeScans: scans.filter(e => e.source === 'tee').length,
+      teeVisitors: distinct(visits.filter(e => e.source === 'tee')),
+      teeSignups: signedUpToday.filter(u => u.user_metadata?.signup_source === 'tee').length,
       // The headline count is phone sign-ups only (Dec 2026, the owner's call);
       // email and Google ones are still in the line under it.
       signups: signedUpToday.filter(u => !!u.phone).length,
       signupsByPhone: signedUpToday.filter(u => !!u.phone).length,
       signupsByEmail: signedUpToday.filter(u => !u.phone).length,
-      signupsFromQr: signedUpToday.filter(u => u.user_metadata?.signup_source === 'qr').length,
+      signupsFromQr: signedUpToday.filter(u => isQrSource(u.user_metadata?.signup_source)).length,
       newNumbers: newNumbers.length,
       unfinishedNumbers: newNumbers.filter(u => !finished(u)).length,
       returningPhoneSignIns: returningPhoneSignIns.length,
