@@ -15,7 +15,8 @@ import { ArtistPhoto, DateTag, EmptyState, PersonPhoto, PullQuote, Stars, placeO
 // shows, each ranked on its own the way Rankings used to list every show, and
 // "N ratings" lists every rating behind it. Either way a row opens that show's
 // page of reviews (/artist/<id>). A sheet over the list, so closing it lands
-// back where you were.
+// back where you were. An artist's or venue's page (ShowsPage) opens the
+// same ratings list from its "Ratings" count.
 
 interface Props {
   list:    'artists' | 'venues'
