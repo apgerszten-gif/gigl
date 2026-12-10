@@ -557,19 +557,32 @@ export default function ProfilePage() {
                       </div>
                     )}
 
-                    <div className="p-3 flex items-center gap-3">
+                    {/* The header opens the show's page, as a public profile's
+                        Ranked view does, through a link stretched over it from
+                        the artist's name: the share and edit buttons and the
+                        battle badge sit above it (z-10), since a button can't
+                        go inside a link. The stretch gets z-[1] so it also
+                        covers the stars, which are `relative` and would
+                        otherwise sit on top of it and swallow the tap. Not
+                        while the log is being edited, so a stray tap doesn't
+                        throw the edit away. */}
+                    <div className="relative p-3 flex items-center gap-3">
                       <span className="font-slab text-2xl leading-none w-7 flex-shrink-0 text-center text-accent">{i + 1}</span>
                       <ArtistPhoto name={show.artist_name} src={artistImage(show.artist_name)} className="w-12 h-12" iconSize={16}>
                         <DateTag isoDate={show.show_date} />
                       </ArtistPhoto>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-display text-[15px] font-bold leading-tight truncate">{show.artist_name}</h3>
+                          <h3 className="font-display text-[15px] font-bold leading-tight truncate">
+                            {isEditing
+                              ? show.artist_name
+                              : <Link href={`/artist/${encodeURIComponent(show.artist_id)}`} className="after:absolute after:inset-0 after:z-[1]">{show.artist_name}</Link>}
+                          </h3>
                           {hasScore && <Stars score={score} size={12} />}
                         </div>
                         {place && <Place className="mt-0.5">{place}</Place>}
                         {battleMode.on && battleMap[show.artist_id] && (
-                          <div className="mt-1">
+                          <div className="relative z-10 mt-1 w-fit">
                             <BattleRecordBadge
                               wins={battleMap[show.artist_id].wins}
                               losses={battleMap[show.artist_id].losses}
@@ -588,7 +601,7 @@ export default function ProfilePage() {
                             isoDate: show.show_date, imageUrl: artistImage(show.artist_name), score, review: show.review,
                           })}
                           aria-label={`Text your review of ${show.artist_name} to friends`}
-                          className="p-1.5 flex-shrink-0 text-ink-faint hover:text-accent"
+                          className="relative z-10 p-1.5 flex-shrink-0 text-ink-faint hover:text-accent"
                         >
                           <TextBubble className="w-4 h-4" strokeWidth={2} />
                         </button>
@@ -597,7 +610,7 @@ export default function ProfilePage() {
                         type="button"
                         onClick={() => isEditing ? setEditingId(null) : startEdit(show)}
                         aria-label={isEditing ? 'Close editor' : 'Edit this log'}
-                        className={`p-1.5 flex-shrink-0 ${isEditing ? 'text-accent' : 'text-ink-faint'}`}
+                        className={`relative z-10 p-1.5 flex-shrink-0 ${isEditing ? 'text-accent' : 'text-ink-faint'}`}
                       >
                         <Pencil className="w-4 h-4" strokeWidth={2} />
                       </button>
