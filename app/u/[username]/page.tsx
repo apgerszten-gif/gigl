@@ -14,9 +14,10 @@ import { loadShowCrews } from '@/lib/crews'
 import type { HistoryPerson } from '@/components/ShowHistory'
 import { loadTagsForLogs, loadTaggedIn } from '@/lib/tags'
 import { Logo } from '@/components/Logo'
+import { JoinGiglPrompt } from '@/components/JoinGiglPrompt'
 import { ProfileSongStrip } from '@/components/ProfileSong'
 import { parseSong } from '@/lib/profileSong'
-import { BackHeader, Card, PersonPhoto, Stars, Stat, btnPrimary } from '@/components/ui'
+import { BackHeader, Card, PersonPhoto, Stars, Stat } from '@/components/ui'
 
 // Read fresh on every visit: Next 14 would otherwise keep the first answer
 // to every Supabase read here forever (see app/rankings/page.tsx).
@@ -133,10 +134,7 @@ export default async function PublicProfile({ params }: { params: { username: st
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} />
 
-        <div className="pt-4 text-center">
-          <p className="text-[11px] text-ink-faint mb-3">Want to rank the shows you&apos;ve seen?</p>
-          <Link href="/" className={`${btnPrimary} px-6 py-3 text-xs`}>Join Gigl →</Link>
-        </div>
+        <JoinGiglPrompt />
       </div>
     </div>
   )
