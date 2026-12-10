@@ -1,7 +1,7 @@
 import type { User } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
-import { isQrSource } from '@/lib/visitor'
-import type { AdminLog, AdminSignup, AdminStats, WrappedSummary } from '@/lib/adminStats'
+import { QR_SOURCES, isQrSource } from '@/lib/visitor'
+import type { AdminLog, AdminSignup, AdminStats, QrCounts, QrCountsByCode, WrappedSummary } from '@/lib/adminStats'
 import { parseWrappedPopup, popupEndsAt } from '@/lib/wrapped/popup'
 import { readVenueSyncMode, readVenueSyncReport } from '@/lib/venues/settings'
 import { readReviewTextsMode, readReviewTextsReport } from '@/lib/reviewTexts'
@@ -22,6 +22,11 @@ const PRELUDE_EUR_PER_CODE = 0.0363
 const LATEST = 25
 const PAGE = 1000 // PostgREST's row cap per request
 const USERS_PAGE = 200 // auth's list is slower per row; smaller pages fail less when the database is struggling
+
+// Phone sign-up went live on this day. retire_email_accounts
+// (supabase-schema.sql) banned the email accounts made before it, but they
+// still sit in auth.users with their signup_source.
+const PHONE_SIGNUP_LIVE = new Date('2026-11-11T00:00:00Z')
 
 // The Pacific day an instant falls on, as YYYY-MM-DD.
 export const dayOf = (at: string | Date | number) => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date(at))
@@ -102,6 +107,45 @@ async function eventsBetween(since: string, until: string): Promise<EventRow[]> 
     rows.push(...(data ?? []))
     if (!data || data.length < PAGE) return rows
   }
+}
+
+// Every scan and QR visit since the codes went up, for the QR section's all
+// time. Only the printed codes' rows, so a few hundred where site_events as a
+// whole has thousands.
+async function qrEventsAllTime(): Promise<EventRow[]> {
+  const rows: EventRow[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabaseAdmin()
+      .from('site_events')
+      .select('kind, visitor_id, source')
+      .in('kind', ['scan', 'visit'])
+      .in('source', [...QR_SOURCES])
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error) throw error
+    rows.push(...(data ?? []))
+    if (!data || data.length < PAGE) return rows
+  }
+}
+
+// Each QR code's scans, phones, visitors and sign-ups among the given events
+// and finished accounts, then all codes together. signups is null when the
+// account list couldn't be read.
+function qrCounts(events: EventRow[], signups: User[] | null): QrCountsByCode {
+  const count = (fromCode: (source: string | null | undefined) => boolean): QrCounts => {
+    const scans = events.filter(e => e.kind === 'scan' && fromCode(e.source))
+    const visits = events.filter(e => e.kind === 'visit' && fromCode(e.source))
+    return {
+      scans: scans.length,
+      phones: new Set(scans.map(e => e.visitor_id)).size,
+      visitors: new Set(visits.map(e => e.visitor_id)).size,
+      signups: signups && signups.filter(u => fromCode(u.user_metadata?.signup_source)).length,
+    }
+  }
+  return {
+    ...Object.fromEntries(QR_SOURCES.map(code => [code, count(source => source === code)])),
+    all: count(isQrSource),
+  } as QrCountsByCode
 }
 
 async function countLogs(since?: string, until?: string): Promise<number> {
@@ -237,11 +281,17 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
   const until = startOfDay(dayAfter(day)).toISOString()
   let usersError: string | null = null
 
-  const [users, events, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped, theme, battle, textsMode, textsReport] = await Promise.all([
+  const [users, events, qrEvents, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped, theme, battle, textsMode, textsReport] = await Promise.all([
     // The account list is the heaviest read here. If it fails the rest of
     // the page still loads, and says so.
     step('allUsers', allUsers()).catch((err: Error) => { usersError = err.message; return [] as User[] }),
     step('eventsBetween', eventsBetween(since, until)),
+    // Only the QR section's all-time view needs it, so a failure hides that
+    // view rather than the page.
+    step('qrEventsAllTime', qrEventsAllTime()).catch((err: Error) => {
+      console.error('[admin/stats]', err.message)
+      return null
+    }),
     step('countLogs(day)', countLogs(since, until)),
     step('countLogs(all)', countLogs()),
     step('latestLogs', latestLogs()),
@@ -258,6 +308,10 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
   // A phone account exists from the moment its code is requested; it only
   // counts as signed up once the code was typed in.
   const finished = (u: User) => !u.phone || !!u.phone_confirmed_at
+  // Who counts as a sign-up for the QR codes: any finished account, phone,
+  // email or Google, except the retired email accounts.
+  const retired = (u: User) => !u.phone && new Date(u.created_at) < PHONE_SIGNUP_LIVE
+  const qrSignups = (list: User[]) => usersError ? null : list.filter(u => finished(u) && !retired(u))
   const isToday = (at?: string | null) => !!at && dayOf(at) === today
   const createdToday = users.filter(u => isToday(u.created_at))
   const signedUpToday = createdToday.filter(finished)
@@ -319,14 +373,6 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
       opens: visits.length,
       visitors: distinct(visits),
       visitorsFromQr: distinct(visits.filter(e => isQrSource(e.source))),
-      // The T-shirt code on its own (app/qr/tee).
-      teeScans: scans.filter(e => e.source === 'tee').length,
-      teeVisitors: distinct(visits.filter(e => e.source === 'tee')),
-      teeSignups: signedUpToday.filter(u => u.user_metadata?.signup_source === 'tee').length,
-      // The parking-lot card code on its own (app/qr/car).
-      carScans: scans.filter(e => e.source === 'car').length,
-      carVisitors: distinct(visits.filter(e => e.source === 'car')),
-      carSignups: signedUpToday.filter(u => u.user_metadata?.signup_source === 'car').length,
       // The headline count is phone sign-ups only (Dec 2026, the owner's call);
       // email and Google ones are still in the line under it.
       signups: signedUpToday.filter(u => !!u.phone).length,
@@ -366,6 +412,10 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
     wrapped,
     battleMode: battle,
     reviewTexts: { mode: textsMode, configured: preludeConfigured(), lastRun: textsReport },
+    qrCodes: {
+      day: qrCounts(events, qrSignups(createdToday)),
+      allTime: qrEvents && qrCounts(qrEvents, qrSignups(users)),
+    },
     usersError,
   }
   return stats
