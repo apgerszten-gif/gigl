@@ -162,7 +162,12 @@ export function FeedSearchResults({ query }: { query: string }) {
           {results.upcoming.length > 0 && (
             <section>
               <Label className="mb-2">Coming up</Label>
-              <UpcomingShowRows shows={results.upcoming} savedIds={savedIds} onToggleSave={toggleSave} />
+              <UpcomingShowRows
+                shows={results.upcoming}
+                savedIds={savedIds}
+                onToggleSave={toggleSave}
+                hrefOf={show => artistHref(show.artist)}
+              />
               <TextReminderNote className="mt-2" />
             </section>
           )}
