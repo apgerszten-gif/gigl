@@ -14,10 +14,10 @@ import {
   btnPrimary, btnQuiet, btnSecondary, fieldInput, placeOf,
 } from '@/components/ui'
 
-// The owner's control room: reports waiting on a decision, today's numbers,
-// each QR code's scans and sign-ups, whether texts are getting through, the
-// switches, the venue-website sync, and the latest logs with a way to take
-// one down. The /api/admin routes decide who gets in (lib/adminAuth.ts); this
+// The owner's control room: reports waiting on a decision, the way into the
+// feedback inbox (/admin/feedback), today's numbers, each QR code's scans and
+// sign-ups, whether texts are getting through, the switches, the
+// venue-website sync, and the latest logs with a way to take one down. The /api/admin routes decide who gets in (lib/adminAuth.ts); this
 // page only shows what they return.
 
 const REFRESH_MS = 30_000
@@ -37,6 +37,35 @@ function ago(iso: string, now: number): string {
 
 const euro = (n: number) => `€${n.toFixed(2)}`
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+// The way into /admin/feedback, under Reports because both are people waiting
+// on the team: what's come in from the "Talk to Gigl" bubble, with how many
+// are still waiting on a reply. Reloads with the page's own numbers.
+function FeedbackLink({ call, refreshKey }: {
+  call: (path: string, init?: RequestInit) => Promise<Response>
+  refreshKey: string
+}) {
+  const [waiting, setWaiting] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    call('/api/admin/feedback?counts=1')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { if (!cancelled && data) setWaiting(data.counts?.new ?? 0) })
+      .catch(() => { /* the link still works without its count */ })
+    return () => { cancelled = true }
+  }, [call, refreshKey])
+
+  return (
+    <Link href="/admin/feedback" className="flex items-center justify-between px-1 text-[12px] font-semibold text-accent">
+      <span className="flex items-center gap-2">
+        Feedback
+        {waiting > 0 && <Chip compact active>{waiting} new</Chip>}
+      </span>
+      <span>&rarr;</span>
+    </Link>
+  )
+}
 
 // A switch card's name, with "Saving…" beside it while a change is being saved.
 function SwitchLabel({ children, saving }: { children: React.ReactNode; saving: boolean }) {
@@ -348,6 +377,7 @@ export default function AdminPage() {
         )}
 
         <AdminReports call={call} now={now} refreshKey={stats.generatedAt} />
+        <FeedbackLink call={call} refreshKey={stats.generatedAt} />
 
         <Card className="p-4 space-y-3">
           <Label>Today, Pacific time</Label>
