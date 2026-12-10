@@ -2,6 +2,7 @@
 // page can import them without pulling in anything server-side.
 
 import type { VenueSyncSummary } from './venues/report'
+import type { QrSource } from './visitor'
 
 export interface AdminLog {
   id: string
@@ -41,11 +42,11 @@ export interface AdminStats {
     signupsByPhone: number
     signupsByEmail: number
     signupsFromQr: number
-    // The T-shirt QR code (app/qr/tee) on its own; missing from days saved before Dec 2026.
+    // The T-shirt and parking-lot card codes on their own, from the copies
+    // /admin/history saved in December 2026 before qrCodes (below) replaced them.
     teeScans?: number
     teeVisitors?: number
     teeSignups?: number
-    // The parking-lot card QR code (app/qr/car) on its own; missing from days saved before Dec 10 2026.
     carScans?: number
     carVisitors?: number
     carSignups?: number
@@ -84,9 +85,39 @@ export interface AdminStats {
     configured: boolean
     lastRun:    import('./reviewTexts').ReviewTextsReport | null
   }
+  // Each printed QR code on its own. Missing from /admin/history copies
+  // saved before it existed.
+  qrCodes?: AdminQrBreakdown
   // Set when the account list couldn't be read; sign-up and texting numbers
   // are then missing, not zero.
   usersError: string | null
+}
+
+// One QR code's numbers, or all of them together.
+export interface QrCounts {
+  // Times the code was opened, the same phone scanning twice included.
+  scans: number
+  // Different phones that scanned it (lib/qrScan.ts's gigl_scanner cookie).
+  phones: number
+  // Different browsers whose Feed then loaded from it (app/api/visits). Below
+  // phones when a page gave up on bad signal before it appeared.
+  visitors: number
+  // Finished accounts (phone, email or Google, not the email accounts retired
+  // in Nov 2026) whose first visit on that browser came through it
+  // (lib/visitor.ts signupMetadata). Google sign-ups carry no source yet, so
+  // they never count here. null when the account list couldn't be read.
+  signups: number | null
+}
+
+// Per code, plus 'all': every code together, where a phone that scanned two
+// codes counts once.
+export type QrCountsByCode = Record<QrSource | 'all', QrCounts>
+
+export interface AdminQrBreakdown {
+  // The Pacific day the page is for.
+  day: QrCountsByCode
+  // Since the codes went up. null when it couldn't be read.
+  allTime: QrCountsByCode | null
 }
 
 // The Wrapped popup's switch (lib/wrapped/settings.ts) and how far people get
