@@ -44,8 +44,37 @@ function isAuthRequest(input: RequestInfo | URL): boolean {
   }
 }
 
+// A write that mustn't be sent twice opts out of the retries with this
+// header, whose value is how long its one attempt may take, in ms:
+// `.setHeader(SEND_ONCE_HEADER, '20000')` on a PostgREST query, or
+// `headers: { [SEND_ONCE_HEADER]: '30000' }` on a storage upload. A timed-out
+// insert may still have been stored, so sending it again can store it twice
+// (the feedback chat's new threads and replies, lib/feedback.ts); and an
+// upload that takes more than TIMEOUT_MS to send its body would be cut off
+// every time. The header is taken off before the request goes out.
+export const SEND_ONCE_HEADER = 'x-gigl-send-once'
+
+async function sendOnce(input: RequestInfo | URL, init: RequestInit, headers: Headers, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(input, { ...init, headers, signal: controller.signal })
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
 export async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (isAuthRequest(input)) return fetch(input, init)
+
+  if (init?.headers) {
+    const headers = new Headers(init.headers)
+    const once = headers.get(SEND_ONCE_HEADER)
+    if (once !== null) {
+      headers.delete(SEND_ONCE_HEADER)
+      return sendOnce(input, init, headers, Number(once) > 0 ? Number(once) : 20_000)
+    }
+  }
 
   let lastError: unknown
   const label = pathOf(input)
