@@ -1,67 +1,84 @@
-# Gigl Design System: Warm Riso Zine
+# Gigl Design System: Mojave Night
 
-Gigl looks like a well-thumbed gig zine: warm paper, dark-brown ink, a burnt-sienna spot colour, and hard printed edges. The screen layouts come from the Stitch "Option A" exploration (Gigl × Beli / DICE). The visual language is Gigl's own.
+Gigl looks like a gig poster under a desert night sky: a warm near-black page, bone-coloured type, a clay-amber spot colour, a neon logo and a fine film grain over everything. It keeps a few things from the earlier riso zine look (the halftone photo placeholders, the tan tape date tags, the marker-underlined tabs and the stars-only ratings) and drops the rest (hard offset shadows, thick ink borders, square corners). The screen layouts still come from the Stitch "Option A" exploration (Gigl × Beli / DICE). The visual language is Gigl's own.
 
-This document is the source of truth. Every screen is built from the shared pieces in `components/ui.tsx`, plus `components/AppHeader.tsx`, `components/BottomNav.tsx` and `components/Logo.tsx`. The style guide at `/design` (`app/design/DesignPreview.tsx`) shows the same pieces with sample data. It only exists in local dev and preview deployments.
+This document is the source of truth. Every screen is built from the shared pieces in `components/ui.tsx`, plus `components/AppHeader.tsx`, `components/BottomNav.tsx`, `components/Logo.tsx` and `components/Sheet.tsx`. The style guide at `/design` (`app/design/DesignPreview.tsx`) shows the same pieces with sample data. It only exists in local dev and preview deployments.
+
+**Two looks, one set of names.** Every colour is a CSS variable in `app/globals.css`, with one palette for dark and one for light, keyed on `<html data-theme>`. Dark is the default (`app/layout.tsx`). The light look is the old warm-paper palette, kept as an alternative; an admin switches everyone between the two from `/admin` without a deploy (`lib/theme-setting.ts`, the `theme` row in `app_settings`). The token names (`paper`, `cream`, `ink`, `accent`, `terra`) are the riso-era ones and mean the same job in both looks, so components never name a theme. The values below are the dark ones, with light in brackets where it matters. Older text in this file that says "sienna" means `accent`.
 
 ---
 
 ## 1. Brand identity
 
-- **Personality**: Editorial, tactile, a little analogue. Printed matter, not glossy app chrome.
-- **Surfaces**: Paper page (`#EDE3D0`), cream cards (`#FAF3E2`), and a slightly darker cream for alternating rows (`#F5EDD8`).
-- **Ink**: Dark brown `#4A3528` is used for text, borders and shadows. Muted text is `#8B7560`; faint text is `#B8A898`.
-- **Accent**: Burnt sienna `#B85827` (hover `#9C4B21`) is used for primary actions, active states, the logo slash and star ratings. `#D4845A` (terra) is a softer secondary accent.
-- **Ratings**: Always stars out of 5, in sienna, with partial fills for averages. No numeric scores and no tier descriptors (Elite, Epic, Top Tier…). The one place words appear is while someone rates: a tape sticker under each star row names the star they tapped ("Best ever"), as a prompt; a saved rating is still shown as stars alone.
-- **Type**: Space Grotesk for display (logo, headings, big numbers, pull quotes) and Inter for body and UI text. Labels are small, uppercase and letter-spaced.
-- **Print details**: 1.5px ink borders, hard offset shadows with no blur, and 5px corners.
-- **Photos**: Artists and people are shown with photos. Artist photos sit in square ink-bordered frames, and profile photos are round. When there's no photo, artists get a halftone tile with a mic icon and people get their initial. Show dates are stuck onto an artist photo's corner like a slightly tilted sticker.
-- **Places**: A venue and city sit on one quiet line behind a small sienna map pin, in sentence case, not in uppercase labels.
+- **Personality**: A night out, not a spreadsheet. Seventies print type on a dark, warm page, with one hot colour. Tactile but soft: hairlines and gentle shadows, not hard printed edges.
+- **Surfaces**: A near-black brown page (`paper` `#1B1612`), slightly lighter cards (`cream` `#251E18`) and a between shade for alternating rows (`cream-alt` `#211A15`).
+- **Ink**: Bone `#EDE4D1` for text. Muted text is `#A99D89`; faint text is `#908573`. Borders in ink are soft hairlines (`border-ink` is bone at 16%), not full-strength lines.
+- **Accent**: Clay amber `#BF734A` (hover `#CB8158`) for primary actions, active states, star ratings and the full stop at the end of sheet titles. Small accent text uses the lighter `accent-light` `#D3916A`, since the full accent is too dim at 10–12px on the dark page. Text on an accent button is `cream`, the dark card colour.
+- **Terra**: Dusty rose `#C08B7E` for places: the map pin on place lines and the place chips (Near me, a typed city, the radius).
+- **Tape**: Tan `#CBB084` with dark type, the colour of the tilted date tags on artist photos and the rating-word sticker.
+- **Ratings**: Always stars out of 5, in the accent, with partial fills for averages. No numeric scores and no tier descriptors (Elite, Epic, Top Tier…). The one place words appear is while someone rates: a tape sticker under each star row names the star they tapped ("Never again", "Meh", "Solid", "Loved it", "Best ever"), as a prompt (`components/StarRatingRow.tsx`); a saved rating is still shown as stars alone.
+- **Type**: Four faces, each with one job (`lib/fonts.ts`, self-hosted through `next/font`):
+  - **Fraunces** (`font-display`) for headlines, names and pull quotes, with its soft, wonky axes turned on (`.font-display` in `globals.css`), which is what makes it read as seventies print rather than a bookish serif.
+  - **Instrument Sans** (`font-sans`, the body default) for everything else: UI, body copy, small numbers.
+  - **Alfa Slab One** (`font-slab`) for big numbers only: profile stats, rank numbers, year headings.
+  - **Courier Prime** (`font-mono`) for labels, the marker tabs and the tape dates, always bold and uppercase.
+- **Shape**: 12px corners on cards and inputs (`rounded-card`), 10px on artist photos, and pills (`rounded-full`) for every button, chip and toggle. Buttons and chips are in sentence case; only Courier labels are uppercase.
+- **Texture**: A fixed film-grain overlay on the whole page (`body::after`, `/grain.svg`, click-through). Halftone dots fill missing artist photos.
+- **Photos**: Artists and people are shown with photos. Artist photos are square with 10px corners and no border; profile photos are round. When there's no photo, artists get a halftone tile with a mic icon and people get their initial. Show dates are stuck onto an artist photo's lower-left corner as a tilted strip of tan tape with torn ends.
+- **Places**: A venue and city sit on one quiet line behind a small dusty-rose map pin, in sentence case, not in uppercase labels.
 
 ---
 
-## 2. Tokens (`tailwind.config.js`)
+## 2. Tokens (`tailwind.config.js`, values in `app/globals.css`)
 
-| Token | Value | Use |
-|---|---|---|
-| `paper` | `#EDE3D0` | Page background, inset tiles, progress tracks |
-| `cream` / `cream-alt` | `#FAF3E2` / `#F5EDD8` | Cards / alternating rows |
-| `ink` | `#4A3528` | Text, borders, shadows, filled toggles |
-| `ink-muted` | `#8B7560` | Secondary text, labels |
-| `ink-faint` | `#B8A898` | Timestamps, placeholders, inactive icons |
-| `accent` / `accent-hover` | `#B85827` / `#9C4B21` | Primary actions, active states, logo slash |
-| `terra` | `#D4845A` | Soft secondary accent |
-| `star` | `#B85827` | Star ratings |
-| `font-display` / `font-sans` | Space Grotesk / Inter | Display type / body type |
-| `border-1.5` | `1.5px` | Riso borders |
-| `rounded-card` | `5px` | Cards, buttons, toggles |
-| `shadow-riso` / `shadow-riso-lg` | `2px 2px 0` / `3px 3px 0` ink | Raised cards and buttons / floating elements |
-| `tracking-label` | `0.08em` | Uppercase labels |
-| `.halftone` (in `app/globals.css`) | 5px ink dot grid | Texture for photo placeholders |
+| Token | Dark (default) | Light | Use |
+|---|---|---|---|
+| `paper` | `#1B1612` | `#EDE3D0` | Page background, sheets, the dock, inset tiles |
+| `cream` / `cream-alt` | `#251E18` / `#211A15` | `#FAF3E2` / `#F5EDD8` | Cards / alternating rows; `cream` is also the text on accent buttons |
+| `ink` | `#EDE4D1` | `#4A3528` | Text, filled toggles |
+| `ink-muted` | `#A99D89` | `#8B7560` | Secondary text, labels |
+| `ink-faint` | `#908573` | `#A08F7E` | Timestamps, placeholders, inactive icons |
+| `accent` / `accent-hover` | `#BF734A` / `#CB8158` | `#B85827` / `#9C4B21` | Primary actions, active states |
+| `accent-light` | `#D3916A` | `#B85827` | Small accent text (accent `Label`s, active chips) |
+| `terra` / `terra-light` | `#C08B7E` / `#D4A396` | `#A8685A` | Place pins and place chips |
+| `star` | = `accent` | = `accent` | Star ratings |
+| `tape` / `tape-ink` | `#CBB084` / `#1B1612` | `#CBB084` / `#4A3528` | Tape date tags and the rating-word sticker |
+| `danger` | `#E0786B` | `#B03030` | Errors, delete, block |
+| `scrim` | black at 60% | dark brown at 50% | Behind bottom sheets (`bg-scrim`) |
+| `border-ink` | bone at 16% | brown at 22% | The default hairline; `border-ink/30` etc. set their own alpha |
+| `font-display` / `font-sans` / `font-slab` / `font-mono` | Fraunces / Instrument Sans / Alfa Slab One / Courier Prime | same | Headlines / body / big numbers / labels |
+| `border-1.5` | `1.5px` | | Sheets, empty states, switches |
+| `rounded-card` | `12px` | | Cards, inputs, sheets |
+| `shadow-riso` / `shadow-riso-lg` | `0 1px 0` black 35% / `0 10px 28px` black 50% | softer brown | Cards / floating elements (pills, popovers, mock phones) |
+| `shadow-marker` | inset `0 -8px 0` accent at 60% | accent at 40% | The highlighter stroke under the active marker tab |
+| `tracking-label` | `0.08em` | | Sans uppercase labels (loading text, dock labels) |
+| `.halftone` | 5px bone dot grid | brown dots | Texture for photo placeholders |
+| `.tape-edge` | | | The torn ends of tape tags |
 
-Use opacity modifiers for tints: `bg-accent/10`, `border-accent/30`, `border-ink/15`, `border-ink/10`.
+Use opacity modifiers for tints: `bg-accent/10`, `bg-accent/15`, `border-ink/30`, `border-ink/15`, `border-ink/10`. Never hard-code a hex in a component: it won't follow the theme switch.
 
 ---
 
 ## 3. Logo & app chrome
 
-- **Logo** (`components/Logo.tsx`): `Gigl` with a capital G, followed by a sienna slash, nothing else. It is set in Space Grotesk bold, 23px, with `-0.5px` tracking, in ink. On Feed and You it takes an `href` and links home; it stays inert on sign-in, choose-username, the intro demo and the style guide, where there is nowhere to go or navigating would break the demo. Headers with a back control pass it to `BackHeader`, which already routes to the feed.
-- **Header**: Sticky, `bg-paper/90` with a backdrop blur and a `border-ink/10` bottom rule. The logo or page title sits on the left, and any page actions (such as a share icon button) sit to its right.
-  - On Feed, Upcoming, Rankings and the Log picker, **your profile photo sits at the far right**. The header is sticky, so the photo stays in view while scrolling. Tapping it opens You.
+- **Logo** (`components/Logo.tsx`): the neon "Gigl/" sign, `public/logo-neon.png` (520×266, background removed so the glow sits straight on the page). It's sized by height: 40px in headers (`md`), 32px where the header is tighter (`sm`, the Wrapped popup) and 150px on sign-in and choose-username (`hero`). In a header it hangs past its box (`-my-2`) and drops 6.6% of its height so the middle of the G lines up with the profile photo beside it. The glow only reads on the dark page; in the light look it sits on a small dark pill (`.logo-plate`). On Feed and You it takes an `href` and links home; it stays inert on sign-in, choose-username, the intro demo and the style guide, where there is nowhere to go or navigating would break the demo. Headers with a back control pass it to `BackHeader`, which already routes to the feed.
+- **Header** (`headerClass`, `TopBar`): sticky, `bg-paper/90` with a backdrop blur, `px-5 py-3` and a `border-ink/10` bottom rule. The logo or page title sits on the left, and any page actions (such as a share icon button) sit to its right.
+  - On Feed, Upcoming, Rankings and the Log picker, **your profile photo sits at the far right** (`HeaderPhoto`: 36px round, `border-ink/30`). The header is sticky, so the photo stays in view while scrolling. Tapping it opens You.
   - Leave the photo off on You itself, which has a share button instead, and in the Log flow.
 - **Bottom dock**: Five tabs with Log in the centre, using `lucide-react` icons at stroke 1.75:
   1. **Feed** (`Newspaper`)
   2. **Upcoming** (`CalendarDays`), what's on near you (`/upcoming`)
-  3. **Log** (`Plus`), shown as a sienna pill sitting in the bar, level with the other tabs
+  3. **Log** (`Plus`), shown as an accent pill sitting in the bar, level with the other tabs
   4. **Rankings** (`ListOrdered`)
   5. **You** (`CircleUser`), the profile
 
-  The dock is cream with a 1.5px ink top border, pinned flush to the bottom edge of the screen: on an iPhone its background runs under the home indicator and the tabs sit just above it (`viewportFit: 'cover'` in `app/layout.tsx`, `.safe-bottom`). In iPhone Safari, whose address bar floats over the bottom of the page, the dock's colour carries on below it behind that bar, so no feed shows between the dock and the bottom edge. Icons are 24px, labels 10px uppercase (10 rather than 11 so "Upcoming" and "Rankings" fit a fifth of a small phone); the active tab is sienna and inactive tabs are `ink-faint`. Log is a 44×24px sienna pill with a 20px cream `Plus`, inside the bar rather than raised above it, so its label lines up with the others; it's the same height as the other tabs' icons, so changing one means changing both. When there are new notifications, You's icon carries an 18px sienna circle with the count in 10px bold cream and an ink border, on its top-right corner; past nine it reads "9+". Signed out, or at zero, there's no badge.
+  The dock is `bg-paper` with a `border-ink` hairline on top, pinned flush to the bottom edge of the screen: on an iPhone its background runs under the home indicator and the tabs sit just above it (`viewportFit: 'cover'` in `app/layout.tsx`, `.safe-bottom`). In iPhone Safari, whose address bar floats over the bottom of the page, the dock's colour carries on below it behind that bar, so no feed shows between the dock and the bottom edge. Icons are 24px, labels 10px bold uppercase (10 rather than 11 so "Upcoming" and "Rankings" fit a fifth of a small phone); the active tab is `accent` and inactive tabs are `ink-faint`. Log is a 44×24px accent pill with a 20px `cream` `Plus` at stroke 2.75, inside the bar rather than raised above it, so its label lines up with the others; it's the same height as the other tabs' icons, so changing one means changing both. When there are new notifications, You's icon carries an 18px accent circle with the count in 10px bold `cream` and a 2px `paper` ring, on its top-right corner; past nine it reads "9+". Signed out, or at zero, there's no badge.
 
   It has been three and five before. **Search** was removed because it opened the same screen as Log, and **Rankings** became a view on Feed. Then user interviews found the job Gigl wasn't doing — working out what to see next — and **Upcoming** joined the dock as a real destination, not a spacer. With it, Rankings came back as a tab so Log keeps the middle, and Feed went back to being only the stream.
 
   Log opens `/select-festival`. Signed out, You opens sign-in (`/auth`), since there's no profile to show.
-- **Focused pages** (a show's reviews, an artist's or venue's shows, stage, public profile, follower lists, legal pages, battle, and the comment and tag-friends sheets) use `BackHeader` (a back chevron plus a title) and no dock. The log flow uses its own title bar with a close button.
+- **Focused pages** (a show's reviews, an artist's or venue's shows, stage, public profile, follower lists, legal pages, battle, and the comment and tag-friends sheets) use `BackHeader` (a `ChevronLeft` in `ink-muted` plus a 17px display title) and no dock. The log flow uses its own title bar with a close button.
+- **Bottom sheets** (`components/Sheet.tsx`, the sign-up sheet's look): a `bg-scrim` scrim, then a `bg-paper` panel with `rounded-t-card` and a `border-1.5 border-ink` hairline on the top and sides, at most 85% of the screen tall. A `text-2xl` display title ending in an accent full stop, an optional one-line blurb in 13px `ink-muted`, and a close `X`. It closes on the scrim and Escape. `Switch` in the same file is the on/off toggle for sheet options.
 
 ---
 
@@ -71,35 +88,37 @@ Use the component rather than retyping its classes. The class lists are here so 
 
 | Pattern | Component | Classes |
 |---|---|---|
-| Card | `Card` | `bg-cream border-1.5 border-ink rounded-card shadow-riso` |
-| Quiet tile (secondary) | `Card flat`, or these classes | `bg-cream border-1.5 border-ink/15 rounded-card` (no shadow) |
+| Card | `Card` | `bg-cream border border-ink rounded-card shadow-riso` (the border is the soft hairline) |
+| Quiet tile (secondary) | `Card flat` | The same with no shadow |
 | Inset tile | — | `bg-paper border border-ink/10 rounded-card` |
-| Label | `Label` (`tone`: muted, ink or accent) | `text-[10px] font-semibold uppercase tracking-label text-ink-muted` |
-| Chip | `Chip` | `px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-label border-1.5`, plus `border-ink/15 text-ink-muted` when inactive or `bg-accent/10 border-accent/30 text-accent` when active |
-| Segmented toggle | `Segmented` | Wrapper `flex border-2 border-ink rounded-card overflow-hidden`. Options `flex-1 py-1.5 text-[10px] font-bold uppercase tracking-label`, divided by `border-l-2 border-ink`. Active option `bg-ink text-cream`, inactive `bg-cream text-ink` |
-| Underline tabs | — | `text-[10px] font-bold uppercase tracking-label`. Active `text-ink border-b-2 border-accent`, inactive `text-ink-faint` |
-| Primary button | `btnPrimary` | `rounded-card bg-accent text-cream border-1.5 border-ink shadow-riso font-display font-bold uppercase tracking-label hover:bg-accent-hover` |
-| Secondary button | `btnSecondary` (also `btnQuiet`) | `rounded-card border-1.5 border-ink bg-cream font-bold uppercase tracking-label`. The caller sets the font size |
-| Icon button | `iconBtn` | `p-2 rounded-card border-1.5 border-ink bg-cream shadow-riso` |
-| Floating pill | — | `rounded-full bg-ink text-cream text-[10px] font-bold uppercase tracking-label shadow-riso-lg` |
+| Label | `Label` (`tone`: muted, ink or accent) | `font-mono text-[12px] font-bold uppercase`, in `ink-muted`, `ink` or `accent-light` |
+| Chip | `Chip` (`active`, `compact`, `tone`: accent or place) | `rounded-full border font-semibold`, `px-2.5 py-1 text-[12px]` (compact `px-2 text-[10.5px]`), sentence case. Inactive `border-ink/25 text-ink-muted`; active `bg-accent/15 border-accent text-accent-light`, or `bg-terra/15 border-terra text-terra-light` for place chips |
+| Marker tabs | `Segmented` | A row on a `border-b border-ink/30` rule. Options `flex-1 h-10 font-mono text-[13px] font-bold uppercase`, active `text-ink` with the label underlined by a highlighter stroke (`shadow-marker`), inactive `text-ink-muted`. Used for Feed's All activity / Following, Upcoming's lists and every other two- or three-way view switch |
+| Primary button | `btnPrimary` | `rounded-full bg-accent text-cream font-bold hover:bg-accent-hover`, disabled at 45% opacity. The caller sets size and padding |
+| Secondary button | `btnSecondary` | `rounded-full border border-ink/30 bg-transparent text-ink font-bold` |
+| Quiet button | `btnQuiet` | `rounded-full border border-ink bg-cream text-ink-muted font-semibold` |
+| Danger button | `btnDanger` | `rounded-full border border-danger/40 bg-danger/10 text-danger font-bold`, for steps that can't be undone (delete an account, block someone) |
+| Icon button | `iconBtn` | `p-2 rounded-full border border-ink/30 bg-cream` |
+| Floating pill | — | `rounded-full bg-ink text-cream text-[10px] font-bold uppercase tracking-label shadow-riso-lg` (bone on the dark page) |
 | Callout | — | `rounded-card bg-accent/10 border-1.5 border-accent/30` |
-| Pull quote | `PullQuote` | `border-l-2 border-accent pl-3 font-display text-[15px] leading-snug` |
-| Headings | — | `font-display font-bold tracking-tight`: `text-xl` for card titles, `text-2xl` for page titles |
-| Big numbers | `Stat` in stat rows | `font-display font-bold`. Rank numbers are `text-accent` |
-| Artist photo | `ArtistPhoto` | Size set by the caller (`w-14 h-14` in lists, `w-[68px] h-[68px]` on feed cards). Frame: `rounded-card border-1.5 border-ink overflow-hidden`, with the image set to `object-cover`. With no photo, the frame is tinted (`bg-terra/25`, `bg-accent/15` or `bg-ink/10`, picked per artist) and holds a `.halftone` layer with a `MicVocal` icon in `text-ink/45`. Overlays such as the date sticker go outside the clipped frame so they can overhang |
-| Date sticker | `DateTag` (takes an ISO date) | Month and day on an artist photo's corner: `absolute -bottom-1.5 -right-1.5 -rotate-3 rounded bg-cream border-1.5 border-ink shadow-riso`. The month is 8px uppercase `ink-muted`; the day is 13px `font-display` bold. For a show outside the current year, the year sits underneath in 6.5px bold `ink-muted`, and written dates (`formatShowDate`, e.g. the sienna date above the artist on the log screen) read "Oct 19, 2025" |
-| Place line | `Place` | `flex items-center gap-1 text-[12px] text-ink-muted`: a `MapPin` icon (`w-3 h-3 text-accent`), then "Venue, City" truncated to one line. A festival log's place is its stage and day with the festival after them, "Lands End · Saturday (Outside Lands)" (`placeOf`) |
-| Your profile photo (header) | `AppHeader` | `w-9 h-9 rounded-full border-1.5 border-ink shadow-riso` inside a link to You. On You itself it's `w-16 h-16` |
-| Other people's photos | `PersonPhoto` | `rounded-full bg-paper border border-ink/15`, `w-8 h-8` in feed cards. Initial in `font-display font-bold text-ink-muted` when there's no photo |
+| Pull quote | `PullQuote` (`compact` on the feed) | `font-display italic leading-snug`, 16px (compact 13.5px), indented behind a large bold accent `“` |
+| Headings | — | `font-display font-bold tracking-tight`: `text-xl` for card titles, `text-2xl` for page and sheet titles |
+| Big numbers | `Stat` in stat rows | `font-slab text-[22px]` over an 11px Courier label. Rank numbers are `font-slab text-accent` |
+| Artist photo | `ArtistPhoto` | Size set by the caller (`w-14 h-14` in lists, `w-[58px] h-[58px]` on feed cards). Frame: `rounded-[10px] overflow-hidden`, no border, the image `object-cover`. With no photo, the frame is tinted (`bg-terra/25`, `bg-accent/15` or `bg-ink/10`, picked per artist) and holds a `.halftone` layer with a `MicVocal` icon in `text-ink/45` (an all-DJ bill passes `DjDecks`). Overlays such as the date tag go outside the clipped frame so they can overhang |
+| Date tag | `DateTag` (takes an ISO date) | A strip of tan tape on the photo's lower-left corner: `tape-edge absolute -bottom-1.5 -left-2 -rotate-6 bg-tape px-1.5 py-0.5 font-mono text-[10px] font-bold text-tape-ink`, reading "NOV 21", or "NOV 21 '25" outside the current year. Written dates (`formatShowDate`, e.g. the accent date above the artist on the log screen) read "Oct 19, 2025" |
+| Place line | `Place` (`compact` on the feed) | `flex items-center gap-1 text-[12px] text-ink-muted`: a `MapPin` (`w-3 h-3 text-terra`, stroke 2.25), then "Venue, City" truncated to one line. A festival log's place is its stage and day with the festival after them, "Lands End · Saturday (Outside Lands)" (`placeOf`) |
+| Your profile photo (header) | `HeaderPhoto` in `AppHeader` | `w-9 h-9 rounded-full border border-ink/30`, inside a link to You. On You itself it's `w-16 h-16` |
+| Other people's photos | `PersonPhoto` | `rounded-full bg-paper`, `w-7 h-7` with `border-ink/15` in feed cards. Initial in `font-display font-bold text-ink-muted` when there's no photo |
 | Star rating | `Stars` | `<StarDisplay accent="currentColor" />` inside a `text-star` element |
-| Text input | `inputBox`; `Field` and `fieldInput` in forms | `rounded-card border-1.5 border-ink bg-cream placeholder:text-ink-faint focus:ring-2 focus:ring-accent/40` |
+| Rating row | `StarRatingRow` | Tappable stars with the tape word sticker under them (`tape-edge -rotate-2 bg-tape font-mono text-[12px] uppercase text-tape-ink`) |
+| Text input | `inputBox`; `Field` and `fieldInput` in forms | `rounded-card border border-ink bg-cream`, `placeholder:text-ink-faint`, `focus-within:ring-2 ring-accent/40`. `Field` puts an 11.5px Courier label above the input |
 | Progress bar | — | Track `h-2 rounded-full bg-paper border border-ink/15`, fill `bg-accent` |
 | Divider | — | `border-ink/10` |
 | Empty state | `EmptyState` | `rounded-card border-1.5 border-dashed border-ink/30 bg-cream text-[13px] text-ink-muted`, centred |
-| Loading | `LoadingLabel` | Centred 11px uppercase `ink-faint` text |
-| Form error | `ErrorNote` | Red-tinted box with `text-[#B03030]` |
-| Back header | `BackHeader` | Sticky header with a back chevron and a title |
-| Show rows | `PastShowRows`, `UpcomingShowRows`, `ShimmerRows` (`components/ShowRows.tsx`) | One `Card` of rows alternating `cream` / `cream-alt`, divided by `border-ink/10`: the artist photo (`w-14 h-14`) with its date sticker, a 15px display title, the place line, an 11px `ink-faint` note (support acts), and one action on the right — "+ Log" (`btnSecondary`, 10px) for a show that's happened, Save (`btnSecondary` with `Bookmark`, turning into a primary "Saved" with `Check`) for one that hasn't. A past row Gigl has ratings for shows small stars and "N ratings" under the place line, and tapping it opens that show's reviews; otherwise tapping a past row starts logging it |
+| Loading | `LoadingLabel` | Centred 11px uppercase `ink-faint` text; `.shimmer` rows while lists load |
+| Form error | `ErrorNote` | `rounded-card border border-danger/30 bg-danger/10 text-xs text-danger` |
+| Back header | `BackHeader` | Sticky `headerClass` with a back chevron and a title |
+| Show rows | `PastShowRows`, `UpcomingShowRows`, `ShimmerRows` (`components/ShowRows.tsx`) | One `Card` of rows alternating `cream` / `cream-alt`, divided by `border-ink/10`: the artist photo (`w-14 h-14`) with its date tag, a 15px display title, the place line, an 11px `ink-faint` note (support acts), and one action on the right — "+ Log" (`btnSecondary`, 10px) for a show that's happened, Save (`btnSecondary` with `Bookmark`, turning into a primary "Saved" with `Check`) for one that hasn't. A past row Gigl has ratings for shows small stars and "N ratings" under the place line, and tapping it opens that show's reviews; otherwise tapping a past row starts logging it |
 
 ---
 
@@ -234,11 +253,11 @@ Where the photos come from:
   - a strip of fan photos
   - a stats card (`components/ShowRatingsCard.tsx`): number of ratings, plus average and top rating as stars. The average carries a small chevron and opens a flat Performance / Venue breakdown card under it; the breakdown is folded away by default
   - two buttons side by side, each half the row: **See the setlist** and a primary **+ Log it** (`components/LogThisShow.tsx`). Log it is hidden once you've logged the show, and for a festival set, which is logged from its lineup; the setlist button then takes the whole row
-  - **Setlist sheet** (`components/SetlistPanel.tsx`, also on the review page), a `btnSecondary` "See the setlist" that opens a bottom sheet over the page (the `SignUpSheet` pattern: `bg-ink/55` scrim, `bg-paper` panel, the artist in `text-2xl` display with the accent full stop, venue, date and tour under it, an `X`). In it, "N songs" and the "via setlist.fm" link on one label row, then the songs in one `Card` of alternating rows numbered in sienna display type, each set or encore under an accent `Label`, covers, guests and setlist.fm's notes in an 11px `ink-muted` line, a song played from tape unnumbered in italic with a `Disc3` icon, and an arrow for a segue. With no setlist, an `EmptyState` says so
+  - **Setlist sheet** (`components/SetlistPanel.tsx`, also on the review page), a `btnSecondary` "See the setlist" that opens a bottom sheet over the page (the `Sheet` pattern: `bg-scrim` scrim, `bg-paper` panel, the artist in `text-2xl` display with the accent full stop, venue, date and tour under it, an `X`). In it, "N songs" and the "via setlist.fm" link on one label row, then the songs in one `Card` of alternating rows numbered in sienna display type, each set or encore under an accent `Label`, covers, guests and setlist.fm's notes in an 11px `ink-muted` line, a song played from tape unnumbered in italic with a `Disc3` icon, and an arrow for a segue. With no setlist, an `EmptyState` says so
   - review cards ("What people are saying")
 - **Stage** (`/stage/[name]`), **Battle** (`/battle`), the follower lists, sign-in, username and legal pages all use the same pieces.
 - **Landing** (`/`): a server redirect to the feed (`next.config.js`), signed in or not, so a QR scan lands in one hop. The feed sends an account without a username on to Choose username. It used to play the intro tour in `components/IntroDemo.tsx`, a 14-second tour in a mock phone (ink bezel, `shadow-riso-lg`) with four scenes (the feed with the Log tip and a tap, show search with a pick, star rating, and rankings) that ended at sign-up. The tour is no longer shown but is kept in case it's wanted back.
-- **Sign-up sheet** (`components/SignUpSheet.tsx`): asks for an account in place, over the page, when someone signed out tries to post, react, comment or follow. A bottom sheet on a `bg-ink/55` scrim: `bg-paper`, a 1.5px ink border on the top and sides, `rounded-t-card`. A `text-2xl` display title with the accent full stop, a one-line reason in `ink-muted`, a close button, then the same phone and code steps as sign-in (`components/PhoneCodeForm.tsx`) and the same "Sign in with email" link for older accounts. An account without a username gets one more step for it, with a full-width primary button named for what happens next ("Post").
+- **Sign-up sheet** (`components/SignUpSheet.tsx`): asks for an account in place, over the page, when someone signed out tries to post, react, comment or follow. A bottom sheet (`Sheet`) on a `bg-scrim` scrim: `bg-paper`, a 1.5px ink border on the top and sides, `rounded-t-card`. A `text-2xl` display title with the accent full stop, a one-line reason in `ink-muted`, a close button, then the same phone and code steps as sign-in (`components/PhoneCodeForm.tsx`) and the same "Sign in with email" link for older accounts. An account without a username gets one more step for it, with a full-width primary button named for what happens next ("Post").
 - **Sign-in** (`/auth`): logo header, then a slightly rotated collage of two app cards (an artist card with its date sticker and stars, and a review quote). Below that are the headline and a card that changes by step:
   - **Phone:** the phone number field, which adds dashes as you type (555-123-4567), and "Text me a code". This one step both signs people up and signs them back in. Under the card come an "or" divider, **Continue with Google** (Google's own button colours: its dark theme in the dark look) and an outlined **Continue with email**.
   - **Code:** the number the code went to, with a Change link; a large spaced code field that submits once all 6 digits are in; Continue; and a resend link with a 60-second countdown.
