@@ -24,7 +24,7 @@ export type DockTab = 'feed' | 'upcoming' | 'log' | 'rankings' | 'profile'
 const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?: string }[] = [
   { id: 'feed',     label: 'Feed',     href: '/feed',            Icon: Newspaper },
   { id: 'upcoming', label: 'Upcoming', href: '/upcoming',        Icon: CalendarDays },
-  { id: 'log',      label: 'Log',      href: '/select-festival', Icon: Plus },
+  { id: 'log',      label: 'Log',      href: '/log', Icon: Plus },
   { id: 'rankings', label: 'Rankings', href: '/rankings',        Icon: ListOrdered },
   { id: 'profile',  label: 'You',      href: '/profile',         Icon: CircleUser },
 ]
@@ -47,7 +47,7 @@ export default function BottomNav(props: Props) {
   else if (pathname.startsWith('/rankings')) active = 'rankings'
   else if (pathname.startsWith('/profile')) active = 'profile'
   // /log and /log-show are both caught by the /log prefix.
-  else if (pathname.startsWith('/select-festival') || pathname.startsWith('/log')) active = 'log'
+  else if (pathname.startsWith('/log')) active = 'log'
 
   // Someone who hasn't signed up has no profile to open, so You is where
   // they sign up or sign in.
