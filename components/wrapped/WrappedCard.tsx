@@ -43,9 +43,8 @@ export function WrappedCard({ logs, invite = false, hero = false, variant = 'car
   // Instagram share is the card (WrappedShareHero) and the stats move behind
   // "Take me back to Gigl x Wrapped".
   hero?: boolean
-  // You's smaller versions: a one-line row, or a strip of the artist photos.
-  // Both open the same Wrapped view as the full card.
-  variant?: 'card' | 'row' | 'strip'
+  // You's one-line version, which opens the same Wrapped view as the full card.
+  variant?: 'card' | 'row'
 }) {
   const { user, loading } = useAuth()
   const [saved, setSaved]       = useState<SavedWrapped | null>(null)
@@ -128,8 +127,6 @@ export function WrappedCard({ logs, invite = false, hero = false, variant = 'car
         ? <WrappedShareHero saved={saved} logs={logs ?? ownLogs} onShare={openShare} sharing={preparing} />
         : variant === 'row'
         ? <WrappedRow saved={saved} logs={logs ?? ownLogs} />
-        : variant === 'strip'
-        ? <WrappedStrip saved={saved} logs={logs ?? ownLogs} />
         : <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} />}
       {shareData && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
     </>
@@ -152,40 +149,6 @@ function WrappedRow({ saved, logs }: { saved: SavedWrapped; logs: { artist_name:
         </div>
         <ChevronRight className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={2.25} />
       </Card>
-    </Link>
-  )
-}
-
-// You's strip: the kept artists' photos in one row, seen live in colour and
-// the rest dimmed, under a heading that opens the Wrapped.
-function WrappedStrip({ saved, logs }: { saved: SavedWrapped; logs: { artist_name: string }[] }) {
-  const artists = useMemo(() => saved.artists.map(a => a.name), [saved])
-  const photo = useArtistImages(artists)
-  const seen = new Set(artists.filter(a => logs.some(l => byArtist(l.artist_name, a))))
-  const ordered = [...artists].sort((a, b) => Number(seen.has(b)) - Number(seen.has(a)))
-  return (
-    <Link href="/feed?wrapped=open" aria-label={`Your ${saved.season} Wrapped: open your shows`} className="block space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-accent-light">
-          <SpotifyMark className="w-3.5 h-3.5" />
-          <span className="font-mono text-[11px] font-bold uppercase tracking-label">Your top artists · seen {seen.size} of {artists.length}</span>
-        </span>
-        <span className="flex items-center gap-0.5 text-[11px] font-semibold text-ink-muted">
-          Open <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.25} />
-        </span>
-      </div>
-      <div className="grid grid-cols-8 gap-1.5" aria-hidden="true">
-        {(ordered.length > 8 ? ordered.slice(0, 7) : ordered).map(name => (
-          <div key={name} className={seen.has(name) ? '' : 'opacity-40 grayscale'}>
-            <ArtistPhoto name={name} src={photo(name)} className="w-full aspect-square" iconSize={12} />
-          </div>
-        ))}
-        {ordered.length > 8 && (
-          <span className="aspect-square rounded-card border border-ink/20 flex items-center justify-center text-[11px] font-semibold text-ink-muted">
-            +{ordered.length - 7}
-          </span>
-        )}
-      </div>
     </Link>
   )
 }
