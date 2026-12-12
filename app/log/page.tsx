@@ -301,21 +301,21 @@ export default function SelectShowPage() {
           way (the conditional pieces around it are null, not removed from the
           child list), so the keyboard stays up as the card changes shape. */}
       <div className="px-5 pt-3">
-        <div data-tour="search" className={searching ? '' : 'rounded-card border-1.5 border-[#ffab6a] bg-cream shadow-[0_0_5px_rgba(255,150,70,.7),0_0_12px_rgba(255,120,40,.5),0_0_26px_rgba(255,100,30,.3)] p-3.5'}>
-          {!searching && <Label tone="accent" className="pb-2.5">The quickest way in</Label>}
-          <label className={`flex items-center gap-3 rounded-card border border-ink bg-paper px-3.5 focus-within:ring-2 focus-within:ring-accent/40 ${searching ? 'py-2.5' : 'py-4'}`}>
-            <Search className={`${searching ? 'w-4 h-4 text-ink-muted' : 'w-[22px] h-[22px] text-accent'} flex-shrink-0`} strokeWidth={searching ? 1.75 : 2} />
+        <div data-tour="search" className={searching ? '' : 'rounded-card border-[1.8px] border-[#ffab6a] bg-cream shadow-[0_0_6px_rgba(255,150,70,.7),0_0_14px_rgba(255,120,40,.5),0_0_31px_rgba(255,100,30,.3)] p-[17px]'}>
+          {!searching && <Label tone="accent" className="pb-3 !text-[12.5px]">The quickest way in</Label>}
+          <label className={`flex items-center rounded-card border border-ink bg-paper focus-within:ring-2 focus-within:ring-accent/40 ${searching ? 'gap-3 px-3.5 py-2.5' : 'gap-3.5 px-4 py-5'}`}>
+            <Search className={`${searching ? 'w-4 h-4 text-ink-muted' : 'w-[26px] h-[26px] text-accent'} flex-shrink-0`} strokeWidth={searching ? 1.75 : 2} />
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
               onFocus={() => setTourTouched(true)}
               placeholder={searching ? 'Artist, venue, city or date' : 'Search for your show'}
               aria-label="Search for a show by artist, venue, city or date"
-              className={`flex-1 min-w-0 bg-transparent text-ink placeholder:text-ink-faint focus:outline-none ${searching ? 'text-base' : 'text-[18px]'}`}
+              className={`flex-1 min-w-0 bg-transparent text-ink placeholder:text-ink-faint focus:outline-none ${searching ? 'text-base' : 'text-[21.6px]'}`}
             />
           </label>
           {!searching && (
-            <p className="pt-2.5 text-[13px] leading-snug text-ink-muted">
+            <p className="pt-3 text-[15.5px] leading-snug text-ink-muted">
               Artist, venue, city or date. Tap a result and you&apos;re logging.
             </p>
           )}
@@ -323,26 +323,34 @@ export default function SelectShowPage() {
       </div>
 
       {!searching && (
-        <div className="px-5 pt-3.5">
+        <div className="px-5 pt-4">
           <div className="flex items-center gap-3 pb-3">
             <span className="h-px flex-1 bg-ink/15" />
             <span className="font-mono text-[11px] font-bold uppercase tracking-label text-ink-faint">or</span>
             <span className="h-px flex-1 bg-ink/15" />
           </div>
 
-          <div className="space-y-2">
-            <Link href="/photos" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5">
-              <ImagePlus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
-              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Find shows in your photos</span>
-              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
+          {/* Side by side, each with a line saying when to use it. The titles
+              stay on one line, so they're small and the padding is snug. */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <Link href="/photos" className="flex flex-col rounded-card border border-ink bg-cream p-3">
+              <span className="flex items-start justify-between">
+                <ImagePlus className="w-5 h-5 text-accent" strokeWidth={2} />
+                <ChevronRight className="w-4 h-4 text-ink-faint" strokeWidth={2} />
+              </span>
+              <span className="pt-2.5 whitespace-nowrap font-display text-[12px] font-bold leading-tight tracking-tight">Find gigs in your photos</span>
+              <span className="pt-1.5 text-[12px] leading-snug text-ink-muted">We find the date and place so you don&apos;t have to.</span>
             </Link>
 
             {/* The catalogue stops at ticketed rooms, so this is the only route
                 a house show or a local bill has into Gigl at all. */}
-            <Link href="/add-show" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5">
-              <Plus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
-              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Add a show yourself</span>
-              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
+            <Link href="/add-show" className="flex flex-col rounded-card border border-ink bg-cream p-3">
+              <span className="flex items-start justify-between">
+                <Plus className="w-5 h-5 text-accent" strokeWidth={2} />
+                <ChevronRight className="w-4 h-4 text-ink-faint" strokeWidth={2} />
+              </span>
+              <span className="pt-2.5 whitespace-nowrap font-display text-[12px] font-bold leading-tight tracking-tight">Add a show yourself</span>
+              <span className="pt-1.5 text-[12px] leading-snug text-ink-muted">For smaller shows that don&apos;t show up in the search bar.</span>
             </Link>
           </div>
         </div>
