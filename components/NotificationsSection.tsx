@@ -39,6 +39,7 @@ function timeAgo(iso: string): string {
 const KIND_ICONS: Record<Notification['kind'], LucideIcon> = {
   follow:  UserPlus,
   like:    Heart,
+  commentLike: Heart,
   comment: MessageCircle,
   mention: AtSign,
   tag:     AtSign,
@@ -270,8 +271,8 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
   const photo = item.kind === 'show'
     ? <ArtistPhoto name={item.show.artist} src={item.show.image_url} className="w-10 h-10" iconSize={14} />
     : <PersonPhoto
-        name={(item.kind === 'like' ? item.actors[0] : item.actor).display_name || (item.kind === 'like' ? item.actors[0] : item.actor).username}
-        src={(item.kind === 'like' ? item.actors[0] : item.actor).avatar_url}
+        name={(person => person.display_name || person.username)('actors' in item ? item.actors[0] : item.actor)}
+        src={('actors' in item ? item.actors[0] : item.actor).avatar_url}
         className="w-10 h-10 text-sm border-1.5 border-ink"
       />
 
@@ -289,6 +290,19 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
           {others === 1 && <> and <Handle person={item.actors[1]} /></>}
           {others > 1 && <> and {others} others</>}
           {' '}liked your <b className="font-semibold text-ink">{item.log.artistName}</b> review
+        </>
+      )
+      break
+    }
+    case 'commentLike': {
+      const others = item.total - 1
+      text = (
+        <>
+          <Handle person={item.actors[0]} />
+          {others === 1 && <> and <Handle person={item.actors[1]} /></>}
+          {others > 1 && <> and {others} others</>}
+          {' '}liked your comment on <b className="font-semibold text-ink">{item.log.artistName}</b>:{' '}
+          <span className="text-ink-muted">&ldquo;{item.body}&rdquo;</span>
         </>
       )
       break
@@ -323,7 +337,7 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
       <span className="relative flex-shrink-0">
         {photo}
         <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-accent text-cream border-1.5 border-ink flex items-center justify-center">
-          <KindIcon className="w-2.5 h-2.5" strokeWidth={2.5} fill={item.kind === 'like' ? 'currentColor' : 'none'} />
+          <KindIcon className="w-2.5 h-2.5" strokeWidth={2.5} fill={item.kind === 'like' || item.kind === 'commentLike' ? 'currentColor' : 'none'} />
         </span>
       </span>
       <span className="flex-1 min-w-0">
@@ -342,6 +356,7 @@ function Row({ item, index, username, followed, onFollowBack, onOpenComments }: 
     case 'like':
       main = <Link href={username ? reviewPath(username, item.log.artistId) : `/artist/${encodeURIComponent(item.log.artistId)}`} className={mainClass}>{body}</Link>
       break
+    case 'commentLike':
     case 'comment':
     case 'mention':
       main = <button type="button" onClick={() => onOpenComments(item.log.id)} className={mainClass}>{body}</button>
