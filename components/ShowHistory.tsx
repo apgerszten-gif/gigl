@@ -147,8 +147,17 @@ export function HistoryControls({ history }: { history: HistoryState }) {
       <Segmented
         options={[{ value: 'timeline', label: 'Timeline' }, { value: 'ranked', label: 'Ranked' }]}
         value={history.view}
-        onChange={history.setView}
+        // Timeline is every year, so leave any year picked by "Top 5" behind.
+        onChange={view => { if (view === 'timeline') history.clear(); history.setView(view) }}
       />
+      {history.year && (
+        <p className="text-[12px] text-ink-muted">
+          Showing {history.year}.{' '}
+          <button type="button" onClick={() => history.setYear(null)} className="font-bold uppercase tracking-label text-[10px] text-accent">
+            All years
+          </button>
+        </p>
+      )}
     </div>
   )
 }
