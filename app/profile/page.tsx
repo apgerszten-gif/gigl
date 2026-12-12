@@ -129,15 +129,8 @@ export default function ProfilePage() {
   const [avatarError, setAvatarError]       = useState<string | null>(null)
   // The name and username editor under the photo.
   const [editingName, setEditingName]       = useState(false)
-  // Which You layout to draw (?layout=a|b|c), and what its tabs are showing.
-  // Read after mount so the server and first client render agree.
-  const [layout, setLayout] = useState<'a' | 'b' | 'c'>('c')
-  const [tab, setTab]       = useState<'upcoming' | 'past' | 'artists'>('upcoming')
+  // "Edit profile" opens the photo and username controls.
   const [manage, setManage] = useState(false)
-  useEffect(() => {
-    const v = new URLSearchParams(window.location.search).get('layout')
-    if (v === 'a' || v === 'b' || v === 'c') setLayout(v)
-  }, [])
   const [nameDraft, setNameDraft]           = useState('')
   const [handleDraft, setHandleDraft]       = useState('')
   const [nameError, setNameError]           = useState<string | null>(null)
@@ -528,36 +521,12 @@ export default function ProfilePage() {
 
         <WrappedWelcome />
 
-        {/* Layouts a, b and c (?layout=): shows first, the Spotify artists
-            kept to one tap. a = tabs (Upcoming, Past, Artists); b = one
-            scroll with the Wrapped as a single row; c = a strip of the
-            artists over Upcoming/Past tabs. Hidden sections stay mounted so
-            nothing reloads when a tab changes. */}
-        {layout === 'b' && <WrappedCard logs={shows} variant="row" />}
-        {layout === 'c' && <WrappedCard logs={shows} variant="strip" />}
+        {/* Shows first: the Wrapped is one row (it opens the full thing), then
+            upcoming and past shows. Notifications sit at the bottom. */}
+        <WrappedCard logs={shows} variant="row" />
 
-        {layout !== 'b' && (
-          <div role="tablist" className="flex rounded-full border border-ink p-0.5 text-[12px] font-semibold">
-            {([['upcoming', 'Upcoming'], ['past', `Past ${shows.length}`], ...(layout === 'a' ? [['artists', 'Artists']] : [])] as [typeof tab, string][]).map(([id, label]) => (
-              <button
-                key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                className={`flex-1 rounded-full py-1.5 ${tab === id ? 'bg-accent text-cream' : 'text-ink-muted'}`}
-              >{label}</button>
-            ))}
-          </div>
-        )}
+        <SavedShowsSection />
 
-        {layout === 'a' && (
-          <div className={tab === 'artists' ? '' : 'hidden'}>
-            <WrappedCard logs={shows} />
-          </div>
-        )}
-
-        <div className={layout === 'b' || tab === 'upcoming' ? '' : 'hidden'}>
-          <SavedShowsSection />
-        </div>
-
-        <div className={layout === 'b' || tab === 'past' ? 'space-y-4' : 'hidden'}>
         <section className="space-y-3">
           <Label>My shows</Label>
 
@@ -774,7 +743,6 @@ export default function ProfilePage() {
         </section>
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} onRemove={untagMe} />
-        </div>
 
         <NotificationsSection username={profile?.username ?? null} />
 
