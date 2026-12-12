@@ -24,6 +24,10 @@ import { markFeedbackSeen, newestTeamReplyAt, useFeedbackUnread } from '@/lib/fe
 // lib/feedback.ts, the dot in lib/feedbackUnread.ts. Signed in only: signed
 // out there's no bubble, since an answer would have nowhere to go.
 //
+// Closing the chat clears it: the next opening starts empty, and only brings
+// back a thread that has moved since (a team reply, with what it answers).
+// Nothing is deleted; the team still has it all in /admin/feedback.
+//
 // Borders are plain `border-ink`, the soft hairline: tailwind.config.js sets
 // borderColor.ink to a bare CSS variable, so opacity forms (border-ink/30)
 // are never generated and fall back to Tailwind's light grey. That includes
@@ -140,6 +144,36 @@ export function historyLines(threads: FeedbackThread[], shotUrls: Record<string,
   // same instant.
   const time = (line: ChatLine) => Date.parse(line.at ?? '') || 0
   return lines.sort((a, b) => time(a) - time(b))
+}
+
+// ── Cleared on close ─────────────────────────────────────────────────────
+
+// How far the chat had got when it was last closed on this phone
+// (localStorage): the time of the newest line that was on screen. Always a
+// server time off a message, never the phone's clock, which may run ahead
+// of the server's and hide a reply that came in since.
+const CLEARED_KEY = 'gigl_feedback_cleared_at:'
+
+function readCleared(userId: string): string | null {
+  try { return window.localStorage.getItem(CLEARED_KEY + userId) } catch { return null }
+}
+
+function writeCleared(userId: string, iso: string) {
+  try { window.localStorage.setItem(CLEARED_KEY + userId, iso) } catch { /* private mode */ }
+}
+
+function laterOf(a: string | null, b: string | null): string | null {
+  if (!a) return b
+  if (!b) return a
+  return Date.parse(a) >= Date.parse(b) ? a : b
+}
+
+// The threads to draw after the chat was cleared at `clearedAt`: those with
+// a message since, whole, so a team reply comes with what it answers.
+export function threadsSince(threads: FeedbackThread[], clearedAt: string | null): FeedbackThread[] {
+  const cleared = clearedAt ? Date.parse(clearedAt) : NaN
+  if (isNaN(cleared)) return threads
+  return threads.filter(thread => Date.parse(threadActivity(thread)) > cleared)
 }
 
 // "Reply to Alex", when the thread that moved last has heard back from the
@@ -561,7 +595,8 @@ function subscribeChat(listener: () => void): () => void {
 }
 
 // The bubble and the chat it opens, as mounted from BottomNav. Each opening
-// starts the script afresh (history is re-read, so a new reply shows); an
+// starts the script afresh, and empty: closing clears what was on screen
+// (threadsSince), so only a thread that has moved since is drawn. An
 // unsent draft and its screenshot are kept until sent or removed, on this
 // tab or the next (HeldChat), and come back with the pick they were written
 // for. A send still on its way when the chat is opened again is waited for
@@ -607,6 +642,8 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
   // Object URLs of screenshots sent this session, drawn in its lines.
   const lineUrls = useRef<string[]>([])
   const mounted = useRef(false)
+  // The newest message this opening has had on screen, for closeChat().
+  const shownThrough = useRef<string | null>(null)
   // Each thread's stars: the last tapped and the last stored (saveRating).
   const ratings = useRef(new Map<string, RatingSave>())
 
@@ -652,7 +689,10 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
   // prompt again, or the reply. "Reply to …" isn't offered beside a kept
   // pick, since a reply can't carry its screenshot and its text would go out
   // on the wrong thread; an opening with the box empty offers it again.
-  function greet(list: FeedbackThread[]) {
+  //
+  // `list` is everything they've sent, `visible` what this opening draws of
+  // it (threadsSince): "Reply to …" is only offered for a reply on screen.
+  function greet(list: FeedbackThread[], visible: FeedbackThread[] = list) {
     const hello = bot(list.length ? FEEDBACK_COPY.welcomeBack : feedbackGreeting(firstNameRef.current))
     const kept = readChat().mode
     if (kept?.type === 'kind') {
@@ -666,7 +706,7 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
       return
     }
     writeChat({ mode: null })
-    const reply = replyChoice(list)
+    const reply = replyChoice(visible)
     setChoices(reply ? [reply, ...KIND_CHOICES] : KIND_CHOICES)
   }
 
@@ -675,6 +715,7 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
     const id = ++sessionId.current
     lineUrls.current.forEach(url => URL.revokeObjectURL(url))
     lineUrls.current = []
+    shownThrough.current = null
     setSession([])
     setChoices(null)
     setRateError(null)
@@ -701,13 +742,16 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
           setSession([bot(FEEDBACK_COPY.notSetUp)])
           return
         }
-        setThreads(list)
+        // Only what has moved since the chat was last closed.
+        const visible = threadsSince(list, readCleared(userId))
+        setThreads(visible)
+        for (const thread of list) shownThrough.current = laterOf(shownThrough.current, threadActivity(thread))
         // The dot goes only once the replies are on screen: a history that
         // fails to load leaves it on for them.
         markFeedbackSeen(userId, newestTeamReplyAt(list))
-        greet(list)
+        greet(list, visible)
 
-        const paths = list.map(thread => thread.shotPath).filter((path): path is string => !!path)
+        const paths = visible.map(thread => thread.shotPath).filter((path): path is string => !!path)
         if (paths.length) {
           Promise.all(paths.map(async path => [path, await feedbackShotUrl(client, path).catch(() => null)] as const))
             .then(pairs => {
@@ -726,12 +770,17 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
   }
 
   // Ends the opening: a history still loading is dropped, so the dot stays
-  // for replies that never reached the screen.
+  // for replies that never reached the screen. Whatever did reach it is
+  // cleared: the next opening starts after the newest line shown here. (A
+  // draft not yet sent is kept, as before.)
   const closeChat = useCallback(() => {
     sessionId.current++
     setLoading(false)
     setOpen(false)
-  }, [])
+    if (userId && shownThrough.current) {
+      writeCleared(userId, laterOf(readCleared(userId), shownThrough.current) as string)
+    }
+  }, [userId])
 
   function choose(id: string) {
     writeChat({ error: null })
@@ -790,6 +839,7 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
         const shot = shotFile ? shotPreview : null
         if (ours()) writeChat({ mode: null, draft: '', file: null, preview: null })
         if (shown()) {
+          shownThrough.current = laterOf(shownThrough.current, thread.createdAt)
           if (shot) lineUrls.current.push(shot)
           setSession(lines => [
             ...lines,
@@ -806,6 +856,7 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
         const message = await sendFollowUp(client, sendMode.threadId, body)
         if (ours()) writeChat({ mode: null, draft: '' })
         if (shown()) {
+          shownThrough.current = laterOf(shownThrough.current, message.createdAt)
           setSession(lines => [...lines, mine(message.body), bot(FEEDBACK_COPY.sent), bot(FEEDBACK_COPY.somethingElse)])
           setChoices(KIND_CHOICES)
         }
