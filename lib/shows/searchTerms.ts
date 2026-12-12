@@ -119,3 +119,64 @@ export function splitDates(keyword: string): { text: string; year: string | null
     terms,
   }
 }
+
+// Lower case, apostrophes dropped ("O'Flynn" -> "oflynn", as people type it)
+// and any other punctuation read as a space ("J. Cole" -> "j cole").
+const squash = (text: string) =>
+  text.toLowerCase().replace(/['\u2019`]/g, '').replace(/[^a-z0-9\u0080-\uffff]+/g, ' ').trim()
+
+export interface NameColumns {
+  artist?: string | null
+  venue?:  string | null
+  city?:   string | null
+  state?:  string | null
+}
+
+// Whether a show's names answer the plain words of a search. The database has
+// already matched each word on its own, loosely: any word anywhere in the
+// artist, venue or city. That lets "calvin h" find a bill that merely lists
+// "Calvin Pineda" among its acts and has an "h" somewhere ("White Hot
+// Velvet"), and it lets a word typed halfway ("h") match almost anything. So
+// this is the stricter second look, and it reads a search the way it is
+// meant: words typed next to each other belong together. Each run of plain
+// words is split into groups; a group matches as one phrase inside a single
+// column (artist, venue or city; a state by its name or code); and two
+// neighbouring groups must land in different columns, which is what keeps
+// "geese fonda" finding Geese at the Fonda while "calvin h" no longer finds
+// Calvin in one act and an h in another. Date words are the database's job
+// and are skipped; they also end a run.
+export function nameTermsMatch(row: NameColumns, terms: SearchTerm[]): boolean {
+  const columns = [squash(row.artist ?? ''), squash(row.venue ?? ''), squash(row.city ?? '')]
+  const state = (row.state ?? '').toUpperCase()
+  const STATE = 3
+
+  const runs: string[][] = []
+  let run: string[] = []
+  for (const term of terms) {
+    const word = term.ranges.length === 0 ? squash(term.text) : ''
+    if (word) { run.push(word); continue }
+    if (term.ranges.length > 0 && run.length) { runs.push(run); run = [] }
+    // A word that is only punctuation ("&") is neither a word nor a break.
+  }
+  if (run.length) runs.push(run)
+
+  function runMatches(words: string[]): boolean {
+    const matchFrom = (i: number, previous: number): boolean => {
+      if (i === words.length) return true
+      for (let j = i; j < words.length; j++) {
+        const phrase = words.slice(i, j + 1).join(' ')
+        for (let column = 0; column < 3; column++) {
+          if (column !== previous && columns[column].includes(phrase) && matchFrom(j + 1, column)) return true
+        }
+        if (j === i && previous !== STATE && state) {
+          const code = words[i].length === 2 ? words[i].toUpperCase() : STATE_NAMES[words[i]]
+          if (code === state && matchFrom(j + 1, STATE)) return true
+        }
+      }
+      return false
+    }
+    return matchFrom(0, -1)
+  }
+
+  return runs.every(runMatches)
+}
