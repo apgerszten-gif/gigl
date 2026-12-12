@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
 import { signupMetadata } from '@/lib/visitor'
+import { sampleArtistPhoto } from '@/lib/artistImages'
 import { Logo } from '@/components/Logo'
 import {
   ArtistPhoto, Card, DateTag, ErrorNote, Field, Label, PersonPhoto, Place, PullQuote, Segmented, Stars,
@@ -76,7 +77,7 @@ export function EmailAuthPage() {
       {/* A cut-and-paste collage of the app's own cards. */}
       <div className="relative h-[168px] mt-5 mb-4" aria-hidden>
         <Card className="absolute left-0 right-8 top-0 -rotate-2 p-3 flex items-center gap-3">
-          <ArtistPhoto name="Turnstile" className="w-14 h-14" iconSize={18}>
+          <ArtistPhoto name="Turnstile" src={sampleArtistPhoto('Turnstile')} className="w-14 h-14" iconSize={18}>
             <DateTag isoDate="2026-09-24" />
           </ArtistPhoto>
           <div className="min-w-0 space-y-1">

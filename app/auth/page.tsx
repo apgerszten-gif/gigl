@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ChevronLeft, Mail } from 'lucide-react'
 import { computeShowScore } from '@/lib/rating'
 import { useArtistImages } from '@/lib/useArtistImages'
+import { sampleArtistPhoto } from '@/lib/artistImages'
 import { countsOf, hasStash, readStash, type WrappedStash } from '@/lib/wrapped/stash'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -151,7 +152,7 @@ function PhoneAuthPage() {
       /* A cut-and-paste collage of the app's own cards. */
       <div className="relative h-[168px] mt-5 mb-4" aria-hidden>
         <Card className="absolute left-0 right-8 top-0 -rotate-2 p-3 flex items-center gap-3">
-          <ArtistPhoto name="Turnstile" className="w-14 h-14" iconSize={18}>
+          <ArtistPhoto name="Turnstile" src={sampleArtistPhoto('Turnstile')} className="w-14 h-14" iconSize={18}>
             <DateTag isoDate="2026-09-24" />
           </ArtistPhoto>
           <div className="min-w-0 space-y-1">
