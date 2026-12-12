@@ -38,6 +38,8 @@ import { readCache, writeCache } from '@/lib/staleCache'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { useNearby } from '@/lib/useNearby'
+import { useFirstRun } from '@/lib/firstRun'
+import { FirstRunGuide, FirstRunPill } from '@/components/FirstRunGuide'
 import { distanceInMiles } from '@/lib/geo'
 import { AppliedLine, PromptButton } from '@/components/PromptButton'
 import { DEFAULT_SORT, FEED_SORTS, FeedSortSheet, type FeedSortId } from '@/components/FeedSort'
@@ -173,7 +175,24 @@ function FeedInner() {
   // Location is asked for as the app opens, here, rather than on the Log
   // screen: the Feed is where the app lands, and Near me is its default
   // view. The answer is shared with the Log screen (lib/useNearby.ts).
-  const nearby = useNearby()
+  // The first-run tour (lib/firstRun.ts) is the only welcome: while it can run,
+  // the location prompt and the Wrapped popup stand aside, and stay aside for
+  // the rest of this visit once the tour has finished.
+  const tour = useFirstRun({ start: true })
+  const tourSeen = useRef(false)
+  if (tour.engaged) tourSeen.current = true
+  const tourHeld = tour.pending || tour.engaged || tourSeen.current
+  const nearby = useNearby({ passive: tourHeld })
+  const [tourScrolled, setTourScrolled] = useState(false)
+  const [tourPillShut, setTourPillShut] = useState(false)
+  useEffect(() => {
+    if (!tour.active) return
+    const body = document.body
+    const check = () => { if (body.scrollTop > 450) setTourScrolled(true) }
+    body.addEventListener('scroll', check, { passive: true })
+    check()
+    return () => body.removeEventListener('scroll', check)
+  }, [tour.active])
   const searching = searchQuery.trim().length >= FEED_SEARCH_MIN
 
   useEffect(() => {
@@ -634,9 +653,13 @@ function FeedInner() {
           stream below gives way to results: hiding anything above the box
           would slide it up under the finger mid-word. */}
       <div className="px-5 pt-3 space-y-3">
+        {tour.active && !tourScrolled && !tourPillShut && (
+          <FirstRunPill guide={tour.guide} onClose={() => setTourPillShut(true)} />
+        )}
+
         {/* The front door for someone who scanned a code: what this is, and
             that writing a log doesn't need an account until it's posted. */}
-        {!authLoading && !user && (
+        {!authLoading && !user && !tourHeld && (
           <Card className="px-4 py-3.5">
             <h2 className="font-display text-xl font-bold tracking-tight leading-tight">
               Rate the shows you&apos;ve been to
@@ -663,7 +686,7 @@ function FeedInner() {
         {/* Once Wrapped is done, its Instagram share leads the screen; before
             that, the short "add your Wrapped" card. Finding shows in your
             photos is still on the Log screen's Been to list. */}
-        <WrappedCard invite hero />
+        {!tourHeld && <WrappedCard invite hero />}
 
         <ReviewReminders />
 
@@ -710,7 +733,10 @@ function FeedInner() {
           </EmptyState>
         )}
 
-        {visibleFeed.map((item, i) => renderCard(item, item.id || `${item.user_id}-${item.artist_id}-${i}`))}
+        {visibleFeed.map((item, i) => {
+          const card = renderCard(item, item.id || `${item.user_id}-${item.artist_id}-${i}`)
+          return i === 0 ? <div key={`tour-${item.id || i}`} data-tour="mycard">{card}</div> : card
+        })}
       </main>}
 
       <BottomNav showLogTip={showLogTip} onDismissLogTip={() => setShowLogTip(false)} />
@@ -718,7 +744,14 @@ function FeedInner() {
       {sortOpen && <FeedSortSheet sort={sort} onPick={pickSort} onClose={() => setSortOpen(false)} />}
 
       {/* The Wrapped popup, once per person while it's switched on in /admin. */}
-      <WrappedFlow nearby={nearby} />
+      {!tourHeld && <WrappedFlow nearby={nearby} />}
+
+      {tour.active && tourScrolled && (
+        <FirstRunGuide step="nudge" guide={tour.guide} anchors={['log']} tap="Tap Log" onSkipTour={tour.finish} />
+      )}
+      {tour.posted && (
+        <FirstRunGuide step="after" guide={tour.guide} anchors={['mycard']} action={{ label: 'Done', onClick: tour.finish }} onSkipTour={tour.finish} />
+      )}
 
       {openReviewId && (
         <ReviewPopup label="Review" onClose={closeReview}>
