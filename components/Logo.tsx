@@ -10,9 +10,10 @@ import Link from 'next/link'
 //
 // `href` makes it a link home. Opt-in rather than always-on because the
 // logo also appears where navigating would be wrong: the sign-in and
-// username screens (no feed to go to yet), the intro demo, and the style
-// guide. Headers that already have a back control pass the logo to
-// BackHeader instead, which is its own route home.
+// username screens (no feed to go to yet), the Wrapped flow (it has its own
+// close), the intro demo, and the style guide. Everywhere else a header's
+// logo is a link to the feed, including the ones beside a back arrow: the
+// arrow goes back, the logo goes home.
 const HEIGHT = { sm: 32, md: 40, hero: 150 } as const
 
 // The G sits above the middle of the picture (the glow and the slash hang below
