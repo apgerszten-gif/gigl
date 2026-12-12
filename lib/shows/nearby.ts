@@ -26,3 +26,14 @@ export function readNearby(params: URLSearchParams): NearbyFilter | null {
 
   return { centre: { lat, lng }, radiusMiles }
 }
+
+// Search results with the shows near the person first. `everywhere` is the
+// ordinary read, `near` the same read narrowed to the radius (each carrying
+// its distanceMiles). The near ones lead; everything else follows in its own
+// order, minus anything already listed. Used by the Feed's search
+// (/api/search), where a typed artist would otherwise list in date order
+// wherever the shows are.
+export function nearFirst<T extends { id: string }>(everywhere: T[], near: T[], limit: number): T[] {
+  const seen = new Set(near.map(show => show.id))
+  return [...near, ...everywhere.filter(show => !seen.has(show.id))].slice(0, limit)
+}
