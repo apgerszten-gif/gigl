@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ImagePlus, MapPin, Plus, Search } from 'lucide-react'
+import { ChevronRight, ImagePlus, MapPin, Plus, Search } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { localTodayIso } from '@/lib/dates'
 import { matchesDates, splitDates } from '@/lib/shows/searchTerms'
@@ -13,7 +13,7 @@ import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
-import { Chip, EmptyState, ErrorNote, Label, btnSecondary, inputBox } from '@/components/ui'
+import { Chip, EmptyState, ErrorNote, Label, btnSecondary } from '@/components/ui'
 
 type Show = ListedShow
 
@@ -272,7 +272,7 @@ export default function SelectShowPage() {
   // `pastNext` alone keeps the section up too: a first load can be all
   // announced dates with older shows still to come.
   const showPast = view === 'past' && typed.text.length >= PAST_MIN_QUERY && (pastLoading || pastShown.length > 0 || pastNext != null)
-  // Nothing typed: just the search and the two other ways in. The dormant
+  // Nothing typed: the search card and the two other ways in. The dormant
   // Upcoming list browses without a search.
   const searching = trimmedQuery.length > 0 || view === 'upcoming'
 
@@ -287,41 +287,56 @@ export default function SelectShowPage() {
         </div>
       </AppHeader>
 
+      {/* Search is the main way in, so before anything is typed it's a card of
+          its own with a big bar; photos and "add it yourself" sit under it as
+          slim rows. Once there's a query it shrinks to the plain bar so the
+          results stay near the top. The label stays the same element either
+          way (the conditional pieces around it are null, not removed from the
+          child list), so the keyboard stays up as the card changes shape. */}
       <div className="px-5 pt-3">
-        <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
-          <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
-          <input
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Artist, venue, city or date"
-            className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none"
-          />
-        </label>
+        <div className={searching ? '' : 'rounded-card border-1.5 border-accent bg-cream shadow-riso p-3.5'}>
+          {!searching && <Label tone="accent" className="pb-2.5">The quickest way in</Label>}
+          <label className={`flex items-center gap-3 rounded-card border border-ink bg-paper px-3.5 focus-within:ring-2 focus-within:ring-accent/40 ${searching ? 'py-2.5' : 'py-4'}`}>
+            <Search className={`${searching ? 'w-4 h-4 text-ink-muted' : 'w-[22px] h-[22px] text-accent'} flex-shrink-0`} strokeWidth={searching ? 1.75 : 2} />
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder={searching ? 'Artist, venue, city or date' : 'Search for your show'}
+              aria-label="Search for a show by artist, venue, city or date"
+              className={`flex-1 min-w-0 bg-transparent text-ink placeholder:text-ink-faint focus:outline-none ${searching ? 'text-base' : 'text-[18px]'}`}
+            />
+          </label>
+          {!searching && (
+            <p className="pt-2.5 text-[13px] leading-snug text-ink-muted">
+              Artist, venue, city or date. Tap a result and you&apos;re logging.
+            </p>
+          )}
+        </div>
       </div>
 
       {!searching && (
-        <div className="px-5 pt-3 space-y-2.5">
-          <Link href="/photos" className="flex items-center gap-3 rounded-card border-1.5 border-accent bg-accent/5 px-3.5 py-3">
-            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
-              <ImagePlus className="w-4 h-4" strokeWidth={2} />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-[15px] font-bold leading-tight">Find shows in your photos</p>
-              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Matched by where and when</p>
-            </div>
-          </Link>
+        <div className="px-5 pt-3.5">
+          <div className="flex items-center gap-3 pb-3">
+            <span className="h-px flex-1 bg-ink/15" />
+            <span className="font-mono text-[11px] font-bold uppercase tracking-label text-ink-faint">or</span>
+            <span className="h-px flex-1 bg-ink/15" />
+          </div>
 
-          {/* The catalogue stops at ticketed rooms, so this is the only route
-              a house show or a local bill has into Gigl at all. */}
-          <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
-            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
-              <Plus className="w-4 h-4" strokeWidth={2} />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-[15px] font-bold leading-tight">Add a show yourself</p>
-              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">House shows, local bills, anything</p>
-            </div>
-          </Link>
+          <div className="space-y-2">
+            <Link href="/photos" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3">
+              <ImagePlus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
+              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Find shows in your photos</span>
+              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
+            </Link>
+
+            {/* The catalogue stops at ticketed rooms, so this is the only route
+                a house show or a local bill has into Gigl at all. */}
+            <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
+              <Plus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
+              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Add a show yourself</span>
+              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
+            </Link>
+          </div>
         </div>
       )}
 
