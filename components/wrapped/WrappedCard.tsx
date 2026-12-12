@@ -32,7 +32,7 @@ function byArtist(logged: string, artist: string): boolean {
   return l === a || l.startsWith(`${a} `)
 }
 
-export function WrappedCard({ logs, invite = false, hero = false }: {
+export function WrappedCard({ logs, invite = false, hero = false, variant = 'card' }: {
   // Your logs, as You already has them. Left out (the Feed), they're read here.
   logs?: { artist_name: string }[]
   // With no list yet (or signed out), show the short "add your Wrapped"
@@ -43,6 +43,8 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
   // Instagram share is the card (WrappedShareHero) and the stats move behind
   // "Take me back to Gigl x Wrapped".
   hero?: boolean
+  // You's one-line version, which opens the same Wrapped view as the full card.
+  variant?: 'card' | 'row'
 }) {
   const { user, loading } = useAuth()
   const [saved, setSaved]       = useState<SavedWrapped | null>(null)
@@ -123,9 +125,31 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
     <>
       {hero
         ? <WrappedShareHero saved={saved} logs={logs ?? ownLogs} onShare={openShare} sharing={preparing} />
+        : variant === 'row'
+        ? <WrappedRow saved={saved} logs={logs ?? ownLogs} />
         : <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} />}
       {shareData && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
     </>
+  )
+}
+
+// You's one-line version: how many of the kept artists they've seen live.
+function WrappedRow({ saved, logs }: { saved: SavedWrapped; logs: { artist_name: string }[] }) {
+  const artists = saved.artists.map(a => a.name)
+  const seen = artists.filter(a => logs.some(l => byArtist(l.artist_name, a))).length
+  return (
+    <Link href="/feed?wrapped=open" aria-label={`Your ${saved.season} Wrapped: open your shows`} className="block">
+      <Card className="flex items-center gap-2.5 px-3.5 py-3">
+        <SpotifyMark className="w-4 h-4 text-accent-light flex-shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="font-mono text-[11px] font-bold uppercase tracking-label text-accent-light">Your {saved.season} Wrapped</p>
+          <p className="font-display text-[15px] font-bold leading-tight">
+            Seen <span className="text-accent">{seen}</span> of your {artists.length} live<span className="text-accent">.</span>
+          </p>
+        </div>
+        <ChevronRight className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={2.25} />
+      </Card>
+    </Link>
   )
 }
 

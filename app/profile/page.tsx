@@ -129,6 +129,8 @@ export default function ProfilePage() {
   const [avatarError, setAvatarError]       = useState<string | null>(null)
   // The name and username editor under the photo.
   const [editingName, setEditingName]       = useState(false)
+  // "Edit profile" opens the photo and username controls.
+  const [manage, setManage] = useState(false)
   const [nameDraft, setNameDraft]           = useState('')
   const [handleDraft, setHandleDraft]       = useState('')
   const [nameError, setNameError]           = useState<string | null>(null)
@@ -426,7 +428,7 @@ export default function ProfilePage() {
               aria-label={profile?.avatar_url ? 'Change profile photo' : 'Add a profile photo'}
               className="relative flex-shrink-0"
             >
-              <PersonPhoto name={name} src={profile?.avatar_url} className="w-16 h-16 text-2xl border-1.5 border-ink shadow-riso" />
+              <PersonPhoto name={name} src={profile?.avatar_url} className="w-14 h-14 text-xl border-1.5 border-ink shadow-riso" />
               <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-accent text-cream border-1.5 border-ink flex items-center justify-center">
                 {avatarBusy
                   ? <Loader2 className="w-3 h-3 animate-spin" strokeWidth={2.5} />
@@ -437,19 +439,26 @@ export default function ProfilePage() {
             <div className="flex-1 min-w-0">
               <h1 className="font-display text-xl font-bold tracking-tight leading-tight line-clamp-2 break-words">{profile?.display_name}</h1>
               <p className="text-xs text-ink-muted">@{profile?.username}</p>
-              {profile?.avatar_url ? (
-                <button type="button" onClick={clearAvatar} disabled={avatarBusy} className="mt-1 text-[11px] text-ink-faint underline underline-offset-[3px]">
-                  Remove photo
-                </button>
-              ) : (
-                <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy} className="mt-1 text-[11px] font-semibold text-accent">
-                  + Add a photo
-                </button>
-              )}
-              {!editingName && (
-                <button type="button" onClick={startEditingName} className="mt-0.5 block text-[11px] text-ink-faint underline underline-offset-[3px]">
-                  Edit username
-                </button>
+              <button type="button" onClick={() => setManage(m => !m)} aria-expanded={manage} className="mt-1 text-[11px] text-ink-faint underline underline-offset-[3px]">
+                {manage ? 'Done' : 'Edit profile'}
+              </button>
+              {manage && (
+                <div className="mt-1 flex flex-col items-start gap-0.5">
+                  {profile?.avatar_url ? (
+                    <button type="button" onClick={clearAvatar} disabled={avatarBusy} className="text-[11px] text-ink-faint underline underline-offset-[3px]">
+                      Remove photo
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy} className="text-[11px] font-semibold text-accent">
+                      + Add a photo
+                    </button>
+                  )}
+                  {!editingName && (
+                    <button type="button" onClick={startEditingName} className="text-[11px] text-ink-faint underline underline-offset-[3px]">
+                      Edit username
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             {/* Your own numbers, to the right of the photo and name. */}
@@ -512,9 +521,9 @@ export default function ProfilePage() {
 
         <WrappedWelcome />
 
-        <NotificationsSection username={profile?.username ?? null} />
-
-        <WrappedCard logs={shows} />
+        {/* Shows first: the Wrapped is one row (it opens the full thing), then
+            upcoming and past shows. Notifications sit at the bottom. */}
+        <WrappedCard logs={shows} variant="row" />
 
         <SavedShowsSection />
 
@@ -734,6 +743,8 @@ export default function ProfilePage() {
         </section>
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} onRemove={untagMe} />
+
+        <NotificationsSection username={profile?.username ?? null} />
 
         <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
           <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>
