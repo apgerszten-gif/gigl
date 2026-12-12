@@ -4,6 +4,7 @@ import { artistPhotos } from '@/lib/shows/artistImageSync'
 import { reviewedShows } from '@/lib/shows/history'
 import { ratingsForShows } from '@/lib/showRatings'
 import { supabase } from '@/lib/supabase'
+import { nearFirst, readNearby } from '@/lib/shows/nearby'
 
 // GET /api/search?q=fillmore - the Feed's search bar. One request answers
 // every section it shows: artists and venues (each opening its own page of
@@ -13,7 +14,10 @@ import { supabase } from '@/lib/supabase'
 // browser, the same way the You screen does it (components/UserSearch.tsx).
 //
 // Unlike the Log screen, nothing here is filtered by location: this is "find
-// the thing I'm thinking of", wherever it is.
+// the thing I'm thinking of", wherever it is. With `lat`, `lng` and `radius`
+// (what the person already shared, never stored) the shows within the radius
+// come first in Coming up and Past shows, each with its distanceMiles, and the
+// rest follow in date order.
 
 // See the note on fetchCache in app/api/shows/search/route.ts.
 export const fetchCache = 'default-no-store'
@@ -47,15 +51,21 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const nearby = readNearby(req.nextUrl.searchParams)
+
   try {
-    const [artists, venues, reviewed, stored, soon] = await Promise.all([
+    const [artists, venues, reviewed, everywherePast, everywhereSoon, nearPast, nearSoon] = await Promise.all([
       searchArtists(q, ARTIST_LIMIT),
       searchVenues(q, VENUE_LIMIT),
       reviewedShows(q, REVIEWED_LIMIT),
       searchStoredShows(q, { limit: SHOW_LIMIT }),
       // Twice as many, because today's shows come back from both reads.
       upcomingShows(q, { limit: SHOW_LIMIT * 2 }).then(page => page.shows),
+      nearby ? searchStoredShows(q, { limit: SHOW_LIMIT, nearby }) : Promise.resolve([]),
+      nearby ? upcomingShows(q, { limit: SHOW_LIMIT * 2, nearby }).then(page => page.shows) : Promise.resolve([]),
     ])
+    const stored = nearFirst(everywherePast, nearPast, SHOW_LIMIT)
+    const soon = nearFirst(everywhereSoon, nearSoon, SHOW_LIMIT * 2)
 
     // Tonight's show is on both lists, and goes under Past, where it can be
     // logged on the way home - the same side the artist and venue pages put
