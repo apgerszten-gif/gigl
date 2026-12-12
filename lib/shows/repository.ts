@@ -10,7 +10,7 @@ import { supabase } from '../supabase'
 import { supabaseAdmin } from '../supabaseAdmin'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
-import { STATE_NAMES, parseTerms } from './searchTerms'
+import { STATE_NAMES, nameTermsMatch, parseTerms } from './searchTerms'
 import { boundingBox, distanceInMiles, type Coords, type NamedPlace } from '../geo'
 import { SYNC_CITIES } from './cities'
 import { KNOWN_ARTISTS } from './knownArtists'
@@ -245,8 +245,12 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
     console.warn('support-act search is off until support_text exists:', supportFound.error.message)
   }
 
+  // The database matched each word loosely; keep the rows whose names answer
+  // the words as typed (nameTermsMatch). Support-act matches were made on the
+  // whole phrase, so they stand.
+  const typedTerms = parseTerms(trimmed)
   const merged = new Map<string, ShowRow>()
-  for (const row of [...(found.data ?? []), ...(supportFound?.error ? [] : supportFound?.data ?? [])]) merged.set(row.id, row)
+  for (const row of [...(found.data ?? []).filter(row => nameTermsMatch(row, typedTerms)), ...(supportFound?.error ? [] : supportFound?.data ?? [])]) merged.set(row.id, row)
   const ordered = Array.from(merged.values())
     .sort((a, b) => (b.show_date ?? '').localeCompare(a.show_date ?? '') || a.id.localeCompare(b.id))
 
@@ -325,11 +329,15 @@ export async function upcomingShows(
   if (error) throw new Error(`upcoming shows failed: ${error.message}`)
   const rows = data ?? []
 
+  const typedTerms = parseTerms(trimmed)
   const shows: Show[] = []
   let used = 0
   for (const row of rows) {
     if (shows.length === limit) break
     used += 1
+    // The read matched each word loosely; keep only what the words mean as
+    // typed (see nameTermsMatch).
+    if (!nameTermsMatch(row, typedTerms)) continue
     const show = toShow(row, nearby?.centre)
     if (nearby && (show.distanceMiles == null || show.distanceMiles > nearby.radiusMiles)) continue
     shows.push(show)
