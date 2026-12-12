@@ -74,14 +74,14 @@ const PHOTO_LOOKUPS = 2
 //
 // Optional `lat`, `lng` and `radius` (miles) narrow that to shows near a
 // point, each result carrying its `distanceMiles`. The browser supplies the
-// coordinates from the Near me control on /select-festival; they're read
+// coordinates from the Near me control on /log; they're read
 // per-request and never stored.
 //
 // Optional `year` or `date` (the Log screen's "When" chips) replace the
 // window with that year or that day, still inside what the catalogue keeps.
 //
 // The one exception is `when=upcoming`, the list people save shows from on
-// /select-festival and the Upcoming tab (/upcoming). It returns shows that
+// /log and the Upcoming tab (/upcoming). It returns shows that
 // haven't happened, soonest first, a page at a time: pass the response's
 // `next` back as `offset` for more. Nothing on that list can be logged until
 // the date has passed. `from` and `until` narrow it to the Upcoming tab's
