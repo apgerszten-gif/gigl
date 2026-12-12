@@ -29,7 +29,7 @@ export function ReviewReminders() {
     return () => { cancelled = true }
   }, [user?.id])
 
-  // Same hand-off as picking a show on /select-festival. Logging it is what
+  // Same hand-off as picking a show on /log. Logging it is what
   // ends the reminder: loadSavedShows skips anything already logged.
   function review(show: SavedShow) {
     localStorage.setItem(LOCAL_STORAGE_KEY, show.show_id)
@@ -37,7 +37,7 @@ export function ReviewReminders() {
       id: show.show_id, artist: show.artist, venue: show.venue, city: show.city, state: show.state,
       isoDate: show.show_date, imageUrl: show.image_url,
     })
-    router.push('/log')
+    router.push('/log-start')
   }
 
   function dismiss(show: SavedShow) {

@@ -11,7 +11,7 @@
 //  - Non-commercial use only. Gigl is free; charging for it needs a licence
 //    from setlist.fm first.
 //  - Attribution wherever its data appears, with a followable link. See the
-//    "via setlist.fm" label on /select-festival.
+//    "via setlist.fm" label on /log.
 //  - No copies beyond short-term caching. Results are cached for
 //    CACHE_SECONDS and never written to `shows`. A show only reaches the
 //    database as part of someone's own log: the artist, venue and date they
@@ -36,7 +36,7 @@ const LOOKBACK_YEARS = 5
 
 // 20 setlists to a page, newest first, upcoming dates included. Every load
 // reads this many pages (fewer only when setlist.fm runs out), and "Show
-// earlier shows" on /select-festival asks for the next ones. Five is a
+// earlier shows" on /log asks for the next ones. Five is a
 // deliberate choice to use the quota generously: a busy touring act's newest
 // pages are mostly shows the catalogue already has, and at two a load Geese
 // at the Fonda (Oct 2025) sat on page 6, out of sight. It costs ~3s a load

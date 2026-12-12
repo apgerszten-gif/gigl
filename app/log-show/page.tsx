@@ -201,7 +201,7 @@ function LogShowInner() {
   const leave = useCallback(() => router.push('/feed'), [router])
   // Straight back to the Log tab's search, for a night or a festival with
   // more than one set to log.
-  const logAnother = useCallback(() => router.push('/select-festival'), [router])
+  const logAnother = useCallback(() => router.push('/log'), [router])
   const [signUpOpen, setSignUpOpen]     = useState(false)
 
   // The first-run tour (lib/firstRun.ts) picks up here, after its silence on

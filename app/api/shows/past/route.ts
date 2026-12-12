@@ -7,7 +7,7 @@ import { readNearby } from '@/lib/shows/nearby'
 
 // GET /api/shows/past?q=kelela - shows from the last five years that the
 // catalogue never captured, from setlist.fm (see lib/setlistfm.ts), newest
-// first, a load at a time. /select-festival asks for these alongside
+// first, a load at a time. /log asks for these alongside
 // /api/shows/search and lists them underneath, so the catalogue's own
 // results never wait on a slower outside service.
 //

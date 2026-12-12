@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { findCities } from '@/lib/shows/repository'
 
 // GET /api/shows/cities?q=portl - the places the city picker on
-// /select-festival offers, for someone filtering by a typed city instead of
+// /log offers, for someone filtering by a typed city instead of
 // sharing their location. Each comes with coordinates, which the page hands
 // to /api/shows/search as an ordinary lat/lng/radius.
 

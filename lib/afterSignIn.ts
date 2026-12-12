@@ -29,5 +29,5 @@ export async function pathAfterSignIn(client: SupabaseClient, userId: string): P
     if (fromWrapped) return fromWrapped
   }
   // Someone who hasn't picked a show yet goes to the picker, to log one.
-  return localStorage.getItem(LOCAL_STORAGE_KEY) ? '/feed' : '/select-festival'
+  return localStorage.getItem(LOCAL_STORAGE_KEY) ? '/feed' : '/log'
 }

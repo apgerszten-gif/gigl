@@ -2,7 +2,7 @@ import type { NearbyFilter } from './repository'
 
 // The Near me filter as /api/shows/search and /api/shows/past read it from a
 // query string: `lat`, `lng` and `radius` (miles), supplied by the browser
-// from /select-festival and never stored.
+// from /log and never stored.
 
 // A radius the client didn't send, or sent as nonsense. The ceiling exists so
 // a hand-typed `radius=100000` can't turn the bounding box into a table scan.

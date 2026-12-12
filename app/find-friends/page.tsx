@@ -47,7 +47,7 @@ export default function FindFriendsPage() {
   // server render has no such thing.
   useEffect(() => { setSupported(contactsSupported()) }, [])
 
-  const done = () => router.push('/select-festival')
+  const done = () => router.push('/log')
 
   async function findFriends() {
     setError(null)

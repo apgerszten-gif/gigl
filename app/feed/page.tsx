@@ -665,7 +665,7 @@ function FeedInner() {
               See what everyone thought, then add your own. You only need an account when you post.
             </p>
             <div className="mt-3 flex items-center gap-4">
-              <Link href="/select-festival" className={`${btnPrimary} px-4 py-2.5 text-[11px]`}>
+              <Link href="/log" className={`${btnPrimary} px-4 py-2.5 text-[11px]`}>
                 <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
                 Log a show
               </Link>
