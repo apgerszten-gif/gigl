@@ -24,6 +24,10 @@ export interface ListedShow {
   isoDate:  string | null
   imageUrl: string | null
   distanceMiles?: number
+  // The venue's coordinates, where the catalogue has them: the artist page
+  // uses them to put the shows near you first.
+  lat?: number | null
+  lng?: number | null
   // False for a show that can be read about but not logged from a list: a
   // festival set, which is logged from its lineup instead.
   canLog?:  boolean
