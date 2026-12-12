@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
+import { distanceInMiles } from '@/lib/geo'
+import { useNearby } from '@/lib/useNearby'
+import { useSearchCity } from '@/lib/useSearchCity'
 import { artistHref, venueHref } from '@/lib/showLinks'
 import type { ShowRating } from '@/lib/showRatings'
 import { shareLink } from '@/lib/share'
@@ -81,6 +84,16 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
       setTimeout(() => setPageCopied(false), 2500)
     }
   }
+
+  // Where you are, if you've shared it anywhere in Gigl or picked a city on
+  // Upcoming: the shows near you come first, so a tour's local date isn't
+  // forty rows down. This page never asks for location itself (passive); it
+  // uses the answer the Feed and Upcoming already keep on this phone.
+  const nearby = useNearby({ passive: true })
+  const searchCity = useSearchCity()
+  const centre = searchCity.city ?? (nearby.active ? nearby.coords : null)
+  const radius = nearby.radiusMiles
+  const whereLabel = searchCity.city ? `${searchCity.city.city}, ${searchCity.city.state}` : 'you'
 
   const [upcomingShown, setUpcomingShown] = useState(FIRST_ROWS)
   const [pastShown, setPastShown] = useState(FIRST_ROWS)
@@ -178,6 +191,25 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const pastVisible = allPast.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
   const ratingCount = overall?.count ?? 0
+
+  // Coming up, split at the radius: shows within it (with their distance),
+  // then everything else. A show with no coordinates can't be placed, so it
+  // sits with the rest. Both halves stay soonest first.
+  const { nearUpcoming, farUpcoming } = useMemo(() => {
+    if (!centre) return { nearUpcoming: [] as ListedShow[], farUpcoming: upcoming }
+    const near: ListedShow[] = []
+    const far: ListedShow[] = []
+    for (const show of upcoming) {
+      const miles = show.lat != null && show.lng != null
+        ? distanceInMiles(centre, { lat: show.lat, lng: show.lng })
+        : null
+      if (miles != null && miles <= radius) near.push({ ...show, distanceMiles: miles })
+      else far.push(show)
+    }
+    return { nearUpcoming: near, farUpcoming: far }
+  }, [upcoming, centre?.lat, centre?.lng, radius])
+  const nearVisible = nearUpcoming.slice(0, upcomingShown)
+  const farVisible = farUpcoming.slice(0, Math.max(0, upcomingShown - nearUpcoming.length))
   const place = [city, state].filter(Boolean).join(', ')
 
   return (
@@ -244,7 +276,26 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <EmptyState>No upcoming shows listed{kind === 'artist' ? ' for them' : ' here'} yet.</EmptyState>
           ) : (
             <div className="space-y-3">
-              <UpcomingShowRows shows={upcoming.slice(0, upcomingShown)} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+              {centre ? (
+                <>
+                  {nearUpcoming.length > 0 ? (
+                    <>
+                      <Label className="px-1">Near {whereLabel} · {radius} mi</Label>
+                      <UpcomingShowRows shows={nearVisible} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+                    </>
+                  ) : (
+                    <p className="px-1 text-[11px] leading-snug text-ink-faint">Nothing within {radius} mi of {whereLabel}.</p>
+                  )}
+                  {farVisible.length > 0 && (
+                    <>
+                      {nearUpcoming.length > 0 && <Label className="px-1 pt-1">Everywhere else</Label>}
+                      <UpcomingShowRows shows={farVisible} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+                    </>
+                  )}
+                </>
+              ) : (
+                <UpcomingShowRows shows={upcoming.slice(0, upcomingShown)} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+              )}
               <TextReminderNote />
               {upcoming.length > upcomingShown && (
                 <button type="button" onClick={() => setUpcomingShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>

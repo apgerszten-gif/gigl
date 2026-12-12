@@ -26,6 +26,10 @@ export interface Show {
   // stored catalogue (see lib/shows/repository.ts). Live Ticketmaster
   // results never carry it, since that path has no location filter.
   distanceMiles?: number
+  // Where the venue is, from the stored catalogue's coordinates; absent when
+  // the row has none. The artist and venue pages place shows with it.
+  lat?: number | null
+  lng?: number | null
 }
 
 interface TMClassification {

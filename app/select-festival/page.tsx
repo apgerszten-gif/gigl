@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { localTodayIso } from '@/lib/dates'
 import { matchesDates, splitDates } from '@/lib/shows/searchTerms'
 import { useShowSaving } from '@/lib/useShowSaving'
+import { useNearby } from '@/lib/useNearby'
 import { TextReminderNote } from '@/components/TextReminderNote'
 import { useStartLogging } from '@/lib/useStartLogging'
 import { useAuth } from '@/components/AuthProvider'
@@ -25,10 +26,9 @@ const SEARCH_DEBOUNCE_MS = 350
 const PAST_DEBOUNCE_MS = 700
 const PAST_MIN_QUERY   = 3
 
-// The Near me button: shows within this many miles of the phone. Asked for on
-// the tap, never on arrival, and held for this visit only. Coordinates are
-// rounded to about a kilometre before they go in a URL.
-const NEAR_ME_MILES = 50
+// Near me: shows within the radius the person has picked (50 miles unless they
+// changed it on Upcoming). Coordinates are rounded to about a kilometre before
+// they go in a URL.
 const COORD_PRECISION = 2
 
 type View = 'past' | 'upcoming'
@@ -60,24 +60,21 @@ export default function SelectShowPage() {
   // The names go to setlist.fm; the dates narrow what comes back from it.
   const typed = splitDates(query)
 
-  const [near, setNear] = useState<{ status: 'off' | 'locating' | 'on' | 'denied' | 'failed'; lat?: string; lng?: string }>({ status: 'off' })
+  // Where you are comes from the same place as the Feed and Upcoming
+  // (lib/useNearby.ts), so sharing it once holds here too, as does the radius
+  // picked on Upcoming and turning Near me off. This screen never asks on
+  // arrival (people land on it straight from a QR code): it uses what was
+  // already shared, and the Near me chip is what asks.
+  const nearby = useNearby({ passive: true })
+  const near = { status: nearby.status === 'unavailable' ? ('failed' as const) : nearby.status }
   function toggleNearMe() {
-    if (near.status === 'on' || near.status === 'locating') { setNear({ status: 'off' }); return }
-    if (!navigator.geolocation) { setNear({ status: 'failed' }); return }
-    setNear({ status: 'locating' })
-    navigator.geolocation.getCurrentPosition(
-      pos => setNear({
-        status: 'on',
-        lat: pos.coords.latitude.toFixed(COORD_PRECISION),
-        lng: pos.coords.longitude.toFixed(COORD_PRECISION),
-      }),
-      err => setNear({ status: err.code === err.PERMISSION_DENIED ? 'denied' : 'failed' }),
-      { maximumAge: 5 * 60 * 1000, timeout: 10_000 },
-    )
+    if (nearby.status === 'on' || nearby.status === 'locating') nearby.disable()
+    else nearby.enable()
   }
-  const nearLat = near.status === 'on' ? near.lat ?? null : null
-  const nearLng = near.status === 'on' ? near.lng ?? null : null
-  const area = nearLat && nearLng ? `within ${NEAR_ME_MILES} mi of you` : null
+  const radiusMiles = nearby.radiusMiles
+  const nearLat = nearby.active && nearby.coords ? nearby.coords.lat.toFixed(COORD_PRECISION) : null
+  const nearLng = nearby.active && nearby.coords ? nearby.coords.lng.toFixed(COORD_PRECISION) : null
+  const area = nearLat && nearLng ? `within ${radiusMiles} mi of you` : null
 
   // Shows you've already logged, so their rows say so (and open the log to
   // update it) instead of offering "+ Log" again. A log's artist_id is the
@@ -137,7 +134,7 @@ export default function SelectShowPage() {
         if (nearLat && nearLng) {
           params.set('lat', nearLat)
           params.set('lng', nearLng)
-          params.set('radius', String(NEAR_ME_MILES))
+          params.set('radius', String(radiusMiles))
         }
         const res = await fetch(`/api/shows/search?${params.toString()}`, { signal: controller.signal })
         if (!res.ok) throw new Error(`search failed: ${res.status}`)
@@ -156,7 +153,7 @@ export default function SelectShowPage() {
     }, trimmed ? SEARCH_DEBOUNCE_MS : 0)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [query, view, retryToken, nearLat, nearLng])
+  }, [query, view, retryToken, nearLat, nearLng, radiusMiles])
 
   async function loadMoreUpcoming() {
     if (upcomingNext == null || upcomingMoreLoading) return
@@ -167,7 +164,7 @@ export default function SelectShowPage() {
       if (nearLat && nearLng) {
         params.set('lat', nearLat)
         params.set('lng', nearLng)
-        params.set('radius', String(NEAR_ME_MILES))
+        params.set('radius', String(radiusMiles))
       }
       const res = await fetch(`/api/shows/search?${params.toString()}`)
       const data = res.ok ? await res.json() : null
@@ -207,7 +204,7 @@ export default function SelectShowPage() {
     if (nearLat && nearLng) {
       params.set('lat', nearLat)
       params.set('lng', nearLng)
-      params.set('radius', String(NEAR_ME_MILES))
+      params.set('radius', String(radiusMiles))
     }
     if (cursor) params.set('cursor', cursor)
     return `/api/shows/past?${params.toString()}`
@@ -241,7 +238,7 @@ export default function SelectShowPage() {
     }, PAST_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [typed.text, typed.year, view, nearLat, nearLng])
+  }, [typed.text, typed.year, view, nearLat, nearLng, radiusMiles])
 
   async function loadEarlier() {
     if (!pastNext || moreLoading) return
@@ -355,7 +352,7 @@ export default function SelectShowPage() {
               <Chip active={near.status === 'on'} tone="place" compact>
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="w-3 h-3" strokeWidth={2.5} />
-                  {near.status === 'locating' ? 'Locating…' : `Near me · ${NEAR_ME_MILES} mi`}
+                  {near.status === 'locating' ? 'Locating…' : `Near me · ${radiusMiles} mi`}
                 </span>
               </Chip>
             </button>

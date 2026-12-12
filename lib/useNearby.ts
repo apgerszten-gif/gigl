@@ -108,7 +108,20 @@ export interface Nearby {
   setRadius:   (miles: RadiusMiles) => void
 }
 
-export function useNearby(): Nearby {
+export interface NearbyOptions {
+  /**
+   * Use only what was already shared, and never ask. For a page that isn't
+   * about where you are (an artist's page, the Log screen, which people can
+   * land on straight from a QR code): a position shared on the Feed or
+   * Upcoming carries over, but a first-time prompt is left to the pages that
+   * open with one. With nothing shared the status is 'off' and `enable()`
+   * still asks.
+   */
+  passive?: boolean
+}
+
+export function useNearby(options: NearbyOptions = {}): Nearby {
+  const passive = !!options.passive
   const [status, setStatus]   = useState<NearbyStatus>('locating')
   const [coords, setCoords]   = useState<Coords | null>(null)
   const [radiusMiles, setRadiusMiles] = useState<RadiusMiles>(DEFAULT_RADIUS)
@@ -180,6 +193,13 @@ export function useNearby(): Nearby {
       // browsers not immediately, so skip it and say so.
       if (state === 'denied') { setStatus('denied'); setReady(true); return }
 
+      // A passive page never starts the prompt. With nothing shared it's
+      // simply off; a recent fix (read above) is still used.
+      if (passive && state !== 'granted') {
+        if (!cached) { setStatus('off'); setReady(true) }
+        return
+      }
+
       // The prompt is about to go up and may sit there for a while. Release
       // the list so there's something behind it. With permission already
       // granted there's no dialog and the fix is nearly instant, so holding
@@ -191,7 +211,7 @@ export function useNearby(): Nearby {
     start()
 
     return () => { cancelled = true }
-  }, [request])
+  }, [request, passive])
 
   const enable = useCallback((radius?: RadiusMiles) => {
     // Also the retry after a refusal: someone who has since allowed Gigl in
