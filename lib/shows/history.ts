@@ -32,6 +32,8 @@ function listed(show: Show): ListedShow {
     isoDate:  show.isoDate,
     imageUrl: show.imageUrl,
     ticketUrl: show.ticketUrl ?? null,
+    lat:      show.lat,
+    lng:      show.lng,
   }
 }
 
