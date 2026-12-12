@@ -602,8 +602,8 @@ function LogShowInner() {
               ? <Stars score={computeShowScore(performance, venue)} size={16} />
               : <span className="text-[11px] italic text-ink-faint">Both required</span>}
           </div>
-          <div data-tour="perf"><StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} /></div>
-          <div data-tour="venue"><StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} /></div>
+          <div data-tour="perf"><StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} hints /></div>
+          <div data-tour="venue"><StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} hints /></div>
         </Card>
 
         <section
