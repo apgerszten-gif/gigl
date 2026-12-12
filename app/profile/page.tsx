@@ -419,7 +419,7 @@ export default function ProfilePage() {
 
       <div className="px-5 pt-4 space-y-4">
         <Card className="p-4 space-y-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start gap-3">
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
@@ -427,7 +427,7 @@ export default function ProfilePage() {
               aria-label={profile?.avatar_url ? 'Change profile photo' : 'Add a profile photo'}
               className="relative flex-shrink-0"
             >
-              <PersonPhoto name={name} src={profile?.avatar_url} className="w-14 h-14 text-xl border-1.5 border-ink shadow-riso" />
+              <PersonPhoto name={name} src={profile?.avatar_url} className="w-12 h-12 text-lg border-1.5 border-ink shadow-riso" />
               <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-accent text-cream border-1.5 border-ink flex items-center justify-center">
                 {avatarBusy
                   ? <Loader2 className="w-3 h-3 animate-spin" strokeWidth={2.5} />
@@ -436,11 +436,13 @@ export default function ProfilePage() {
             </button>
             <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={changeAvatar} />
             <div className="flex-1 min-w-0">
-              <h1 className="font-display text-xl font-bold tracking-tight leading-tight line-clamp-2 break-words">{profile?.display_name}</h1>
-              <p className="text-xs text-ink-muted">@{profile?.username}</p>
-              <button type="button" onClick={() => setManage(m => !m)} aria-expanded={manage} className="mt-1 text-[11px] text-ink-faint underline underline-offset-[3px]">
-                {manage ? 'Done' : 'Edit profile'}
-              </button>
+              <h1 className="font-display text-lg font-bold tracking-tight leading-tight line-clamp-2 break-words">{profile?.display_name}</h1>
+              <p className="text-[11px] text-ink-muted whitespace-nowrap">
+                @{profile?.username} ·{' '}
+                <button type="button" onClick={() => setManage(m => !m)} aria-expanded={manage} className="text-ink-faint underline underline-offset-[3px]">
+                  {manage ? 'Done' : 'Edit profile'}
+                </button>
+              </p>
               {manage && (
                 <div className="mt-1 flex flex-col items-start gap-0.5">
                   {profile?.avatar_url ? (
@@ -460,6 +462,8 @@ export default function ProfilePage() {
                 </div>
               )}
             </div>
+            {/* Your profile song, in a small tile on the right. */}
+            {user && <MyProfileSong userId={user.id} compact />}
           </div>
 
           {/* All four numbers in one row under the name, so the name has the
@@ -510,7 +514,6 @@ export default function ProfilePage() {
           )}
 
           <UserSearch />
-          {user && <MyProfileSong userId={user.id} />}
         </Card>
 
         <WrappedWelcome />
