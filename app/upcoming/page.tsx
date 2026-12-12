@@ -318,7 +318,14 @@ export default function UpcomingPage() {
       {saveFailed && <div className="px-5 pt-2.5"><ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote></div>}
 
       {searching ? (
-        <UpcomingSearchResults query={searchQuery} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} />
+        <UpcomingSearchResults
+          query={searchQuery}
+          centre={lat && lng ? { lat, lng, radius } : null}
+          placeLabel={searchCity.city ? placeName(searchCity.city) : 'you'}
+          savedIds={savedIds}
+          onToggleSave={toggleSave}
+          onShare={share}
+        />
       ) : <main className="px-5 pt-4 space-y-5">
         {loading && <ShimmerRows count={4} />}
 
