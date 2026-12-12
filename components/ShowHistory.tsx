@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { ChevronDown, Pencil, Play, X } from 'lucide-react'
+import { Pencil, Play } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
 import { showScore } from '@/lib/rating'
 import { formatLongDate } from '@/lib/dates'
@@ -12,7 +12,7 @@ import { festivalNameOf } from '@/lib/festivals'
 import { WithLine } from '@/components/TagDisplay'
 import { MediaViewer } from '@/components/MediaViewer'
 import {
-  ArtistPhoto, Card, Chip, EmptyState, Label, Place, PullQuote, Segmented, Stars, fieldInput, inputBox, placeOf,
+  ArtistPhoto, Card, Chip, EmptyState, Label, Place, PullQuote, Segmented, Stars, placeOf,
 } from '@/components/ui'
 
 // A profile's shows read two ways: the Timeline, every show grouped by year
@@ -138,20 +138,10 @@ export function useShowHistory<T extends HistoryLog>(logs: T[]) {
 
 type HistoryState = ReturnType<typeof useShowHistory<HistoryLog>>
 
-// The Timeline / Ranked switch, then the filter chips: one per year, and an
-// Artist and a Venue chip that open a short list to pick from. A chip only
-// appears when it has more than one thing to choose between.
+// The Timeline / Ranked switch. (The year, Artist and Venue filter chips that
+// used to sit under it were taken out in Dec 2026; the hook still carries the
+// filter state, which nothing sets now.)
 export function HistoryControls({ history }: { history: HistoryState }) {
-  const [picking, setPicking] = useState<'artist' | 'venue' | null>(null)
-
-  const pickedName = (options: NameOption[], key: string | null) => options.find(o => o.key === key)?.name ?? null
-  const artistName = pickedName(history.artists, history.artist)
-  const venueName  = pickedName(history.venues, history.venue)
-
-  const showYears   = history.years.length > 1
-  const showArtists = history.artists.length > 1
-  const showVenues  = history.venues.length > 1
-
   return (
     <div className="space-y-2.5">
       <Segmented
@@ -159,133 +149,6 @@ export function HistoryControls({ history }: { history: HistoryState }) {
         value={history.view}
         onChange={history.setView}
       />
-
-      {(showYears || showArtists || showVenues) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {showYears && (
-            <>
-              <button type="button" aria-pressed={history.year == null} onClick={() => history.setYear(null)}>
-                <Chip active={history.year == null}>All years</Chip>
-              </button>
-              {history.years.map(y => (
-                <button key={y} type="button" aria-pressed={history.year === y} onClick={() => history.setYear(history.year === y ? null : y)}>
-                  <Chip active={history.year === y}>{y}</Chip>
-                </button>
-              ))}
-            </>
-          )}
-          {showArtists && (
-            <FilterChip
-              label="Artist"
-              picked={artistName}
-              open={picking === 'artist'}
-              onToggle={() => setPicking(p => (p === 'artist' ? null : 'artist'))}
-              onClear={() => history.setArtist(null)}
-            />
-          )}
-          {showVenues && (
-            <FilterChip
-              label="Venue"
-              picked={venueName}
-              open={picking === 'venue'}
-              onToggle={() => setPicking(p => (p === 'venue' ? null : 'venue'))}
-              onClear={() => history.setVenue(null)}
-            />
-          )}
-        </div>
-      )}
-
-      {picking && (
-        <NamePicker
-          label={picking === 'artist' ? 'Artist' : 'Venue'}
-          options={picking === 'artist' ? history.artists : history.venues}
-          onPick={key => {
-            if (picking === 'artist') history.setArtist(key)
-            else history.setVenue(key)
-            setPicking(null)
-          }}
-          onClose={() => setPicking(null)}
-        />
-      )}
-    </div>
-  )
-}
-
-function FilterChip({ label, picked, open, onToggle, onClear }: {
-  label: string; picked: string | null; open: boolean; onToggle: () => void; onClear: () => void
-}) {
-  if (picked) {
-    return (
-      <button type="button" aria-label={`Clear the ${label.toLowerCase()} filter (${picked})`} onClick={onClear}>
-        <Chip active>
-          <span className="inline-flex items-center gap-1 max-w-[180px]">
-            <span className="truncate">{picked}</span>
-            <X className="w-3 h-3 flex-shrink-0" strokeWidth={2.5} />
-          </span>
-        </Chip>
-      </button>
-    )
-  }
-  return (
-    <button type="button" aria-expanded={open} onClick={onToggle}>
-      <Chip active={open}>
-        <span className="inline-flex items-center gap-0.5">
-          {label}
-          <ChevronDown className="w-3 h-3" strokeWidth={2.5} />
-        </span>
-      </Chip>
-    </button>
-  )
-}
-
-// The CityPicker's pattern: type to narrow, tap a row.
-function NamePicker({ label, options, onPick, onClose }: {
-  label: string; options: NameOption[]; onPick: (key: string) => void; onClose: () => void
-}) {
-  const [query, setQuery] = useState('')
-  const typed = nameKey(query)
-  const shown = typed ? options.filter(o => o.key.includes(typed)) : options
-
-  return (
-    <div>
-      {options.length > 6 && (
-        <div className={`${inputBox} flex items-center gap-2 px-3 py-2 mb-1.5`}>
-          <input
-            autoFocus
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter' && shown[0]) onPick(shown[0].key)
-              if (e.key === 'Escape') onClose()
-            }}
-            placeholder={`Type ${label === 'Artist' ? 'an artist' : 'a venue'}`}
-            aria-label={label}
-            className={`${fieldInput} min-w-0 flex-1`}
-          />
-          <button type="button" onClick={onClose} aria-label={`Close the ${label.toLowerCase()} list`} className="flex-shrink-0 text-ink-muted">
-            <X className="w-4 h-4" strokeWidth={2} />
-          </button>
-        </div>
-      )}
-      <div className="max-h-64 overflow-y-auto rounded-card border-1.5 border-ink bg-cream">
-        {shown.length === 0 ? (
-          <p className="px-3 py-2.5 text-[12px] text-ink-muted">No {label.toLowerCase()} by that name in these shows.</p>
-        ) : shown.map((option, i) => (
-          <button
-            key={option.key}
-            type="button"
-            onClick={() => onPick(option.key)}
-            className={`w-full flex items-center justify-between gap-3 text-left px-3 py-2.5 hover:bg-accent/5 ${
-              i % 2 ? 'bg-cream-alt' : ''
-            } ${i > 0 ? 'border-t border-ink/10' : ''}`}
-          >
-            <span className="min-w-0 truncate text-sm font-semibold">{option.name}</span>
-            <span className="flex-shrink-0 text-[10px] font-semibold uppercase tracking-label text-ink-faint">
-              {option.count} {option.count === 1 ? 'show' : 'shows'}
-            </span>
-          </button>
-        ))}
-      </div>
     </div>
   )
 }
