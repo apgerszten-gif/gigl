@@ -43,7 +43,7 @@ export default function PrivacyPage() {
       <H2>4. How We Use Information</H2>
       <Ul>
         <li>To run the Service: signing you in; showing your logs, ratings, and profile; building rankings and the feed; and features like search, reminders, and tagging.</li>
-        <li>To send texts: sign-in codes, and, the morning after a show you saved, one text asking you to review it. You can turn those off under Saved shows on your profile, or by replying STOP.</li>
+        <li>To send texts: sign-in codes, and, the morning after a show you saved, one text asking you to review it. You can stop them any time by replying STOP.</li>
         <li>To keep Gigl safe: reviewing reports, removing content that breaks our <Link href="/terms" className={linkClass}>Terms of Service</Link>, and preventing abuse.</li>
         <li>To understand and improve Gigl, for example by counting visits and sign-ups.</li>
         <li>To contact you about your account when we need to.</li>

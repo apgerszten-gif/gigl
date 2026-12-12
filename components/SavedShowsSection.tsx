@@ -8,19 +8,20 @@ import { useAuth } from '@/components/AuthProvider'
 import { InviteSheet } from '@/components/InviteSheet'
 import { TicketPill } from '@/components/TicketPill'
 import { fetchTicketUrls } from '@/lib/ticketLinks'
-import { Toggle } from '@/components/Sheet'
 import { createClient } from '@/lib/supabase/client'
 import { CrewLine } from '@/components/CrewLine'
 import { loadShowCrews, type CrewMember } from '@/lib/crews'
 import { formatShowDate } from '@/lib/dates'
 import { loadInviteRsvps } from '@/lib/invites'
 import { loadSavedShows, unsaveShow, type SavableShow, type SavedShow } from '@/lib/savedShows'
-import { ArtistPhoto, DateTag, Label, Place } from '@/components/ui'
+import { ArtistPhoto, DateTag, Label, Place, btnSecondary } from '@/components/ui'
 import { artistHref, venueHref } from '@/lib/showLinks'
 
 // Your own upcoming plans, on You. The upcoming ones also show on your public
 // profile (PublicSavedShows) for anyone who opens it, so the heading says so.
 // Once a show passes it moves to the Feed's review prompt.
+const PREVIEW = 3
+
 export function SavedShowsSection() {
   const { user } = useAuth()
   const [shows, setShows]   = useState<SavedShow[] | null>(null)
@@ -30,23 +31,10 @@ export function SavedShowsSection() {
   // Where to buy tickets, by show id, read from the catalogue (lib/ticketLinks.ts).
   const [tickets, setTickets]     = useState<Record<string, string>>({})
   const closeInvite = useCallback(() => setInviting(null), [])
-  // The morning-after review texts (lib/reviewTexts.ts), on unless turned off
-  // here or by replying STOP. Only for accounts with a phone number.
-  const [textsOn, setTextsOn] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    if (!user?.phone) return
-    createClient().from('profiles').select('review_texts_off_at').eq('id', user.id).single()
-      .then(({ data, error }) => { if (!error) setTextsOn(!data?.review_texts_off_at) })
-  }, [user?.id, user?.phone])
-
-  async function changeTexts(next: boolean) {
-    if (!user) return
-    setTextsOn(next)
-    const { error } = await createClient().from('profiles')
-      .update({ review_texts_off_at: next ? null : new Date().toISOString() }).eq('id', user.id)
-    if (error) { console.error('review texts switch failed:', error.message); setTextsOn(!next) }
-  }
+  // Three shows to start; "Show all" opens the rest, and "Hide" at the top
+  // right tucks the whole list away (the heading stays, so it can come back).
+  const [expanded, setExpanded] = useState(false)
+  const [hidden, setHidden]     = useState(false)
 
   useEffect(() => {
     if (!user) return
@@ -96,12 +84,25 @@ export function SavedShowsSection() {
 
   return (
     <section>
-      <Label className="mb-0.5">Saved shows</Label>
+      <div className="mb-0.5 flex items-center justify-between">
+        <Label>Saved shows</Label>
+        {shows.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setHidden(h => !h)}
+            aria-expanded={!hidden}
+            className="text-[10px] font-semibold uppercase tracking-label text-ink-faint hover:text-accent"
+          >
+            {hidden ? 'Show' : 'Hide'}
+          </button>
+        )}
+      </div>
       <p className="mb-2.5 text-[11px] leading-snug text-ink-faint">Shown on your profile until the day of the show.</p>
 
-      {shows.length > 0 && (
-        <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden mb-3">
-          {shows.map((show, i) => (
+      {shows.length > 0 && !hidden && (
+        <div className="mb-3">
+        <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden">
+          {(expanded ? shows : shows.slice(0, PREVIEW)).map((show, i) => (
             <div
               key={show.id}
               className={`flex items-center gap-3 px-3 py-2.5 ${i % 2 ? 'bg-cream-alt' : ''} ${i > 0 ? 'border-t border-ink/10' : ''}`}
@@ -147,6 +148,17 @@ export function SavedShowsSection() {
             </div>
           ))}
         </div>
+        {shows.length > PREVIEW && (
+          <button
+            type="button"
+            onClick={() => setExpanded(open => !open)}
+            aria-expanded={expanded}
+            className={`${btnSecondary} mt-3 w-full py-2.5 text-[11px]`}
+          >
+            {expanded ? 'Show fewer' : `Show all ${shows.length}`}
+          </button>
+        )}
+        </div>
       )}
 
       <Link
@@ -161,12 +173,6 @@ export function SavedShowsSection() {
           <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">We&apos;ll remind you to review it</p>
         </div>
       </Link>
-
-      {textsOn !== null && (
-        <div className="mt-3 rounded-card border-1.5 border-ink/15 bg-cream px-3.5 py-3">
-          <Toggle label="Text me the morning after to review saved shows" checked={textsOn} onChange={changeTexts} />
-        </div>
-      )}
 
       {inviting && <InviteSheet show={inviting} onClose={closeInvite} />}
     </section>
