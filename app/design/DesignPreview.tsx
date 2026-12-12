@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ImagePlus, MapPin, Pencil, Plus, Search, Share2 } from 'lucide-react'
+import { ChevronRight, ImagePlus, MapPin, Pencil, Plus, Search, Share2 } from 'lucide-react'
 import { BattleModeCard } from '@/components/BattleModeCard'
 import { useBattleMode } from '@/lib/battleMode'
 import { DockBar } from '@/components/BottomNav'
@@ -386,41 +386,49 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
       </DemoHeader>
 
       <div className="px-5 pt-3">
-        <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
-          <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
-          <input
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Artist, venue, city or date"
-            className="flex-1 min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-faint focus:outline-none"
-          />
-        </label>
+        <div className={q ? '' : 'rounded-card border-1.5 border-accent bg-cream shadow-riso p-3.5'}>
+          {!q && <Label tone="accent" className="pb-2.5">The quickest way in</Label>}
+          <label className={`flex items-center gap-3 rounded-card border border-ink bg-paper px-3.5 focus-within:ring-2 focus-within:ring-accent/40 ${q ? 'py-2.5' : 'py-4'}`}>
+            <Search className={`${q ? 'w-4 h-4 text-ink-muted' : 'w-[22px] h-[22px] text-accent'} flex-shrink-0`} strokeWidth={q ? 1.75 : 2} />
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder={q ? 'Artist, venue, city or date' : 'Search for your show'}
+              aria-label="Search for a show by artist, venue, city or date"
+              className={`flex-1 min-w-0 bg-transparent text-ink placeholder:text-ink-faint focus:outline-none ${q ? 'text-sm' : 'text-[18px]'}`}
+            />
+          </label>
+          {!q && (
+            <p className="pt-2.5 text-[13px] leading-snug text-ink-muted">
+              Artist, venue, city or date. Tap a result and you&apos;re logging.
+            </p>
+          )}
+        </div>
       </div>
 
       {!q ? (
-        <div className="px-5 pt-3 space-y-2.5">
-          <div className="flex items-center gap-3 rounded-card border-1.5 border-accent bg-accent/5 px-3.5 py-3">
-            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
-              <ImagePlus className="w-4 h-4" strokeWidth={2} />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-[15px] font-bold leading-tight">Find shows in your photos</p>
-              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Matched by where and when</p>
-            </div>
+        <div className="px-5 pt-3.5">
+          <div className="flex items-center gap-3 pb-3">
+            <span className="h-px flex-1 bg-ink/15" />
+            <span className="font-mono text-[11px] font-bold uppercase tracking-label text-ink-faint">or</span>
+            <span className="h-px flex-1 bg-ink/15" />
           </div>
-          <button
-            type="button"
-            onClick={onAdd}
-            className="w-full flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 text-left"
-          >
-            <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
-              <Plus className="w-4 h-4" strokeWidth={2} />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-[15px] font-bold leading-tight">Add a show yourself</p>
-              <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">House shows, local bills, anything</p>
+          <div className="space-y-2">
+            <div className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3">
+              <ImagePlus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
+              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Find shows in your photos</span>
+              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
             </div>
-          </button>
+            <button
+              type="button"
+              onClick={onAdd}
+              className="w-full flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 text-left"
+            >
+              <Plus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
+              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Add a show yourself</span>
+              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
+            </button>
+          </div>
         </div>
       ) : (
         <>
