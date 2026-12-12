@@ -7,7 +7,9 @@ import { useAuth } from '@/components/AuthProvider'
 import { PersonRow, type Person } from '@/components/PeopleList'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { ArtistPhoto, EmptyState, ErrorNote, Label, Place, inputBox } from '@/components/ui'
+import { NearGroups } from '@/components/NearGroups'
 import { createClient } from '@/lib/supabase/client'
+import { useWhereIAm } from '@/lib/useWhereIAm'
 import { artistHref, venueHref } from '@/lib/showLinks'
 import { useShowSaving } from '@/lib/useShowSaving'
 import { TextReminderNote } from '@/components/TextReminderNote'
@@ -19,7 +21,8 @@ import type { ShowRating } from '@/lib/showRatings'
 // (/artist/<id>). An artist or venue opens its own page of every show
 // (/artists, /venues); a show that's happened can be logged from here and one
 // that hasn't can be saved, so the dock's Log button isn't the only way to
-// either.
+// either. Where location has already been shared (never asked for here), the
+// shows near you lead Coming up and Past shows.
 
 export const FEED_SEARCH_MIN = 2
 const SEARCH_DEBOUNCE_MS = 300
@@ -79,6 +82,7 @@ export function FeedSearchResults({ query }: { query: string }) {
   const { user } = useAuth()
   const startLogging = useStartLogging()
   const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving()
+  const where = useWhereIAm()
 
   const trimmed = query.trim()
   const [results, setResults] = useState<Results | null>(null)
@@ -90,7 +94,7 @@ export function FeedSearchResults({ query }: { query: string }) {
 
   useEffect(() => {
     latest.current = trimmed
-    if (trimmed.length < FEED_SEARCH_MIN) return
+    if (trimmed.length < FEED_SEARCH_MIN || !where.ready) return
 
     const controller = new AbortController()
     const timeoutId = setTimeout(async () => {
@@ -103,9 +107,16 @@ export function FeedSearchResults({ query }: { query: string }) {
         .limit(PEOPLE_LIMIT)
       if (user) peopleQuery = peopleQuery.neq('id', user.id)
 
+      const searchParams = new URLSearchParams({ q: trimmed })
+      if (where.lat != null && where.lng != null) {
+        searchParams.set('lat', String(where.lat))
+        searchParams.set('lng', String(where.lng))
+        searchParams.set('radius', String(where.radiusMiles))
+      }
+
       try {
         const [res, peopleRes] = await Promise.all([
-          fetch(`/api/search?${new URLSearchParams({ q: trimmed }).toString()}`, { signal: controller.signal }),
+          fetch(`/api/search?${searchParams.toString()}`, { signal: controller.signal }),
           people.length >= FEED_SEARCH_MIN ? peopleQuery : Promise.resolve({ data: [], error: null }),
         ])
         if (!res.ok) throw new Error(`search failed: ${res.status}`)
@@ -132,7 +143,7 @@ export function FeedSearchResults({ query }: { query: string }) {
     }, SEARCH_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [trimmed, user?.id])
+  }, [trimmed, user?.id, where.ready, where.lat, where.lng, where.radiusMiles])
 
   const settled = answered === trimmed
   const empty = results != null && results.reviewed.length === 0 && results.artists.length === 0 && results.venues.length === 0
@@ -160,23 +171,31 @@ export function FeedSearchResults({ query }: { query: string }) {
           <NameMatchSections artists={results.artists} venues={results.venues} />
 
           {results.upcoming.length > 0 && (
-            <section>
-              <Label className="mb-2">Coming up</Label>
-              <UpcomingShowRows
+            <div>
+              <NearGroups
                 shows={results.upcoming}
-                savedIds={savedIds}
-                onToggleSave={toggleSave}
-                hrefOf={show => artistHref(show.artist)}
+                label="Coming up"
+                nearLabel={where.nearLabel}
+                render={list => (
+                  <UpcomingShowRows
+                    shows={list}
+                    savedIds={savedIds}
+                    onToggleSave={toggleSave}
+                    hrefOf={show => artistHref(show.artist)}
+                  />
+                )}
               />
               <TextReminderNote className="mt-2" />
-            </section>
+            </div>
           )}
 
           {results.past.length > 0 && (
-            <section>
-              <Label className="mb-2">Past shows</Label>
-              <PastShowRows shows={results.past} onLog={startLogging} ratings={results.ratings} />
-            </section>
+            <NearGroups
+              shows={results.past}
+              label="Past shows"
+              nearLabel={where.nearLabel}
+              render={list => <PastShowRows shows={list} onLog={startLogging} ratings={results.ratings} />}
+            />
           )}
 
           {results.people.length > 0 && (
