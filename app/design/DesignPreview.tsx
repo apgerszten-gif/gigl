@@ -497,10 +497,7 @@ function UpcomingScreen({ onProfile }: { onProfile: () => void }) {
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
-        <div className="min-w-0">
-          <Label>San Francisco, CA</Label>
-          <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">What&apos;s on<span className="text-accent">?</span></h1>
-        </div>
+        <Logo />
       </DemoHeader>
 
       <div className="px-5 pt-3 space-y-2.5">
