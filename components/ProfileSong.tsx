@@ -10,7 +10,9 @@ import { fieldInput, inputBox } from '@/components/ui'
 // The slim strip at the foot of a profile card: cover, title, artist, and a
 // tap-to-play 30-second preview (never autoplays). On your own profile
 // (`userId`) it has a pencil, and an "Add a profile song" row while empty.
-export function ProfileSongStrip({ song: initial, userId }: { song: ProfileSong | null; userId?: string }) {
+// `compact` is the small version that sits beside "Edit profile" in the header:
+// play button, title and pencil only, no rule above it.
+export function ProfileSongStrip({ song: initial, userId, compact = false }: { song: ProfileSong | null; userId?: string; compact?: boolean }) {
   const [song, setSong] = useState(initial)
   const [playing, setPlaying] = useState(false)
   const [picking, setPicking] = useState(false)
@@ -39,7 +41,23 @@ export function ProfileSongStrip({ song: initial, userId }: { song: ProfileSong 
 
   return (
     <>
-      {song ? (
+      {song && compact ? (
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <button type="button" onClick={toggle} aria-label={playing ? 'Pause preview' : 'Play 30-second preview'}
+            className="w-7 h-7 flex-shrink-0 rounded-full bg-accent text-cream flex items-center justify-center">
+            {playing ? <Pause className="w-3 h-3" fill="currentColor" strokeWidth={0} /> : <Play className="w-3 h-3 ml-0.5" fill="currentColor" strokeWidth={0} />}
+          </button>
+          <p className="flex-1 min-w-0 truncate text-[12px] leading-tight">
+            <span className="font-semibold">{song.title}</span>
+            <span className="text-ink-muted"> · {song.artist}</span>
+          </p>
+          {userId && (
+            <button type="button" onClick={() => setPicking(true)} aria-label="Change profile song" className="p-1 text-ink-faint">
+              <Pencil className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      ) : song ? (
         <div className="flex items-center gap-2.5 border-t border-ink/10 pt-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {song.cover ? <img src={song.cover} alt="" className="w-8 h-8 rounded flex-shrink-0" /> : <Music2 className="w-8 h-8 p-1.5 text-ink-faint" />}
@@ -57,6 +75,11 @@ export function ProfileSongStrip({ song: initial, userId }: { song: ProfileSong 
             </button>
           )}
         </div>
+      ) : compact ? (
+        <button type="button" onClick={() => setPicking(true)}
+          className="flex min-w-0 flex-1 items-center gap-1 text-[12px] font-semibold text-accent">
+          <Plus className="w-3.5 h-3.5 flex-shrink-0" strokeWidth={2.5} /> <span className="truncate">Add a song</span>
+        </button>
       ) : (
         <button type="button" onClick={() => setPicking(true)}
           className="flex w-full items-center gap-2 border-t border-ink/10 pt-3 text-[13px] font-semibold text-accent">
@@ -112,7 +135,7 @@ function SongPicker({ current, onPick, onClose }: { current: ProfileSong | null;
 
 // Your own strip: reads your song itself (its own query, so a profiles table
 // without the column can't break You), then shows it with the pencil.
-export function MyProfileSong({ userId }: { userId: string }) {
+export function MyProfileSong({ userId, compact = false }: { userId: string; compact?: boolean }) {
   const [song, setSong] = useState<ProfileSong | null | undefined>(undefined)
   useEffect(() => {
     let live = true
@@ -120,5 +143,5 @@ export function MyProfileSong({ userId }: { userId: string }) {
       .then(({ data, error }) => { if (live) setSong(error ? null : parseSong((data as { song?: unknown } | null)?.song)) })
     return () => { live = false }
   }, [userId])
-  return song === undefined ? null : <ProfileSongStrip song={song} userId={userId} />
+  return song === undefined ? null : <ProfileSongStrip song={song} userId={userId} compact={compact} />
 }
