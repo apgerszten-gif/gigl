@@ -19,7 +19,7 @@ import { fetchTicketUrls } from '@/lib/ticketLinks'
 
 // "Going to" on a public profile (/u/<name>): the upcoming shows its owner has
 // saved (lib/publicSavedShows.ts). The soonest three show; the rest sit behind
-// "Show all". Nothing at all when there are none.
+// "Show all", and "Hide" at the top right tucks the list away. Nothing at all when there are none.
 //
 // Each show has a crew (lib/crews.ts): the people going who follow each other
 // with the owner. Someone who follows the owner and is followed back can tap
@@ -50,6 +50,7 @@ export function PublicSavedShows({ shows, crews: firstCrews, profileId }: {
   const [today, setToday]       = useState<string | null>(null)
   const [tickets, setTickets]   = useState<Record<string, string>>({})
   const [expanded, setExpanded] = useState(false)
+  const [hidden, setHidden]     = useState(false)
   const [crews, setCrews]       = useState(firstCrews)
   // Whether the viewer and the owner follow each other, and which shows the
   // viewer already has saved.
@@ -111,8 +112,18 @@ export function PublicSavedShows({ shows, crews: firstCrews, profileId }: {
 
   return (
     <section className="space-y-3">
-      <Label>Going to</Label>
-      <Card className="overflow-hidden">
+      <div className="flex items-center justify-between">
+        <Label>Going to</Label>
+        <button
+          type="button"
+          onClick={() => setHidden(h => !h)}
+          aria-expanded={!hidden}
+          className="text-[10px] font-semibold uppercase tracking-label text-ink-faint hover:text-accent"
+        >
+          {hidden ? 'Show' : 'Hide'}
+        </button>
+      </div>
+      {!hidden && <Card className="overflow-hidden">
         {visible.map((show, i) => {
           const crew = crews[show.show_id] ?? []
           return (
@@ -168,9 +179,9 @@ export function PublicSavedShows({ shows, crews: firstCrews, profileId }: {
             </div>
           )
         })}
-      </Card>
+      </Card>}
 
-      {coming.length > PREVIEW && (
+      {!hidden && coming.length > PREVIEW && (
         <button
           type="button"
           onClick={() => setExpanded(open => !open)}
