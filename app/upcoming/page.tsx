@@ -6,6 +6,7 @@ import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
 import { placeName } from '@/components/CityPicker'
 import { FEED_SEARCH_MIN, FeedSearchBar } from '@/components/FeedSearch'
+import { Logo } from '@/components/Logo'
 import { UpcomingSearchResults } from '@/components/UpcomingSearch'
 import { AppliedLine, PromptButton } from '@/components/PromptButton'
 import { RANGES, UpcomingFilters, type RangeId } from '@/components/UpcomingFilters'
@@ -124,7 +125,6 @@ export default function UpcomingPage() {
   const lat = centre ? centre.lat.toFixed(COORD_PRECISION) : null
   const lng = centre ? centre.lng.toFixed(COORD_PRECISION) : null
   const radius = nearby.radiusMiles
-  const where = searchCity.city ? placeName(searchCity.city) : centre ? 'Near you' : 'Everywhere'
 
   // A primitive the effect below can depend on, so a re-render with the same
   // follows doesn't refetch.
@@ -239,7 +239,7 @@ export default function UpcomingPage() {
   const today = localIso(new Date())
   const tomorrow = localIso(addDays(new Date(), 1))
   const rangeLabel = RANGES.find(r => r.id === range)!.label.toLowerCase()
-  const placeWords = searchCity.city ? `in ${where}` : centre ? 'near you' : ''
+  const placeWords = searchCity.city ? `in ${placeName(searchCity.city)}` : centre ? 'near you' : ''
   const whenWords = range === 'tonight' ? 'tonight' : range === 'weekend' ? 'this weekend' : `in the ${rangeLabel}`
   const genreWords = genres.length ? `for ${genres.map(genreLabel).join(', ')}` : ''
 
@@ -275,13 +275,10 @@ export default function UpcomingPage() {
 
   return (
     <div className="min-h-full bg-paper text-ink pb-6">
+      {/* The same header as Feed and Rankings: the dock already says this is
+          Upcoming, and the line under the search box names the place. */}
       <AppHeader>
-        <div className="min-w-0">
-          <Label>{where}</Label>
-          <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">
-            What&apos;s on<span className="text-accent">?</span>
-          </h1>
-        </div>
+        <Logo href="/feed" />
       </AppHeader>
 
       <div className="px-5 pt-3 space-y-2.5">
