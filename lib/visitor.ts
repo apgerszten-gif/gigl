@@ -20,7 +20,7 @@ export function isQrSource(source: string | null | undefined): boolean {
 }
 // What the admin page's QR section calls each code.
 export const QR_CODE_NAMES: Record<QrSource, string> = {
-  qr:  'Original code',
+  qr:  'Stickers',
   tee: 'T-shirts',
   car: 'Car cards',
 }
