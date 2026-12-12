@@ -59,7 +59,7 @@ export function EmailAuthPage() {
     setLoading(false)
     const hasFestival = typeof window !== 'undefined' && localStorage.getItem(LOCAL_STORAGE_KEY)
     // Someone who hasn't picked a show yet goes to the picker, to log one.
-    router.push(hasFestival ? '/feed' : '/select-festival')
+    router.push(hasFestival ? '/feed' : '/log')
   }
 
   function switchMode(next: Mode) {
