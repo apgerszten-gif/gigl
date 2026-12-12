@@ -476,7 +476,10 @@ export async function searchArtists(keyword: string, limit: number): Promise<Art
     artist.imageUrl ??= imageUrl
     found.set(key, artist)
   }
-  for (const row of catalogue.data ?? []) add(row.artist, row.id, row.image_url)
+  // The read is a plain substring match; keep the rows where the words start a
+  // name and are about the artist itself, not a tribute to them (nameTermsMatch).
+  const typed = parseTerms(trimmed)
+  for (const row of catalogue.data ?? []) if (nameTermsMatch({ artist: row.artist }, typed)) add(row.artist, row.id, row.image_url)
   for (const row of logged.data ?? []) add(row.artist_name, row.artist_id, null)
 
   // The most-streamed artists and the big festivals' lineups are always an option, touring or not (see
