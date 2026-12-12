@@ -12,24 +12,45 @@ import { artistHref } from '@/lib/showLinks'
 // page at a time. Like the Feed's, it looks everywhere: the place and date
 // filters step aside while it's on, because a search is "when are they next
 // playing", wherever that is.
+//
+// With a place to go by (location shared, or a city picked), the shows within
+// the radius come first whatever their date, then the artist and venue
+// matches, then every other show: "is he playing near me" comes before "when
+// is he next playing anywhere".
 
 const SEARCH_DEBOUNCE_MS = 300
+
+// Shows near you listed before "Show all".
+const NEAR_FIRST = 3
 
 interface Results {
   artists: ArtistMatch[]
   venues:  VenueMatch[]
+  near:    ListedShow[]
   shows:   ListedShow[]
   next:    number | null
 }
 
-function showsUrl(query: string, offset = 0): string {
+function showsUrl(query: string, offset = 0, near?: SearchCentre): string {
   const params = new URLSearchParams({ when: 'upcoming', q: query })
+  if (near) {
+    params.set('lat', near.lat)
+    params.set('lng', near.lng)
+    params.set('radius', String(near.radius))
+  }
   if (offset) params.set('offset', String(offset))
   return `/api/shows/search?${params.toString()}`
 }
 
-export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }: {
+// The point and radius the near-you group is worked out from. Coordinates are
+// rounded strings (about a kilometre), as on the page's own list.
+export interface SearchCentre { lat: string; lng: string; radius: number }
+
+export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onToggleSave, onShare }: {
   query:        string
+  centre:       SearchCentre | null
+  // "you" for a shared location, or the picked city's name.
+  placeLabel:   string
   savedIds:     Set<string>
   onToggleSave: (show: ListedShow) => void
   onShare:      (show: ListedShow) => void
@@ -41,27 +62,41 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
   const [answered, setAnswered]       = useState<string | null>(null)
   const [failed, setFailed]           = useState(false)
   const [moreLoading, setMoreLoading] = useState(false)
+  const [allNear, setAllNear]         = useState(false)
   const latest = useRef(trimmed)
+  const centreKey = centre ? `${centre.lat}|${centre.lng}|${centre.radius}` : ''
 
   useEffect(() => {
     latest.current = trimmed
     setMoreLoading(false)
+    setAllNear(false)
     if (trimmed.length < FEED_SEARCH_MIN) return
 
     const controller = new AbortController()
     const timeoutId = setTimeout(async () => {
       try {
-        const [namesRes, showsRes] = await Promise.all([
+        // The near-you request is a bonus: if it fails the search still
+        // answers, just without that group.
+        const nearRequest = centre
+          ? fetch(showsUrl(trimmed, 0, centre), { signal: controller.signal })
+              .then(res => (res.ok ? res.json() : null))
+              .catch(err => { if ((err as Error).name === 'AbortError') throw err; return null })
+          : Promise.resolve(null)
+        const [namesRes, showsRes, nearData] = await Promise.all([
           fetch(`/api/search?${new URLSearchParams({ q: trimmed, only: 'names' }).toString()}`, { signal: controller.signal }),
           fetch(showsUrl(trimmed), { signal: controller.signal }),
+          nearRequest,
         ])
         if (!namesRes.ok || !showsRes.ok) throw new Error(`search failed: ${namesRes.status} / ${showsRes.status}`)
         const [names, shows] = await Promise.all([namesRes.json(), showsRes.json()])
         if (latest.current !== trimmed) return
+        const near: ListedShow[] = nearData?.shows ?? []
+        const nearIds = new Set(near.map(s => s.id))
         setResults({
           artists: names.artists ?? [],
           venues:  names.venues ?? [],
-          shows:   shows.shows ?? [],
+          near,
+          shows:   (shows.shows ?? []).filter((s: ListedShow) => !nearIds.has(s.id)),
           next:    shows.next ?? null,
         })
         setAnswered(trimmed)
@@ -75,7 +110,7 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
     }, SEARCH_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [trimmed])
+  }, [trimmed, centreKey])
 
   async function loadMore() {
     if (!results || results.next == null || moreLoading) return
@@ -87,7 +122,7 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
       if (latest.current !== forQuery || !data) return
       setResults(shown => {
         if (!shown) return shown
-        const ids = new Set(shown.shows.map(s => s.id))
+        const ids = new Set([...shown.shows, ...shown.near].map(s => s.id))
         return { ...shown, shows: [...shown.shows, ...(data.shows ?? []).filter((s: ListedShow) => !ids.has(s.id))], next: data.next ?? null }
       })
     } catch (err) {
@@ -98,7 +133,7 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
   }
 
   const settled = answered === trimmed
-  const empty = results != null && results.artists.length === 0 && results.venues.length === 0 && results.shows.length === 0
+  const empty = results != null && results.artists.length === 0 && results.venues.length === 0 && results.near.length === 0 && results.shows.length === 0
 
   return (
     <main className="px-5 pt-4 space-y-5">
@@ -110,11 +145,33 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
         <EmptyState>Nothing coming up on Gigl matches &ldquo;{trimmed}&rdquo;.</EmptyState>
       ) : (
         <div className={`space-y-5 transition-opacity ${settled ? '' : 'opacity-60'}`}>
+          {results.near.length > 0 && (
+            <section>
+              <Label className="mb-2">Near {placeLabel} · {centre?.radius} mi</Label>
+              <UpcomingShowRows
+                shows={allNear ? results.near : results.near.slice(0, NEAR_FIRST)}
+                savedIds={savedIds}
+                onToggleSave={onToggleSave}
+                onShare={onShare}
+                hrefOf={show => artistHref(show.artist)}
+              />
+              {results.near.length > NEAR_FIRST && (
+                <button
+                  type="button"
+                  onClick={() => setAllNear(all => !all)}
+                  className={`${btnSecondary} w-full py-2.5 text-[11px] mt-3`}
+                >
+                  {allNear ? 'Show fewer' : `Show all ${results.near.length} near you`}
+                </button>
+              )}
+            </section>
+          )}
+
           <NameMatchSections artists={results.artists} venues={results.venues} />
 
           {results.shows.length > 0 && (
             <section>
-              <Label className="mb-2">Coming up</Label>
+              <Label className="mb-2">{results.near.length > 0 ? 'All other shows' : 'Coming up'}</Label>
               <UpcomingShowRows
                 shows={results.shows}
                 savedIds={savedIds}
