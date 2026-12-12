@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { suggestValues, type SuggestField } from '@/lib/shows/repository'
+import { readNearby } from '@/lib/shows/nearby'
 
 // GET /api/shows/suggest?field=artist|venue|city&q=turn
+// Optional `lat` and `lng` (what the person already shared, never stored)
+// put the venues and cities nearest to them first.
 //
 // Values already in the catalogue, for the add-a-show form. Replaces the
 // artist-only /api/artists/search: venues and cities fragment on spelling
@@ -31,7 +34,8 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const suggestions = await suggestValues(field, q)
+    const nearby = readNearby(req.nextUrl.searchParams)
+    const suggestions = await suggestValues(field, q, undefined, nearby?.centre ?? null)
     return NextResponse.json({ suggestions })
   } catch (err) {
     console.error('shows/suggest failed:', err)
