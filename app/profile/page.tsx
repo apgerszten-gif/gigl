@@ -438,9 +438,13 @@ export default function ProfilePage() {
             <div className="flex-1 min-w-0">
               <h1 className="font-display text-xl font-bold tracking-tight leading-tight line-clamp-2 break-words">{profile?.display_name}</h1>
               <p className="text-xs text-ink-muted">@{profile?.username}</p>
-              <button type="button" onClick={() => setManage(m => !m)} aria-expanded={manage} className="mt-1 text-[11px] text-ink-faint underline underline-offset-[3px]">
-                {manage ? 'Done' : 'Edit profile'}
-              </button>
+              {/* Edit profile, with your profile song beside it. */}
+              <div className="mt-1 flex items-center gap-3">
+                <button type="button" onClick={() => setManage(m => !m)} aria-expanded={manage} className="flex-shrink-0 text-[11px] text-ink-faint underline underline-offset-[3px]">
+                  {manage ? 'Done' : 'Edit profile'}
+                </button>
+                {user && <MyProfileSong userId={user.id} compact />}
+              </div>
               {manage && (
                 <div className="mt-1 flex flex-col items-start gap-0.5">
                   {profile?.avatar_url ? (
@@ -510,7 +514,6 @@ export default function ProfilePage() {
           )}
 
           <UserSearch />
-          {user && <MyProfileSong userId={user.id} />}
         </Card>
 
         <WrappedWelcome />
