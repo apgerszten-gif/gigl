@@ -199,6 +199,9 @@ function LogShowInner() {
   const [logged, setLogged]           = useState<{ username: string | null; score: number } | null>(null)
   const [sharing, setSharing]         = useState(false)
   const leave = useCallback(() => router.push('/feed'), [router])
+  // Straight back to the Log tab's search, for a night or a festival with
+  // more than one set to log.
+  const logAnother = useCallback(() => router.push('/select-festival'), [router])
   const [signUpOpen, setSignUpOpen]     = useState(false)
 
   // The first-run tour (lib/firstRun.ts) picks up here, after its silence on
@@ -752,6 +755,9 @@ function LogShowInner() {
                 Text to friends
               </button>
             )}
+            <button type="button" onClick={logAnother} className={`${btnSecondary} w-full py-3 text-[11px]`}>
+              <Plus className="w-3.5 h-3.5" strokeWidth={2.5} /> Log another show
+            </button>
             <button type="button" onClick={leave} className={`${btnSecondary} w-full py-3 text-[11px]`}>Back to feed</button>
           </div>
         </Sheet>
