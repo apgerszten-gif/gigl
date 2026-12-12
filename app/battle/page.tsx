@@ -139,7 +139,7 @@ function BattleInner() {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <BackHeader title={<Logo />} onBack={() => router.push('/feed')} />
+      <BackHeader title={<Logo href="/feed" />} onBack={() => router.push('/feed')} />
 
       <div className="px-5 pt-6 pb-10">
         {/* Progress dots */}
