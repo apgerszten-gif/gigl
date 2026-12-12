@@ -1,17 +1,21 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FEED_SEARCH_MIN, NameMatchSections, type ArtistMatch, type VenueMatch } from '@/components/FeedSearch'
 import { ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
-import { EmptyState, Label, btnSecondary } from '@/components/ui'
+import { EmptyState, btnSecondary } from '@/components/ui'
+import { NearGroups } from '@/components/NearGroups'
 import { artistHref } from '@/lib/showLinks'
+import { useWhereIAm } from '@/lib/useWhereIAm'
 
 // The Upcoming tab's search, laid out like the Feed's (components/FeedSearch.tsx):
 // Artists and Venues first, each opening its page of shows (where Follow is),
 // then every upcoming show whose artist or venue matches, soonest first, a
 // page at a time. Like the Feed's, it looks everywhere: the place and date
 // filters step aside while it's on, because a search is "when are they next
-// playing", wherever that is.
+// playing", wherever that is. Where location has already been shared (never
+// asked for here), the shows near you lead the list, then the rest, soonest
+// first.
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -19,12 +23,20 @@ interface Results {
   artists: ArtistMatch[]
   venues:  VenueMatch[]
   shows:   ListedShow[]
+  // The shows inside the radius, each with its distance. They also appear in
+  // `shows` (the paged everywhere list); the display lists them once, first.
+  near:    ListedShow[]
   next:    number | null
 }
 
-function showsUrl(query: string, offset = 0): string {
+function showsUrl(query: string, offset = 0, near?: { lat: number; lng: number; radiusMiles: number }): string {
   const params = new URLSearchParams({ when: 'upcoming', q: query })
   if (offset) params.set('offset', String(offset))
+  if (near) {
+    params.set('lat', String(near.lat))
+    params.set('lng', String(near.lng))
+    params.set('radius', String(near.radiusMiles))
+  }
   return `/api/shows/search?${params.toString()}`
 }
 
@@ -42,26 +54,37 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
   const [failed, setFailed]           = useState(false)
   const [moreLoading, setMoreLoading] = useState(false)
   const latest = useRef(trimmed)
+  const where = useWhereIAm()
 
   useEffect(() => {
     latest.current = trimmed
     setMoreLoading(false)
-    if (trimmed.length < FEED_SEARCH_MIN) return
+    if (trimmed.length < FEED_SEARCH_MIN || !where.ready) return
 
     const controller = new AbortController()
     const timeoutId = setTimeout(async () => {
       try {
-        const [namesRes, showsRes] = await Promise.all([
+        const nearRequest = where.lat != null && where.lng != null
+          ? { lat: where.lat, lng: where.lng, radiusMiles: where.radiusMiles }
+          : null
+        const [namesRes, showsRes, nearRes] = await Promise.all([
           fetch(`/api/search?${new URLSearchParams({ q: trimmed, only: 'names' }).toString()}`, { signal: controller.signal }),
           fetch(showsUrl(trimmed), { signal: controller.signal }),
+          nearRequest ? fetch(showsUrl(trimmed, 0, nearRequest), { signal: controller.signal }) : Promise.resolve(null),
         ])
         if (!namesRes.ok || !showsRes.ok) throw new Error(`search failed: ${namesRes.status} / ${showsRes.status}`)
-        const [names, shows] = await Promise.all([namesRes.json(), showsRes.json()])
+        const [names, shows, nearShows] = await Promise.all([
+          namesRes.json(),
+          showsRes.json(),
+          // The near read is a bonus: if it fails the list is just in date order.
+          nearRes?.ok ? nearRes.json() : Promise.resolve(null),
+        ])
         if (latest.current !== trimmed) return
         setResults({
           artists: names.artists ?? [],
           venues:  names.venues ?? [],
           shows:   shows.shows ?? [],
+          near:    nearShows?.shows ?? [],
           next:    shows.next ?? null,
         })
         setAnswered(trimmed)
@@ -75,7 +98,7 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
     }, SEARCH_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [trimmed])
+  }, [trimmed, where.ready, where.lat, where.lng, where.radiusMiles])
 
   async function loadMore() {
     if (!results || results.next == null || moreLoading) return
@@ -97,8 +120,16 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
     }
   }
 
+  // Near ones first, then the rest of the paged list without them. Each
+  // near row's `distanceMiles` is what NearGroups splits on.
+  const ordered = useMemo(() => {
+    if (!results) return []
+    const nearIds = new Set(results.near.map(s => s.id))
+    return [...results.near, ...results.shows.filter(s => !nearIds.has(s.id))]
+  }, [results])
+
   const settled = answered === trimmed
-  const empty = results != null && results.artists.length === 0 && results.venues.length === 0 && results.shows.length === 0
+  const empty = results != null && results.artists.length === 0 && results.venues.length === 0 && ordered.length === 0
 
   return (
     <main className="px-5 pt-4 space-y-5">
@@ -112,17 +143,21 @@ export function UpcomingSearchResults({ query, savedIds, onToggleSave, onShare }
         <div className={`space-y-5 transition-opacity ${settled ? '' : 'opacity-60'}`}>
           <NameMatchSections artists={results.artists} venues={results.venues} />
 
-          {results.shows.length > 0 && (
-            <section>
-              <Label className="mb-2">Coming up</Label>
-              <UpcomingShowRows
-                shows={results.shows}
-                savedIds={savedIds}
-                onToggleSave={onToggleSave}
-                onShare={onShare}
-                hrefOf={show => artistHref(show.artist)}
-              />
-            </section>
+          {ordered.length > 0 && (
+            <NearGroups
+              shows={ordered}
+              label="Coming up"
+              nearLabel={where.nearLabel}
+              render={list => (
+                <UpcomingShowRows
+                  shows={list}
+                  savedIds={savedIds}
+                  onToggleSave={onToggleSave}
+                  onShare={onShare}
+                  hrefOf={show => artistHref(show.artist)}
+                />
+              )}
+            />
           )}
 
           {settled && results.next != null && (
