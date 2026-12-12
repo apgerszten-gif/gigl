@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { setActiveShow } from '@/lib/activeShow'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/components/AuthProvider'
 import { SuggestField } from '@/components/SuggestField'
+import { useWhereIAm } from '@/lib/useWhereIAm'
 import { BackHeader, ErrorNote, Field, btnPrimary, btnSecondary, fieldInput } from '@/components/ui'
 
 interface Show {
@@ -33,6 +34,11 @@ interface Show {
 // accepting a new one; see components/SuggestField.tsx. None of them ever
 // blocks a new value, because a band or a basement nobody has logged yet is
 // exactly what this page is for.
+//
+// Where someone has already shared their location (or picked a city on
+// Upcoming), the City field starts as theirs and venue and city suggestions
+// lead with the nearest. It never asks for location itself, and a city typed
+// over it stays.
 export default function AddShowPage() {
   const router   = useRouter()
   const supabase = createClient()
@@ -43,6 +49,12 @@ export default function AddShowPage() {
   const [city, setCity]     = useState('')
   const [date, setDate]     = useState('')
 
+  // The City field starts from where the person is. `cityTouched` keeps a
+  // late answer from overwriting something they've already typed or cleared.
+  const where = useWhereIAm()
+  const cityTouched = useRef(false)
+  const [startedWith, setStartedWith] = useState<string | null>(null)
+
   const [submitting, setSubmitting]   = useState(false)
   const [error, setError]             = useState<string | null>(null)
   const [duplicate, setDuplicate]     = useState<Show | null>(null)
@@ -50,6 +62,29 @@ export default function AddShowPage() {
   useEffect(() => {
     if (!authLoading && !user) router.replace('/auth')
   }, [authLoading, user, router])
+
+  useEffect(() => {
+    if (!where.ready || startedWith != null || cityTouched.current) return
+    if (where.city) {
+      const place = `${where.city.city}, ${where.city.state}`
+      setCity(place)
+      setStartedWith(place)
+      return
+    }
+    if (where.lat == null || where.lng == null) return
+    const controller = new AbortController()
+    fetch(`/api/shows/place?lat=${where.lat}&lng=${where.lng}`, { signal: controller.signal })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (cityTouched.current || typeof data?.place !== 'string') return
+        setCity(data.place)
+        setStartedWith(data.place)
+      })
+      .catch(() => { /* a head start only; the field stays empty */ })
+    return () => controller.abort()
+  }, [where.ready, where.city, where.lat, where.lng, startedWith])
+
+  const near = where.lat != null && where.lng != null ? { lat: where.lat, lng: where.lng } : null
 
   // Today in UTC, matching the server's bound in /api/shows/submit. Anything
   // later is a mistake - almost always a mistyped year - because a show you
@@ -131,15 +166,17 @@ export default function AddShowPage() {
           placeholder="Bottom of the Hill"
           value={venue}
           onChange={setVenue}
+          near={near}
         />
 
         <SuggestField
           field="city"
           label="City"
-          hint="optional"
+          hint={startedWith != null && city === startedWith ? 'near you, change it if not' : 'optional'}
           placeholder="San Francisco, CA"
           value={city}
-          onChange={setCity}
+          onChange={value => { cityTouched.current = true; setCity(value) }}
+          near={near}
         />
 
         {error && <ErrorNote>{error}</ErrorNote>}
