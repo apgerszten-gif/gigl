@@ -388,7 +388,7 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
       </div>
 
       <div className="px-5 pt-3">
-        <div className={q ? '' : 'rounded-card border-1.5 border-accent bg-cream shadow-riso p-3.5'}>
+        <div className={q ? '' : 'rounded-card border-1.5 border-[#ffab6a] bg-cream shadow-[0_0_5px_rgba(255,150,70,.7),0_0_12px_rgba(255,120,40,.5),0_0_26px_rgba(255,100,30,.3)] p-3.5'}>
           {!q && <Label tone="accent" className="pb-2.5">The quickest way in</Label>}
           <label className={`flex items-center gap-3 rounded-card border border-ink bg-paper px-3.5 focus-within:ring-2 focus-within:ring-accent/40 ${q ? 'py-2.5' : 'py-4'}`}>
             <Search className={`${q ? 'w-4 h-4 text-ink-muted' : 'w-[22px] h-[22px] text-accent'} flex-shrink-0`} strokeWidth={q ? 1.75 : 2} />
