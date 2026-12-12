@@ -68,7 +68,7 @@ export function windowStartIso(): string {
   return isoDay(start)
 }
 
-// How far ahead the Upcoming list on /select-festival reaches. Ticketmaster has
+// How far ahead the Upcoming list on /log reaches. Ticketmaster has
 // placeholder dates years out (the catalogue's latest is 2039), and nobody is
 // planning that far ahead.
 export const UPCOMING_WINDOW_DAYS = 365
