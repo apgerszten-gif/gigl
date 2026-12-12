@@ -47,10 +47,10 @@ export function ProfileSongStrip({ song: initial, userId, compact = false }: { s
             className="w-7 h-7 flex-shrink-0 rounded-full bg-accent text-cream flex items-center justify-center">
             {playing ? <Pause className="w-3 h-3" fill="currentColor" strokeWidth={0} /> : <Play className="w-3 h-3 ml-0.5" fill="currentColor" strokeWidth={0} />}
           </button>
-          <p className="flex-1 min-w-0 truncate text-[12px] leading-tight">
-            <span className="font-semibold">{song.title}</span>
-            <span className="text-ink-muted"> · {song.artist}</span>
-          </p>
+          <div className="flex-1 min-w-0 text-right leading-tight">
+            <p className="truncate text-[12px] font-semibold">{song.title}</p>
+            <p className="truncate text-[11px] text-ink-muted">{song.artist}</p>
+          </div>
           {userId && (
             <button type="button" onClick={() => setPicking(true)} aria-label="Change profile song" className="p-1 text-ink-faint">
               <Pencil className="w-3 h-3" />
