@@ -7,16 +7,22 @@ import { PersonRow, type Person } from '@/components/PeopleList'
 import { EmptyState, LoadingLabel } from '@/components/ui'
 import { createClient } from '@/lib/supabase/client'
 
-// Who liked a log: opened by tapping the number beside a card's heart. Read
-// fresh on open, so a like made this visit is in it.
-export function LikersSheet({ loggedShowId, onClose }: { loggedShowId: string; onClose: () => void }) {
+// Who liked a log, or one comment on it: opened by tapping the number beside
+// a heart. Read fresh on open, so a like made this visit is in it.
+export function LikersSheet({ loggedShowId, commentId, onClose }: {
+  loggedShowId?: string
+  commentId?:    string
+  onClose:       () => void
+}) {
   const [people, setPeople] = useState<Person[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
     const supabase = createClient()
     ;(async () => {
-      const { data: likes } = await supabase.from('show_likes').select('user_id').eq('logged_show_id', loggedShowId)
+      const { data: likes } = commentId
+        ? await supabase.from('comment_likes').select('user_id').eq('comment_id', commentId)
+        : await supabase.from('show_likes').select('user_id').eq('logged_show_id', loggedShowId ?? '')
       const ids = (likes ?? []).map(l => l.user_id as string)
       const { data: profiles } = ids.length > 0
         ? await supabase.from('profiles').select('id, username, display_name, avatar_url').in('id', ids)
@@ -30,7 +36,7 @@ export function LikersSheet({ loggedShowId, onClose }: { loggedShowId: string; o
       }))
     })()
     return () => { cancelled = true }
-  }, [loggedShowId])
+  }, [loggedShowId, commentId])
 
   return createPortal(
     <Sheet title="Liked by" onClose={onClose}>
