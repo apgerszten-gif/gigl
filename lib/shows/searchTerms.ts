@@ -125,6 +125,25 @@ export function splitDates(keyword: string): { text: string; year: string | null
 const squash = (text: string) =>
   text.toLowerCase().replace(/['\u2019`]/g, '').replace(/[^a-z0-9\u0080-\uffff]+/g, ' ').trim()
 
+// A bill's artist field is a whole listing, not a name: "Honky Tonk Christmas
+// with A, B and C", "Fooz Fighters (Tribute to Foo Fighters), Little Sister".
+// For matching, keep only the acts actually playing. Anything in brackets goes
+// ("(Chris Stapleton Tribute)", "(as Olivia Rodrigo)", "(Las Vegas)"), as does
+// any act that is a tribute, an "experience", a "music of" night or a
+// celebration, because those name the artist they imitate without being them;
+// a bill ending "... Tributes" is all tribute. Acts are separated by commas,
+// "&", "+", "/", "w/", "with", "feat.", ":" and spaced dashes. The acts come
+// back squashed and apart, each starting after a space, so a typed phrase can
+// start at a word but never run across two acts.
+const NOT_THE_ARTIST = /\b(tributes?|experience|music of|songs? of|celebration of|anniversary of|plays|performed by|hommage|salute to|covers?)\b/i
+const SEPARATORS = /,|&|\+|\s\/\s|\||:|\s[-\u2013\u2014]\s|\sw\/|\swith\s|\sfeat\.?\s|\sft\.?\s|\sfeaturing\s|\spresents\s/i
+export function billActs(artist: string): string {
+  if (/\btributes\b/i.test(artist) || /[:,-]\s*an?\s+tribute(\s+(band|night|show))?\s*$/i.test(artist)) return ''
+  const bare = artist.replace(/\([^)]*(\)|$)/g, ', ')
+  const acts = bare.split(SEPARATORS).filter(act => act && !NOT_THE_ARTIST.test(act)).map(squash).filter(Boolean)
+  return acts.map(act => ` ${act} `).join('\u0001')
+}
+
 export interface NameColumns {
   artist?: string | null
   venue?:  string | null
@@ -146,7 +165,7 @@ export interface NameColumns {
 // Calvin in one act and an h in another. Date words are the database's job
 // and are skipped; they also end a run.
 export function nameTermsMatch(row: NameColumns, terms: SearchTerm[]): boolean {
-  const columns = [squash(row.artist ?? ''), squash(row.venue ?? ''), squash(row.city ?? '')]
+  const columns = [billActs(row.artist ?? ''), ` ${squash(row.venue ?? '')}`, ` ${squash(row.city ?? '')}`]
   const state = (row.state ?? '').toUpperCase()
   const STATE = 3
 
@@ -166,7 +185,7 @@ export function nameTermsMatch(row: NameColumns, terms: SearchTerm[]): boolean {
       for (let j = i; j < words.length; j++) {
         const phrase = words.slice(i, j + 1).join(' ')
         for (let column = 0; column < 3; column++) {
-          if (column !== previous && columns[column].includes(phrase) && matchFrom(j + 1, column)) return true
+          if (column !== previous && columns[column].includes(` ${phrase}`) && matchFrom(j + 1, column)) return true
         }
         if (j === i && previous !== STATE && state) {
           const code = words[i].length === 2 ? words[i].toUpperCase() : STATE_NAMES[words[i]]
