@@ -128,7 +128,7 @@ export function DockBar({
 
           if (id === 'log') {
             return (
-              <div key={id} className="relative flex-1 flex flex-col items-center">
+              <div key={id} data-tour="log" className="relative flex-1 flex flex-col items-center">
                 {logTip ?? (showLogTip && <LogTip onDismiss={onDismissLogTip} />)}
                 <Tab {...tab} id={id} href={href} className="flex flex-col items-center gap-1 pt-2.5 pb-1">
                   {/* Sits in the bar like the other tabs, not raised above
