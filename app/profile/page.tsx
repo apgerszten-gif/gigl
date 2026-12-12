@@ -461,18 +461,24 @@ export default function ProfilePage() {
                 </div>
               )}
             </div>
-            {/* Your own numbers, to the right of the photo and name. */}
-            <div className="flex flex-shrink-0 items-center">
-              <div className="flex px-1">
-                <Stat value={shows.length} label="Gigs" />
-              </div>
-              <div className="flex w-[82px] flex-shrink-0 border-l border-ink/10 px-1.5">
-                <Stat
-                  value={ratedShows.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>}
-                  label="Avg rating"
-                />
-              </div>
+          </div>
+
+          {/* All four numbers in one row under the name, so the name has the
+              full width and stops wrapping. */}
+          <div className="grid grid-cols-4 items-center border-y border-ink/10 py-2.5">
+            <Stat value={shows.length} label="Gigs" />
+            <div className="flex border-l border-ink/10">
+              <Stat
+                value={ratedShows.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>}
+                label="Rating"
+              />
             </div>
+            <Link href={profile ? `/u/${profile.username}/followers` : '#'} className="flex border-l border-ink/10">
+              <Stat value={followerCount} label="Followers" />
+            </Link>
+            <Link href={profile ? `/u/${profile.username}/following` : '#'} className="flex border-l border-ink/10">
+              <Stat value={followingCount} label="Following" />
+            </Link>
           </div>
 
           {avatarError && <ErrorNote>{avatarError}</ErrorNote>}
@@ -504,18 +510,7 @@ export default function ProfilePage() {
             </form>
           )}
 
-          <UserSearch
-            trailing={
-              <div className="flex flex-shrink-0 items-center">
-                <Link href={profile ? `/u/${profile.username}/followers` : '#'} className="flex px-1">
-                  <Stat value={followerCount} label="Followers" />
-                </Link>
-                <Link href={profile ? `/u/${profile.username}/following` : '#'} className="flex w-[82px] flex-shrink-0 border-l border-ink/10 px-1.5">
-                  <Stat value={followingCount} label="Following" />
-                </Link>
-              </div>
-            }
-          />
+          <UserSearch />
           {user && <MyProfileSong userId={user.id} />}
         </Card>
 
