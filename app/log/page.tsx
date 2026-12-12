@@ -1,192 +1,487 @@
 'use client'
 
-import { useState, Suspense, useEffect } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { ChevronRight, Lock, Search } from 'lucide-react'
-import { getFestival, getArtistsByDay, hasDayOccurred, formatSetTime, LOCAL_STORAGE_KEY, type Festival, type FestivalArtist } from '@/lib/festivals'
-import { getActiveShow } from '@/lib/activeShow'
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { ChevronRight, ImagePlus, MapPin, Plus, Search } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { localTodayIso } from '@/lib/dates'
+import { matchesDates, splitDates } from '@/lib/shows/searchTerms'
+import { useShowSaving } from '@/lib/useShowSaving'
+import { useNearby } from '@/lib/useNearby'
+import { useFirstRun } from '@/lib/firstRun'
+import { FirstRunGuide } from '@/components/FirstRunGuide'
+import { TextReminderNote } from '@/components/TextReminderNote'
+import { useStartLogging } from '@/lib/useStartLogging'
 import { useAuth } from '@/components/AuthProvider'
-import { ArtistPhoto, BackHeader, EmptyState, LoadingLabel, Place, Segmented, Stars, inputBox } from '@/components/ui'
-import { computeShowScore } from '@/lib/rating'
-import { useArtistImages } from '@/lib/useArtistImages'
-import { timeQuery, timeMark } from '@/lib/queryTiming'
+import { AppHeader } from '@/components/AppHeader'
+import { Logo } from '@/components/Logo'
+import BottomNav from '@/components/BottomNav'
+import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
+import { Chip, EmptyState, ErrorNote, Label, btnSecondary } from '@/components/ui'
 
-type Day = string
+type Show = ListedShow
 
-interface ExistingLog {
-  score: number
-}
+const SEARCH_DEBOUNCE_MS = 350
 
-function LogInner() {
-  const router       = useRouter()
-  const supabase     = createClient()
-  const searchParams = useSearchParams()
-  const { user, loading: authLoading } = useAuth()
+// setlist.fm allows 1,440 requests a day, so its half of a search waits
+// longer for typing to settle, and doesn't start until a name is plausible.
+// See lib/setlistfm.ts.
+const PAST_DEBOUNCE_MS = 700
+const PAST_MIN_QUERY   = 3
 
-  const isRerate = searchParams.get('rerate') === '1'
+// Near me: shows within the radius the person has picked (50 miles unless they
+// changed it on Upcoming). Coordinates are rounded to about a kilometre before
+// they go in a URL.
+const COORD_PRECISION = 2
 
-  const [festival, setFestival]           = useState<Festival | null>(null)
-  const [activeDay, setActiveDay]         = useState<Day>('friday')
-  const [search, setSearch]               = useState('')
-  const [loggedMap, setLoggedMap]         = useState<Map<string, ExistingLog>>(new Map())
-  const [loadingLogged, setLoadingLogged] = useState(true)
+type View = 'past' | 'upcoming'
 
+// Picking the show you went to - the first step of logging one, and the only
+// thing the dock's Log button opens.
+//
+// This used to serve two dock tabs: Search, headed "Find a show", and Log
+// with ?mode=log, headed "What did you see?". Same screen, same results,
+// different sentence. Once search started returning only shows that have
+// already happened there was no second idea left to express, so the Search
+// tab and the mode flag both went.
+//
+// Until something is typed it's three things and nothing else: the search,
+// "Find shows in your photos" and "Add a show yourself". It used to open on
+// a list of the past week's shows from everywhere, which was busy and
+// random. Typing brings up Near me and the results in place of the two
+// buttons, and the add tile follows the results.
+export default function SelectShowPage() {
+  const { user } = useAuth()
+  const select = useStartLogging()
+
+  const [query, setQuery] = useState('')
+  // The tour lights the search box and then says nothing more until the log
+  // screen: from the first tap into the box it stays out of the way.
+  const tour = useFirstRun()
+  const [tourTouched, setTourTouched] = useState(false)
+  // Upcoming shows have their own tab in the dock (/upcoming), so this screen
+  // only logs shows that happened. The upcoming list code below is dormant.
+  const [view]   = useState<View>('past')
+
+  // Every word of the search can be a name or a date (lib/shows/searchTerms.ts).
+  // The names go to setlist.fm; the dates narrow what comes back from it.
+  const typed = splitDates(query)
+
+  // Where you are comes from the same place as the Feed and Upcoming
+  // (lib/useNearby.ts), so sharing it once holds here too, as does the radius
+  // picked on Upcoming and turning Near me off. This screen never asks on
+  // arrival (people land on it straight from a QR code): it uses what was
+  // already shared, and the Near me chip is what asks.
+  const nearby = useNearby({ passive: true })
+  const near = { status: nearby.status === 'unavailable' ? ('failed' as const) : nearby.status }
+  function toggleNearMe() {
+    if (nearby.status === 'on' || nearby.status === 'locating') nearby.disable()
+    else nearby.enable()
+  }
+  const radiusMiles = nearby.radiusMiles
+  const nearLat = nearby.active && nearby.coords ? nearby.coords.lat.toFixed(COORD_PRECISION) : null
+  const nearLng = nearby.active && nearby.coords ? nearby.coords.lng.toFixed(COORD_PRECISION) : null
+  const area = nearLat && nearLng ? `within ${radiusMiles} mi of you` : null
+
+  // Shows you've already logged, so their rows say so (and open the log to
+  // update it) instead of offering "+ Log" again. A log's artist_id is the
+  // show's id.
+  const [loggedIds, setLoggedIds] = useState<Set<string>>(new Set())
   useEffect(() => {
-    const activeId = localStorage.getItem(LOCAL_STORAGE_KEY)
-    if (!activeId) { router.replace('/select-festival'); return }
-
-    const f = getFestival(activeId)
-    if (f) { setFestival(f); setActiveDay(f.days[0]); return }
-
-    // Not a real festival id - the active selection is a single
-    // fully-specified Ticketmaster show, which has no lineup to pick an
-    // artist from. Skip this screen entirely and go straight to logging it.
-    const activeShow = getActiveShow()
-    if (activeShow && activeShow.id === activeId) {
-      const params = new URLSearchParams({
-        artistId:   activeShow.id,
-        artistName: activeShow.artist,
-        venue:      activeShow.venue,
+    if (!user) { setLoggedIds(new Set()); return }
+    createClient().from('logged_shows').select('artist_id').eq('user_id', user.id)
+      .then(({ data, error }) => {
+        if (error) { console.error('logged show ids failed:', error.message); return }
+        setLoggedIds(new Set((data ?? []).map(row => row.artist_id as string)))
       })
-      if (activeShow.isoDate) params.set('showDate', activeShow.isoDate)
-      if (activeShow.imageUrl) params.set('image', activeShow.imageUrl)
-      router.replace(`/log-show?${params.toString()}`)
+  }, [user?.id])
+
+  // Saving, on the Upcoming list. Tapping Save signed out opens the sign-up
+  // sheet, and the save finishes once it hands back an account.
+  const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving()
+
+  const [results, setResults] = useState<Show[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError]     = useState(false)
+  const [retryToken, setRetryToken] = useState(0)
+
+  // Where the next page of the Upcoming list starts, and which search the list
+  // on screen belongs to, so a page that lands after the search has changed is
+  // dropped rather than appended.
+  const [upcomingNext, setUpcomingNext]       = useState<number | null>(null)
+  const [upcomingMoreLoading, setUpcomingMoreLoading] = useState(false)
+  const upcomingSearch = useRef('')
+
+  // Debounced so typing doesn't fire a request per keystroke. With nothing
+  // typed there's no list on Been to, so nothing is fetched. (The dormant
+  // Upcoming list still browses with an empty query, at once.)
+  useEffect(() => {
+    const trimmed = query.trim()
+    upcomingSearch.current = `${view}|${trimmed}|${nearLat}|${nearLng}|${retryToken}`
+    setUpcomingNext(null)
+    setUpcomingMoreLoading(false)
+    if (!trimmed && view === 'past') {
+      setResults([])
+      setError(false)
+      setLoading(false)
       return
     }
-
-    // Stale or unrecognized id with no matching show details - nothing to log.
-    router.replace('/select-festival')
-  }, [])
-
-  useEffect(() => {
-    if (authLoading) return
-    // Signed out, there are no logs of theirs to mark on the lineup.
-    if (!user) { setLoadingLogged(false); return }
-
-    async function fetchLogged(userId: string) {
-      const loadStart = Date.now()
-      const { data } = await timeQuery('log:logged_shows', supabase
-        .from('logged_shows')
-        .select('artist_id, performance_rating, venue_rating')
-        .eq('user_id', userId))
-
-      if (data) {
-        const map = new Map<string, ExistingLog>()
-        data.forEach(r => {
-          if (r.performance_rating && r.venue_rating) {
-            map.set(r.artist_id, {
-              score: computeShowScore(r.performance_rating, r.venue_rating),
-            })
-          }
-        })
-        setLoggedMap(map)
+    // A first search shimmers while the debounce runs, rather than saying
+    // nothing matched before it has asked.
+    if (results.length === 0) setLoading(true)
+    const controller = new AbortController()
+    const timeoutId = setTimeout(async () => {
+      setLoading(true)
+      setError(false)
+      try {
+        const params = new URLSearchParams({ q: trimmed })
+        // The phone's date, so the evening's list ends tonight and not at UTC's tomorrow.
+        params.set('today', localTodayIso())
+        if (view === 'upcoming') params.set('when', 'upcoming')
+        if (nearLat && nearLng) {
+          params.set('lat', nearLat)
+          params.set('lng', nearLng)
+          params.set('radius', String(radiusMiles))
+        }
+        const res = await fetch(`/api/shows/search?${params.toString()}`, { signal: controller.signal })
+        if (!res.ok) throw new Error(`search failed: ${res.status}`)
+        const data = await res.json()
+        setResults(data.shows ?? [])
+        setUpcomingNext(data.next ?? null)
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          console.error('show search failed:', err)
+          setError(true)
+          setResults([])
+        }
+      } finally {
+        setLoading(false)
       }
-      setLoadingLogged(false)
-      timeMark(`log:load total (${data?.length ?? 0} logs)`, loadStart)
+    }, trimmed ? SEARCH_DEBOUNCE_MS : 0)
+
+    return () => { clearTimeout(timeoutId); controller.abort() }
+  }, [query, view, retryToken, nearLat, nearLng, radiusMiles])
+
+  async function loadMoreUpcoming() {
+    if (upcomingNext == null || upcomingMoreLoading) return
+    const search = upcomingSearch.current
+    setUpcomingMoreLoading(true)
+    try {
+      const params = new URLSearchParams({ q: query.trim(), when: 'upcoming', offset: String(upcomingNext) })
+      if (nearLat && nearLng) {
+        params.set('lat', nearLat)
+        params.set('lng', nearLng)
+        params.set('radius', String(radiusMiles))
+      }
+      const res = await fetch(`/api/shows/search?${params.toString()}`)
+      const data = res.ok ? await res.json() : null
+      if (upcomingSearch.current !== search) return
+      if (data) {
+        setResults(shown => {
+          const ids = new Set(shown.map(s => s.id))
+          return [...shown, ...(data.shows ?? []).filter((s: Show) => !ids.has(s.id))]
+        })
+        setUpcomingNext(data.next ?? null)
+      }
+    } catch (err) {
+      console.error('more upcoming shows failed:', err)
+    } finally {
+      if (upcomingSearch.current === search) setUpcomingMoreLoading(false)
     }
-    fetchLogged(user.id)
-  }, [authLoading, user, router])
-
-  const loggedIds       = new Set(loggedMap.keys())
-  const festivalArtists = festival?.artists ?? []
-
-  const allArtists = (festival == null ? [] : search
-    ? festivalArtists.filter(a => a.name.toLowerCase().includes(search.toLowerCase()))
-    : getArtistsByDay(festival, activeDay)
-  ).filter(a => isRerate ? loggedIds.has(a.id) : !loggedIds.has(a.id))
-
-  const artistImage = useArtistImages(allArtists.map(a => a.name))
-
-  function openLogShow(a: FestivalArtist) {
-    const params = new URLSearchParams({
-      artistId:   a.id,
-      artistName: a.name,
-      stage:      a.stage,
-      day:        a.day,
-    })
-    router.push(`/log-show?${params.toString()}`)
   }
 
+  // Shows from before the catalogue began, from setlist.fm. Fetched beside
+  // the catalogue search rather than inside it, so the catalogue's results
+  // never wait on an outside service; a failure just means none appear.
+  //
+  // Newest first, a load at a time over five years: `pastNext` is where the
+  // last load stopped, and "Show earlier shows" picks up from there.
+  const [past, setPast]               = useState<Show[]>([])
+  const [pastLoading, setPastLoading] = useState(false)
+  const [pastNext, setPastNext]       = useState<string | null>(null)
+  const [moreLoading, setMoreLoading] = useState(false)
+
+  // The search the list on screen belongs to, so an older load that lands
+  // after the query has changed is dropped rather than appended.
+  const pastSearch = useRef('')
+
+  function pastUrl(q: string, cursor?: string) {
+    const params = new URLSearchParams({ q })
+    if (typed.year) params.set('year', typed.year)
+    if (nearLat && nearLng) {
+      params.set('lat', nearLat)
+      params.set('lng', nearLng)
+      params.set('radius', String(radiusMiles))
+    }
+    if (cursor) params.set('cursor', cursor)
+    return `/api/shows/past?${params.toString()}`
+  }
+
+  useEffect(() => {
+    // The names in the search; its dates are applied to what comes back.
+    const trimmed = typed.text
+    pastSearch.current = `${trimmed}|${typed.year}|${nearLat}|${nearLng}`
+    setPast([])
+    setPastNext(null)
+    setMoreLoading(false)
+    // setlist.fm only knows shows that already happened.
+    if (view !== 'past' || trimmed.length < PAST_MIN_QUERY) { setPastLoading(false); return }
+
+    setPastLoading(true)
+    const controller = new AbortController()
+    const timeoutId = setTimeout(async () => {
+      try {
+        const res = await fetch(pastUrl(trimmed), { signal: controller.signal })
+        const data = res.ok ? await res.json() : { shows: [], next: null }
+        setPast(data.shows ?? [])
+        setPastNext(data.next ?? null)
+        setPastLoading(false)
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          console.error('past show search failed:', err)
+          setPastLoading(false)
+        }
+      }
+    }, PAST_DEBOUNCE_MS)
+
+    return () => { clearTimeout(timeoutId); controller.abort() }
+  }, [typed.text, typed.year, view, nearLat, nearLng, radiusMiles])
+
+  async function loadEarlier() {
+    if (!pastNext || moreLoading) return
+    const search = pastSearch.current
+    setMoreLoading(true)
+    try {
+      const res = await fetch(pastUrl(typed.text, pastNext))
+      const data = res.ok ? await res.json() : null
+      if (pastSearch.current !== search) return
+      if (data) {
+        setPast(shown => {
+          const ids = new Set(shown.map(s => s.id))
+          return [...shown, ...(data.shows ?? []).filter((s: Show) => !ids.has(s.id))]
+        })
+        setPastNext(data.next ?? null)
+      }
+    } catch (err) {
+      console.error('earlier past shows failed:', err)
+    } finally {
+      if (pastSearch.current === search) setMoreLoading(false)
+    }
+  }
+
+  const trimmedQuery = query.trim()
+  // setlist.fm is read newest first a load at a time, so a year or date chip
+  // narrows what's been loaded; "Show earlier shows" reaches further back.
+  const pastShown = past.filter(s => matchesDates(s.isoDate, typed.terms))
+  // `pastNext` alone keeps the section up too: a first load can be all
+  // announced dates with older shows still to come.
+  const showPast = view === 'past' && typed.text.length >= PAST_MIN_QUERY && (pastLoading || pastShown.length > 0 || pastNext != null)
+  // Nothing typed: the search card and the two other ways in. The dormant
+  // Upcoming list browses without a search.
+  const searching = trimmedQuery.length > 0 || view === 'upcoming'
+
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <BackHeader title={isRerate ? 'Re-rate a show' : 'Log a show'} onBack={() => router.push('/feed')} />
+    <div className="min-h-full bg-paper text-ink pb-6">
+      <AppHeader>
+        <Logo href="/feed" />
+      </AppHeader>
 
-      <div className="px-5 pt-4 pb-24 space-y-4">
-        <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
-          <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search artists..."
-            className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none"
-          />
-        </label>
-
-        {!search && festival && (
-          <Segmented
-            options={festival.days.map(day => ({ value: day, label: `${day.slice(0, 3)} ${festival.dayDates[day] ?? ''}`.trim() }))}
-            value={activeDay}
-            onChange={setActiveDay}
-          />
-        )}
-
-        {loadingLogged ? (
-          <LoadingLabel />
-        ) : allArtists.length === 0 ? (
-          <EmptyState>
-            {search
-              ? 'No artists match your search'
-              : isRerate
-              ? 'No rated shows on this day yet'
-              : "You've reviewed everyone on this day!"}
-          </EmptyState>
-        ) : (
-          <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden">
-            {allArtists.map((a, i) => {
-              const existing = loggedMap.get(a.id)
-              // Re-rating an already-logged show is always allowed - it can
-              // only exist if the show already happened. Only gate the
-              // first-time log.
-              const locked = !isRerate && !!festival && !hasDayOccurred(festival, a.day)
-              const setTime = formatSetTime(a)
-              return (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => { if (!locked) openLogShow(a) }}
-                  disabled={locked}
-                  className={`w-full text-left flex items-center gap-3 px-3 py-2.5 ${i % 2 ? 'bg-cream-alt' : ''} ${
-                    i > 0 ? 'border-t border-ink/10' : ''
-                  } ${locked ? 'opacity-50 cursor-default' : 'hover:bg-accent/5'}`}
-                >
-                  <ArtistPhoto name={a.name} src={artistImage(a.name)} className="w-12 h-12" iconSize={16} />
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-display text-[15px] font-bold leading-tight truncate">{a.name}</h3>
-                    <Place className="mt-0.5">{a.stage}{setTime ? ` · ${setTime}` : ''}</Place>
-                  </div>
-                  {existing && <Stars score={existing.score} size={12} />}
-                  {locked ? (
-                    <span className="flex items-center gap-1 flex-shrink-0 whitespace-nowrap text-[10px] font-semibold uppercase tracking-label text-ink-faint">
-                      <Lock className="w-3 h-3" /> {festival?.dayDates[a.day] ?? ''}
-                    </span>
-                  ) : (
-                    <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" />
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        )}
+      {/* The title sits under the header line, as the first thing on the page. */}
+      <div className="px-5 pt-4">
+        <Label>{view === 'past' ? 'Log a show' : 'Save a show'}</Label>
+        <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">
+          {view === 'past' ? 'What did you see' : 'What are you seeing'}<span className="text-accent">?</span>
+        </h1>
       </div>
-    </div>
-  )
-}
 
-export default function LogPage() {
-  return (
-    <Suspense fallback={null}>
-      <LogInner />
-    </Suspense>
+      {/* Search is the main way in, so before anything is typed it's a card of
+          its own with a big bar; photos and "add it yourself" sit under it as
+          slim rows. Once there's a query it shrinks to the plain bar so the
+          results stay near the top. The label stays the same element either
+          way (the conditional pieces around it are null, not removed from the
+          child list), so the keyboard stays up as the card changes shape. */}
+      <div className="px-5 pt-3">
+        <div data-tour="search" className={searching ? '' : 'rounded-card border-1.5 border-[#ffab6a] bg-cream shadow-[0_0_5px_rgba(255,150,70,.7),0_0_12px_rgba(255,120,40,.5),0_0_26px_rgba(255,100,30,.3)] p-3.5'}>
+          {!searching && <Label tone="accent" className="pb-2.5">The quickest way in</Label>}
+          <label className={`flex items-center gap-3 rounded-card border border-ink bg-paper px-3.5 focus-within:ring-2 focus-within:ring-accent/40 ${searching ? 'py-2.5' : 'py-4'}`}>
+            <Search className={`${searching ? 'w-4 h-4 text-ink-muted' : 'w-[22px] h-[22px] text-accent'} flex-shrink-0`} strokeWidth={searching ? 1.75 : 2} />
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              onFocus={() => setTourTouched(true)}
+              placeholder={searching ? 'Artist, venue, city or date' : 'Search for your show'}
+              aria-label="Search for a show by artist, venue, city or date"
+              className={`flex-1 min-w-0 bg-transparent text-ink placeholder:text-ink-faint focus:outline-none ${searching ? 'text-base' : 'text-[18px]'}`}
+            />
+          </label>
+          {!searching && (
+            <p className="pt-2.5 text-[13px] leading-snug text-ink-muted">
+              Artist, venue, city or date. Tap a result and you&apos;re logging.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {!searching && (
+        <div className="px-5 pt-3.5">
+          <div className="flex items-center gap-3 pb-3">
+            <span className="h-px flex-1 bg-ink/15" />
+            <span className="font-mono text-[11px] font-bold uppercase tracking-label text-ink-faint">or</span>
+            <span className="h-px flex-1 bg-ink/15" />
+          </div>
+
+          <div className="space-y-2">
+            <Link href="/photos" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5">
+              <ImagePlus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
+              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Find shows in your photos</span>
+              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
+            </Link>
+
+            {/* The catalogue stops at ticketed rooms, so this is the only route
+                a house show or a local bill has into Gigl at all. */}
+            <Link href="/add-show" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5">
+              <Plus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
+              <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Add a show yourself</span>
+              <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Saving now always means a review text the morning after, for phone
+          accounts; this line is how people know before they tap Save. */}
+      {view === 'upcoming' && <TextReminderNote className="mx-5 mt-2.5" />}
+
+      {saveFailed && <div className="px-5 pt-2.5"><ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote></div>}
+
+      {searching && (
+        <>
+          {/* Near me: shows within 50 miles. Only offered once there's a
+              search to narrow, and off until tapped. */}
+          <div className="px-5 pt-4">
+            <button type="button" aria-pressed={near.status === 'on'} onClick={toggleNearMe}>
+              <Chip active={near.status === 'on'} tone="place" compact>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3 h-3" strokeWidth={2.5} />
+                  {near.status === 'locating' ? 'Locating…' : `Near me · ${radiusMiles} mi`}
+                </span>
+              </Chip>
+            </button>
+            {(near.status === 'denied' || near.status === 'failed') && (
+              <p className="pt-1.5 text-[11px] leading-snug text-ink-faint">
+                {near.status === 'denied'
+                  ? 'Gigl can’t see your location. Allow it in your browser’s site settings, then tap Near me again.'
+                  : 'Couldn’t get your location. Check that location services are on, then tap Near me again.'}
+              </p>
+            )}
+          </div>
+
+          <Label className="px-5 pt-3 pb-2">
+            {trimmedQuery
+              ? <>Results for &ldquo;{trimmedQuery}&rdquo;{area ? ` · ${area}` : ''}</>
+              : 'Coming up'}
+          </Label>
+
+          <main className="px-5 space-y-3">
+            {loading && <ShimmerRows count={4} />}
+
+            {!loading && error && (
+              <EmptyState>
+                Couldn&apos;t load shows right now.
+                <button
+                  type="button"
+                  onClick={() => setRetryToken(t => t + 1)}
+                  className="block mx-auto mt-2.5 text-xs font-bold uppercase tracking-label text-accent"
+                >
+                  Try again
+                </button>
+              </EmptyState>
+            )}
+
+            {/* Held back while setlist.fm is still looking or has found
+                something, so "nothing matched" never sits above a list of
+                matches. */}
+            {!loading && !error && results.length === 0 && !showPast && (
+              <EmptyState>
+                {view === 'upcoming'
+                  ? (trimmedQuery
+                    ? <>Nothing coming up matched &ldquo;{trimmedQuery}&rdquo;.</>
+                    : 'No upcoming shows to show right now.')
+                  : <>Nothing from the past year matched &ldquo;{trimmedQuery}&rdquo;{area ? ` ${area}` : ''}. Try fewer words{area ? ', or turn Near me off' : ''}, or add the show yourself below.</>}
+              </EmptyState>
+            )}
+
+            {!loading && !error && results.length > 0 && (
+              view === 'upcoming'
+                ? <UpcomingShowRows shows={results} savedIds={savedIds} onToggleSave={toggleSave} />
+                : <PastShowRows shows={results} onLog={select} loggedIds={loggedIds} />
+            )}
+
+            {!loading && !error && view === 'upcoming' && upcomingNext != null && (
+              <button
+                type="button"
+                onClick={loadMoreUpcoming}
+                disabled={upcomingMoreLoading}
+                className={`${btnSecondary} w-full py-2.5 text-[11px]`}
+              >
+                {upcomingMoreLoading ? 'Loading…' : 'Show more'}
+              </button>
+            )}
+
+            {/* setlist.fm's terms ask for a credit wherever its data appears,
+                with a link search engines can follow - so no rel="nofollow". */}
+            {!loading && showPast && (
+              <section>
+                <div className="flex items-baseline justify-between gap-3 pt-1 pb-2">
+                  <Label>More shows</Label>
+                  <a
+                    href="https://www.setlist.fm"
+                    target="_blank"
+                    rel="noopener"
+                    className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
+                  >
+                    via setlist.fm
+                  </a>
+                </div>
+                {pastLoading
+                  ? <ShimmerRows count={2} />
+                  : pastShown.length > 0
+                  ? <PastShowRows shows={pastShown} onLog={select} loggedIds={loggedIds} />
+                  : <p className="text-[12px] text-ink-muted">Nothing that matches in what&apos;s loaded yet.</p>}
+                {!pastLoading && pastNext && (
+                  <button
+                    type="button"
+                    onClick={loadEarlier}
+                    disabled={moreLoading}
+                    className={`${btnSecondary} w-full mt-3 py-2.5 text-[11px]`}
+                  >
+                    {moreLoading ? 'Loading…' : 'Show earlier shows'}
+                  </button>
+                )}
+              </section>
+            )}
+
+            {/* After the results, for the show the catalogue doesn't have. */}
+            {view === 'past' && <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
+              <span className="w-9 h-9 flex-shrink-0 rounded-full bg-accent/10 border border-accent/40 text-accent flex items-center justify-center">
+                <Plus className="w-4 h-4" strokeWidth={2} />
+              </span>
+              <div className="min-w-0">
+                <p className="font-display text-[15px] font-bold leading-tight">Can&apos;t find your show?</p>
+                <p className="text-[10px] font-semibold uppercase tracking-label text-ink-faint">Add it yourself</p>
+              </div>
+            </Link>}
+          </main>
+        </>
+      )}
+
+      {signUpSheet}
+
+      <BottomNav />
+
+      {tour.active && !tourTouched && !searching && (
+        <FirstRunGuide step="search" guide={tour.guide} anchors={['search']} tap="Tap the box" onSkipTour={tour.finish} />
+      )}
+    </div>
   )
 }
