@@ -12,6 +12,9 @@ import { FirstShowCelebration } from '@/components/FirstShowCelebration'
 import { useAuth } from '@/components/AuthProvider'
 import { ArtistPhoto, Card, Label, Place, Stars, btnPrimary, btnSecondary, headerClass } from '@/components/ui'
 import { SignUpSheet } from '@/components/SignUpSheet'
+import { useFirstRun } from '@/lib/firstRun'
+import { FirstRunGuide } from '@/components/FirstRunGuide'
+import type { TourStep } from '@/lib/firstRunCopy'
 import { StarRatingRow } from '@/components/StarRatingRow'
 import { ShareReviewSheet } from '@/components/ShareReviewSheet'
 import { Sheet } from '@/components/Sheet'
@@ -198,6 +201,13 @@ function LogShowInner() {
   const leave = useCallback(() => router.push('/feed'), [router])
   const [signUpOpen, setSignUpOpen]     = useState(false)
 
+  // The first-run tour (lib/firstRun.ts) picks up here, after its silence on
+  // the search screen. Which step it's on follows from what's been filled in.
+  const tour = useFirstRun()
+  const [tourNotesDone, setTourNotesDone]   = useState(false)
+  const [tourExtrasDone, setTourExtrasDone] = useState(false)
+  const [notesFocused, setNotesFocused]     = useState(false)
+
   // Ratings, review and tags from a log that hasn't reached the server yet:
   // a queued save, or a draft written before signing up.
   function applyDraft(draft: GuestDraft | null) {
@@ -352,6 +362,24 @@ function LogShowInner() {
   }
 
   const canSave = performance > 0 && venue > 0
+
+  // Which tour step this screen is on, if any. A log being edited isn't a
+  // first show, so it gets none.
+  let tourStep: TourStep | null = null
+  if (tour.active && !existingId && !loadingExisting && !saving && !logged && !celebration) {
+    if (signUpOpen) tourStep = 'signup'
+    else if (performance === 0) tourStep = 'perf'
+    else if (venue === 0) tourStep = 'venue'
+    else if (!tourNotesDone) tourStep = 'notes'
+    else if (!tourExtrasDone) tourStep = 'extras'
+    else tourStep = 'save'
+  }
+  const tourDone = tour.posted && (!!celebration || !!logged)
+  // The log is in: from here the Feed takes over ("that's you").
+  useEffect(() => {
+    if (celebration || logged) tour.markPosted()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [celebration, logged])
   // Save waits for every new photo and video to finish: a log posted while
   // its video was still preparing went up without it, and the video only
   // joined it later, if at all. A failed one doesn't hold Save up; its tile
@@ -574,11 +602,16 @@ function LogShowInner() {
               ? <Stars score={computeShowScore(performance, venue)} size={16} />
               : <span className="text-[11px] italic text-ink-faint">Both required</span>}
           </div>
-          <StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} />
-          <StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} />
+          <div data-tour="perf"><StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} /></div>
+          <div data-tour="venue"><StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} /></div>
         </Card>
 
-        <section className="space-y-1.5">
+        <section
+          data-tour="notes"
+          className="space-y-1.5"
+          onFocusCapture={() => setNotesFocused(true)}
+          onBlurCapture={() => { setNotesFocused(false); if (thoughts.trim()) setTourNotesDone(true) }}
+        >
           <Label tone="ink">Field notes</Label>
           <NotesWithMentions
             value={thoughts}
@@ -590,7 +623,7 @@ function LogShowInner() {
           />
         </section>
 
-        <section className="space-y-1.5">
+        <section data-tour="photos" className="space-y-1.5">
           <Label tone="ink">
             Photos &amp; video{' '}
             <span className="normal-case tracking-normal font-medium text-ink-faint">· 2 photos + 1 video</span>
@@ -646,10 +679,11 @@ function LogShowInner() {
           </p>
         </section>
 
-        <WentWithField tagged={tagged} graph={graph} onAdd={addWentWith} onRemove={untag} />
+        <div data-tour="went"><WentWithField tagged={tagged} graph={graph} onAdd={addWentWith} onRemove={untag} /></div>
 
         <button
           type="button"
+          data-tour="save"
           onClick={handleSave}
           disabled={!canSave || saving || mediaBusy || !!saveWhenReady}
           className={`${btnPrimary} w-full py-4 text-xs ${saving || mediaBusy ? 'opacity-70' : ''}`}
@@ -667,6 +701,22 @@ function LogShowInner() {
           </p>
         )}
       </div>
+
+      {tourStep === 'perf' && <FirstRunGuide step="perf" guide={tour.guide} anchors={['perf']} tap="Tap a star" onSkipTour={tour.finish} />}
+      {tourStep === 'venue' && <FirstRunGuide step="venue" guide={tour.guide} performance={performance} anchors={['venue']} tap="Tap a star" onSkipTour={tour.finish} />}
+      {tourStep === 'notes' && (
+        <FirstRunGuide
+          step="notes" guide={tour.guide} anchors={['notes']} hidden={notesFocused}
+          action={{ label: 'Skip step', quiet: true, onClick: () => setTourNotesDone(true) }}
+          onSkipTour={tour.finish}
+        />
+      )}
+      {tourStep === 'extras' && (
+        <FirstRunGuide step="extras" guide={tour.guide} anchors={['photos', 'went']} action={{ label: 'Next', onClick: () => setTourExtrasDone(true) }} onSkipTour={tour.finish} />
+      )}
+      {tourStep === 'save' && <FirstRunGuide step="save" guide={tour.guide} anchors={['save']} tap="Tap Save log" onSkipTour={tour.finish} />}
+      {tourStep === 'signup' && <FirstRunGuide step="signup" guide={tour.guide} onSkipTour={tour.finish} />}
+      {tourDone && <FirstRunGuide step="done" guide={tour.guide} onSkipTour={tour.finish} />}
 
       {signUpOpen && (
         <SignUpSheet
