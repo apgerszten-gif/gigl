@@ -11,7 +11,7 @@ import { supabaseAdmin } from '../supabaseAdmin'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
 import { STATE_NAMES, parseTerms } from './searchTerms'
-import { boundingBox, distanceInMiles, type Coords, type NamedPlace } from '../geo'
+import { boundingBox, distanceInMiles, type BoundingBox, type Coords, type NamedPlace } from '../geo'
 import { SYNC_CITIES } from './cities'
 import { KNOWN_ARTISTS } from './knownArtists'
 import type { Show, SyncShow } from '../ticketmaster'
@@ -950,6 +950,10 @@ export async function prunePastShows(): Promise<number> {
 //
 // Read through the anon client - this is public data, and the form has to
 // keep working whether or not the service role key is configured.
+//
+// With `near` (where the person already shared they are), venues and cities
+// come back nearest first rather than shortest first, so typing "the" offers
+// the rooms in your own town before a same-named one across the country.
 export type SuggestField = 'artist' | 'venue' | 'city'
 
 // Whitelisted rather than interpolated: the value picks a column name, and a
@@ -960,7 +964,10 @@ const SUGGEST_COLUMNS: Record<SuggestField, string> = {
   city:   'city, state',
 }
 
-export async function suggestValues(field: SuggestField, keyword: string, limit = 8): Promise<string[]> {
+// How far around `near` the nearest-first suggestion read looks first.
+const SUGGEST_NEAR_MILES = 100
+
+export async function suggestValues(field: SuggestField, keyword: string, limit = 8, near: Coords | null = null): Promise<string[]> {
   const trimmed = escapeForOrFilter(keyword)
   if (trimmed.length < 2) return []
 
@@ -968,31 +975,55 @@ export async function suggestValues(field: SuggestField, keyword: string, limit 
   // match runs against the city alone and the state is re-attached below.
   const matchColumn = field === 'city' ? 'city' : field
 
+  // Artists aren't ranked by place: where a band is from says nothing about
+  // which spelling is meant.
+  const byPlace = near != null && field !== 'artist'
+
   // Over-fetched because one artist or venue appears on many rows and the
   // distinct-ing happens here - PostgREST has no DISTINCT.
-  const { data, error } = await supabase
-    .from('shows')
-    .select(SUGGEST_COLUMNS[field])
-    .ilike(matchColumn, `%${trimmed}%`)
-    .limit(limit * 25)
-
+  const read = (box?: BoundingBox) => {
+    let query = supabase
+      .from('shows')
+      .select(byPlace ? `${SUGGEST_COLUMNS[field]}, lat, lng` : SUGGEST_COLUMNS[field])
+      .ilike(matchColumn, `%${trimmed}%`)
+      .limit(limit * 25)
+    if (box) query = query.gte('lat', box.minLat).lte('lat', box.maxLat).gte('lng', box.minLng).lte('lng', box.maxLng)
+    return query
+  }
+  // The wide read can miss a match in town when a common word fills the
+  // limit with rows from elsewhere, so a nearby read goes first.
+  const [around, anywhere] = await Promise.all([
+    byPlace ? read(boundingBox(near, SUGGEST_NEAR_MILES)) : Promise.resolve({ data: [], error: null }),
+    read(),
+  ])
+  const error = anywhere.error ?? around.error
   if (error) throw new Error(`${field} suggestions failed: ${error.message}`)
 
-  const seen = new Map<string, string>()
+  const seen = new Map<string, { value: string; miles: number }>()
   // Cast through unknown: the select list is chosen at runtime, so
   // supabase-js can't infer the row shape and widens it to its error type.
-  for (const row of (data ?? []) as unknown as Record<string, string | null>[]) {
+  const rows = [...(around.data ?? []), ...(anywhere.data ?? [])] as unknown as (Record<string, string | null> & { lat?: number | null; lng?: number | null })[]
+  for (const row of rows) {
     const value = field === 'city'
       ? [row.city, row.state].filter(Boolean).join(', ')
       : row[field]
     if (!value) continue
+    const miles = byPlace && near && row.lat != null && row.lng != null
+      ? distanceInMiles(near, { lat: row.lat, lng: row.lng })
+      : Infinity
     const key = nameKey(value)
-    if (!seen.has(key)) seen.set(key, value)
+    const have = seen.get(key)
+    if (!have) seen.set(key, { value, miles })
+    else if (miles < have.miles) have.miles = miles
   }
 
-  // Shortest first: "Turnstile" should beat "Turnstile and Friends" when both
-  // match, since the bare name is what someone typing it usually means.
-  return Array.from(seen.values()).sort((a, b) => a.length - b.length).slice(0, limit)
+  // Nearest first when there's a place to measure from, then shortest first:
+  // "Turnstile" should beat "Turnstile and Friends" when both match, since
+  // the bare name is what someone typing it usually means.
+  return Array.from(seen.values())
+    .sort((a, b) => (a.miles - b.miles) || (a.value.length - b.value.length))
+    .slice(0, limit)
+    .map(entry => entry.value)
 }
 
 // Every show already on a given date, for duplicate detection at submit time.
