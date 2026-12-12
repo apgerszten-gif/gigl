@@ -8,6 +8,8 @@ import { localTodayIso } from '@/lib/dates'
 import { matchesDates, splitDates } from '@/lib/shows/searchTerms'
 import { useShowSaving } from '@/lib/useShowSaving'
 import { useNearby } from '@/lib/useNearby'
+import { useFirstRun } from '@/lib/firstRun'
+import { FirstRunGuide } from '@/components/FirstRunGuide'
 import { TextReminderNote } from '@/components/TextReminderNote'
 import { useStartLogging } from '@/lib/useStartLogging'
 import { useAuth } from '@/components/AuthProvider'
@@ -53,6 +55,10 @@ export default function SelectShowPage() {
   const select = useStartLogging()
 
   const [query, setQuery] = useState('')
+  // The tour lights the search box and then says nothing more until the log
+  // screen: from the first tap into the box it stays out of the way.
+  const tour = useFirstRun()
+  const [tourTouched, setTourTouched] = useState(false)
   // Upcoming shows have their own tab in the dock (/upcoming), so this screen
   // only logs shows that happened. The upcoming list code below is dormant.
   const [view]   = useState<View>('past')
@@ -295,13 +301,14 @@ export default function SelectShowPage() {
           way (the conditional pieces around it are null, not removed from the
           child list), so the keyboard stays up as the card changes shape. */}
       <div className="px-5 pt-3">
-        <div className={searching ? '' : 'rounded-card border-1.5 border-[#ffab6a] bg-cream shadow-[0_0_5px_rgba(255,150,70,.7),0_0_12px_rgba(255,120,40,.5),0_0_26px_rgba(255,100,30,.3)] p-3.5'}>
+        <div data-tour="search" className={searching ? '' : 'rounded-card border-1.5 border-[#ffab6a] bg-cream shadow-[0_0_5px_rgba(255,150,70,.7),0_0_12px_rgba(255,120,40,.5),0_0_26px_rgba(255,100,30,.3)] p-3.5'}>
           {!searching && <Label tone="accent" className="pb-2.5">The quickest way in</Label>}
           <label className={`flex items-center gap-3 rounded-card border border-ink bg-paper px-3.5 focus-within:ring-2 focus-within:ring-accent/40 ${searching ? 'py-2.5' : 'py-4'}`}>
             <Search className={`${searching ? 'w-4 h-4 text-ink-muted' : 'w-[22px] h-[22px] text-accent'} flex-shrink-0`} strokeWidth={searching ? 1.75 : 2} />
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
+              onFocus={() => setTourTouched(true)}
               placeholder={searching ? 'Artist, venue, city or date' : 'Search for your show'}
               aria-label="Search for a show by artist, venue, city or date"
               className={`flex-1 min-w-0 bg-transparent text-ink placeholder:text-ink-faint focus:outline-none ${searching ? 'text-base' : 'text-[18px]'}`}
@@ -471,6 +478,10 @@ export default function SelectShowPage() {
       {signUpSheet}
 
       <BottomNav />
+
+      {tour.active && !tourTouched && !searching && (
+        <FirstRunGuide step="search" guide={tour.guide} anchors={['search']} tap="Tap the box" onSkipTour={tour.finish} />
+      )}
     </div>
   )
 }

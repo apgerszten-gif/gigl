@@ -11,7 +11,6 @@ import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
 import { NotificationsSection } from '@/components/NotificationsSection'
-import { WrappedCard } from '@/components/wrapped/WrappedCard'
 import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
 import { editLogHref } from '@/lib/editLog'
@@ -516,10 +515,7 @@ export default function ProfilePage() {
 
         <WrappedWelcome />
 
-        {/* Shows first: the Wrapped is one row (it opens the full thing), then
-            upcoming and past shows. Notifications sit at the bottom. */}
-        <WrappedCard logs={shows} variant="row" />
-
+        {/* Shows first: upcoming and past. Notifications sit at the bottom. */}
         <SavedShowsSection />
 
         <section className="space-y-3">
