@@ -129,6 +129,15 @@ export default function ProfilePage() {
   const [avatarError, setAvatarError]       = useState<string | null>(null)
   // The name and username editor under the photo.
   const [editingName, setEditingName]       = useState(false)
+  // Which You layout to draw (?layout=a|b|c), and what its tabs are showing.
+  // Read after mount so the server and first client render agree.
+  const [layout, setLayout] = useState<'a' | 'b' | 'c'>('c')
+  const [tab, setTab]       = useState<'upcoming' | 'past' | 'artists'>('upcoming')
+  const [manage, setManage] = useState(false)
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('layout')
+    if (v === 'a' || v === 'b' || v === 'c') setLayout(v)
+  }, [])
   const [nameDraft, setNameDraft]           = useState('')
   const [handleDraft, setHandleDraft]       = useState('')
   const [nameError, setNameError]           = useState<string | null>(null)
@@ -426,7 +435,7 @@ export default function ProfilePage() {
               aria-label={profile?.avatar_url ? 'Change profile photo' : 'Add a profile photo'}
               className="relative flex-shrink-0"
             >
-              <PersonPhoto name={name} src={profile?.avatar_url} className="w-16 h-16 text-2xl border-1.5 border-ink shadow-riso" />
+              <PersonPhoto name={name} src={profile?.avatar_url} className="w-14 h-14 text-xl border-1.5 border-ink shadow-riso" />
               <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-accent text-cream border-1.5 border-ink flex items-center justify-center">
                 {avatarBusy
                   ? <Loader2 className="w-3 h-3 animate-spin" strokeWidth={2.5} />
@@ -437,19 +446,26 @@ export default function ProfilePage() {
             <div className="flex-1 min-w-0">
               <h1 className="font-display text-xl font-bold tracking-tight leading-tight line-clamp-2 break-words">{profile?.display_name}</h1>
               <p className="text-xs text-ink-muted">@{profile?.username}</p>
-              {profile?.avatar_url ? (
-                <button type="button" onClick={clearAvatar} disabled={avatarBusy} className="mt-1 text-[11px] text-ink-faint underline underline-offset-[3px]">
-                  Remove photo
-                </button>
-              ) : (
-                <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy} className="mt-1 text-[11px] font-semibold text-accent">
-                  + Add a photo
-                </button>
-              )}
-              {!editingName && (
-                <button type="button" onClick={startEditingName} className="mt-0.5 block text-[11px] text-ink-faint underline underline-offset-[3px]">
-                  Edit username
-                </button>
+              <button type="button" onClick={() => setManage(m => !m)} aria-expanded={manage} className="mt-1 text-[11px] text-ink-faint underline underline-offset-[3px]">
+                {manage ? 'Done' : 'Edit profile'}
+              </button>
+              {manage && (
+                <div className="mt-1 flex flex-col items-start gap-0.5">
+                  {profile?.avatar_url ? (
+                    <button type="button" onClick={clearAvatar} disabled={avatarBusy} className="text-[11px] text-ink-faint underline underline-offset-[3px]">
+                      Remove photo
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => avatarInputRef.current?.click()} disabled={avatarBusy} className="text-[11px] font-semibold text-accent">
+                      + Add a photo
+                    </button>
+                  )}
+                  {!editingName && (
+                    <button type="button" onClick={startEditingName} className="text-[11px] text-ink-faint underline underline-offset-[3px]">
+                      Edit username
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             {/* Your own numbers, to the right of the photo and name. */}
@@ -512,12 +528,36 @@ export default function ProfilePage() {
 
         <WrappedWelcome />
 
-        <NotificationsSection username={profile?.username ?? null} />
+        {/* Layouts a, b and c (?layout=): shows first, the Spotify artists
+            kept to one tap. a = tabs (Upcoming, Past, Artists); b = one
+            scroll with the Wrapped as a single row; c = a strip of the
+            artists over Upcoming/Past tabs. Hidden sections stay mounted so
+            nothing reloads when a tab changes. */}
+        {layout === 'b' && <WrappedCard logs={shows} variant="row" />}
+        {layout === 'c' && <WrappedCard logs={shows} variant="strip" />}
 
-        <WrappedCard logs={shows} />
+        {layout !== 'b' && (
+          <div role="tablist" className="flex rounded-full border border-ink p-0.5 text-[12px] font-semibold">
+            {([['upcoming', 'Upcoming'], ['past', `Past ${shows.length}`], ...(layout === 'a' ? [['artists', 'Artists']] : [])] as [typeof tab, string][]).map(([id, label]) => (
+              <button
+                key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                className={`flex-1 rounded-full py-1.5 ${tab === id ? 'bg-accent text-cream' : 'text-ink-muted'}`}
+              >{label}</button>
+            ))}
+          </div>
+        )}
 
-        <SavedShowsSection />
+        {layout === 'a' && (
+          <div className={tab === 'artists' ? '' : 'hidden'}>
+            <WrappedCard logs={shows} />
+          </div>
+        )}
 
+        <div className={layout === 'b' || tab === 'upcoming' ? '' : 'hidden'}>
+          <SavedShowsSection />
+        </div>
+
+        <div className={layout === 'b' || tab === 'past' ? 'space-y-4' : 'hidden'}>
         <section className="space-y-3">
           <Label>My shows</Label>
 
@@ -734,6 +774,9 @@ export default function ProfilePage() {
         </section>
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} onRemove={untagMe} />
+        </div>
+
+        <NotificationsSection username={profile?.username ?? null} />
 
         <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
           <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>
