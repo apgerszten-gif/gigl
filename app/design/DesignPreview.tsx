@@ -379,11 +379,13 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
-        <div className="min-w-0">
-          <Label>Log a show</Label>
-          <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">What did you see<span className="text-accent">?</span></h1>
-        </div>
+        <Logo />
       </DemoHeader>
+
+      <div className="px-5 pt-4">
+        <Label>Log a show</Label>
+        <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">What did you see<span className="text-accent">?</span></h1>
+      </div>
 
       <div className="px-5 pt-3">
         <div className={q ? '' : 'rounded-card border-1.5 border-accent bg-cream shadow-riso p-3.5'}>
@@ -414,7 +416,7 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
             <span className="h-px flex-1 bg-ink/15" />
           </div>
           <div className="space-y-2">
-            <div className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3">
+            <div className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5">
               <ImagePlus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
               <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Find shows in your photos</span>
               <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
@@ -422,7 +424,7 @@ function PickShowScreen({ onProfile, onPick, onAdd }: { onProfile: () => void; o
             <button
               type="button"
               onClick={onAdd}
-              className="w-full flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 text-left"
+              className="w-full flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5 text-left"
             >
               <Plus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
               <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Add a show yourself</span>

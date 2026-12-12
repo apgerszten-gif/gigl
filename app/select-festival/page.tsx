@@ -12,6 +12,7 @@ import { TextReminderNote } from '@/components/TextReminderNote'
 import { useStartLogging } from '@/lib/useStartLogging'
 import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
+import { Logo } from '@/components/Logo'
 import BottomNav from '@/components/BottomNav'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { Chip, EmptyState, ErrorNote, Label, btnSecondary } from '@/components/ui'
@@ -276,13 +277,16 @@ export default function SelectShowPage() {
   return (
     <div className="min-h-full bg-paper text-ink pb-6">
       <AppHeader>
-        <div className="min-w-0">
-          <Label>{view === 'past' ? 'Log a show' : 'Save a show'}</Label>
-          <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">
-            {view === 'past' ? 'What did you see' : 'What are you seeing'}<span className="text-accent">?</span>
-          </h1>
-        </div>
+        <Logo href="/feed" />
       </AppHeader>
+
+      {/* The title sits under the header line, as the first thing on the page. */}
+      <div className="px-5 pt-4">
+        <Label>{view === 'past' ? 'Log a show' : 'Save a show'}</Label>
+        <h1 className="font-display text-2xl font-bold tracking-tight leading-tight">
+          {view === 'past' ? 'What did you see' : 'What are you seeing'}<span className="text-accent">?</span>
+        </h1>
+      </div>
 
       {/* Search is the main way in, so before anything is typed it's a card of
           its own with a big bar; photos and "add it yourself" sit under it as
@@ -320,7 +324,7 @@ export default function SelectShowPage() {
           </div>
 
           <div className="space-y-2">
-            <Link href="/photos" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3">
+            <Link href="/photos" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5">
               <ImagePlus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
               <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Find shows in your photos</span>
               <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
@@ -328,7 +332,7 @@ export default function SelectShowPage() {
 
             {/* The catalogue stops at ticketed rooms, so this is the only route
                 a house show or a local bill has into Gigl at all. */}
-            <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
+            <Link href="/add-show" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3.5">
               <Plus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
               <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Add a show yourself</span>
               <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
