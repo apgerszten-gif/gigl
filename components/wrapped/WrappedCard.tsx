@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ChevronRight, Share2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/components/AuthProvider'
-import { ArtistPhoto, Card, Chip, DateTag, Place, btnPrimary, btnSecondary } from '@/components/ui'
+import { ArtistPhoto, Card, Chip, DateTag, Place, btnPrimary } from '@/components/ui'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { createClient } from '@/lib/supabase/client'
 import { artistKey, fetchArtistImagesByKey } from '@/lib/artistImages'
@@ -123,7 +123,7 @@ export function WrappedCard({ logs, invite = false, hero = false }: {
     <>
       {hero
         ? <WrappedShareHero saved={saved} logs={logs ?? ownLogs} onShare={openShare} sharing={preparing} />
-        : <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} onShare={openShare} sharing={preparing} />}
+        : <WrappedCardView saved={saved} logs={logs ?? ownLogs} upcoming={upcoming} followed={followed} />}
       {shareData && <WrappedShare data={shareData} signedIn onFinish={() => setShareData(null)} />}
     </>
   )
@@ -233,15 +233,12 @@ export function WrappedInvite() {
 
 // The card itself, without loading anything, so the style guide (/design)
 // can show it with sample data.
-export function WrappedCardView({ saved, logs, upcoming, followed, onShare, sharing = false }: {
+export function WrappedCardView({ saved, logs, upcoming, followed }: {
   saved:    SavedWrapped
   logs:     { artist_name: string }[]
   upcoming: SavedShow[]
   // Followed artists' name keys; null hides the Following chip.
   followed: Set<string> | null
-  // Adds a Share button under the card (a sibling, not inside its link).
-  onShare?: () => void
-  sharing?: boolean
 }) {
   const artists = useMemo(() => saved?.artists.map(a => a.name) ?? [], [saved])
   const photo = useArtistImages(artists)
@@ -254,7 +251,6 @@ export function WrappedCardView({ saved, logs, upcoming, followed, onShare, shar
   const ordered   = [...artists].sort((a, b) => Number(seen.has(b)) - Number(seen.has(a)))
 
   return (
-    <div className="space-y-2">
     <Link href="/feed?wrapped=open" className="block" aria-label={`Your ${saved.season} Wrapped: open your shows`}>
       <Card className="p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -316,11 +312,5 @@ export function WrappedCardView({ saved, logs, upcoming, followed, onShare, shar
         )}
       </Card>
     </Link>
-    {onShare && (
-      <button type="button" onClick={onShare} disabled={sharing} className={`${btnSecondary} w-full py-3 text-xs ${sharing ? 'opacity-70' : ''}`}>
-        <Share2 className="w-4 h-4" strokeWidth={2.25} /> Share your Wrapped to Instagram
-      </button>
-    )}
-    </div>
   )
 }
