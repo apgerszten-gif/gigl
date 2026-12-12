@@ -42,20 +42,22 @@ export function ProfileSongStrip({ song: initial, userId, compact = false }: { s
   return (
     <>
       {song && compact ? (
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <button type="button" onClick={toggle} aria-label={playing ? 'Pause preview' : 'Play 30-second preview'}
-            className="w-7 h-7 flex-shrink-0 rounded-full bg-accent text-cream flex items-center justify-center">
-            {playing ? <Pause className="w-3 h-3" fill="currentColor" strokeWidth={0} /> : <Play className="w-3 h-3 ml-0.5" fill="currentColor" strokeWidth={0} />}
-          </button>
-          <div className="flex-1 min-w-0 text-right leading-tight">
+        <div className="flex min-w-0 flex-1 flex-col items-end gap-1">
+          <div className="flex items-center gap-1">
+            {userId && (
+              <button type="button" onClick={() => setPicking(true)} aria-label="Change profile song" className="p-1 text-ink-faint">
+                <Pencil className="w-3 h-3" />
+              </button>
+            )}
+            <button type="button" onClick={toggle} aria-label={playing ? 'Pause preview' : 'Play 30-second preview'}
+              className="w-7 h-7 flex-shrink-0 rounded-full bg-accent text-cream flex items-center justify-center">
+              {playing ? <Pause className="w-3 h-3" fill="currentColor" strokeWidth={0} /> : <Play className="w-3 h-3 ml-0.5" fill="currentColor" strokeWidth={0} />}
+            </button>
+          </div>
+          <div className="w-full min-w-0 text-right leading-tight">
             <p className="truncate text-[12px] font-semibold">{song.title}</p>
             <p className="truncate text-[11px] text-ink-muted">{song.artist}</p>
           </div>
-          {userId && (
-            <button type="button" onClick={() => setPicking(true)} aria-label="Change profile song" className="p-1 text-ink-faint">
-              <Pencil className="w-3 h-3" />
-            </button>
-          )}
         </div>
       ) : song ? (
         <div className="flex items-center gap-2.5 border-t border-ink/10 pt-3">
