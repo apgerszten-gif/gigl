@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { QR_CODE_NAMES, QR_SOURCES } from '@/lib/visitor'
 import type { AdminQrBreakdown, QrCounts } from '@/lib/adminStats'
+import { ChevronDown } from 'lucide-react'
 import { Card, Chip, Label } from '@/components/ui'
 
 // The admin page's QR section: each printed code on its own (lib/visitor.ts),
@@ -27,6 +28,8 @@ export function AdminQrCodes({ codes, dayLabel = 'Today', allTime = true }: {
   allTime?: boolean
 }) {
   const [view, setView] = useState<View>('day')
+  // Collapsed until opened: the section is long and rarely the first thing needed.
+  const [open, setOpen] = useState(false)
   const views: { value: View; label: string }[] = allTime && codes.allTime
     ? [{ value: 'day', label: dayLabel }, { value: 'allTime', label: 'All time' }]
     : []
@@ -41,8 +44,11 @@ export function AdminQrCodes({ codes, dayLabel = 'Today', allTime = true }: {
   return (
     <Card className="p-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <Label>QR codes</Label>
-        {views.length > 0 && (
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex items-center gap-1.5">
+          <Label>QR codes</Label>
+          <ChevronDown className={`w-4 h-4 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && views.length > 0 && (
           <div className="flex gap-1.5">
             {views.map(v => (
               <button key={v.value} type="button" aria-pressed={view === v.value} onClick={() => setView(v.value)}>
@@ -52,7 +58,7 @@ export function AdminQrCodes({ codes, dayLabel = 'Today', allTime = true }: {
           </div>
         )}
       </div>
-      <table className="w-full text-[13px] tabular-nums">
+      {open && <table className="w-full text-[13px] tabular-nums">
         <thead>
           <tr className="font-mono text-[10.5px] uppercase text-ink-muted">
             <th scope="col" className="pb-1.5 text-left font-bold"><span className="sr-only">Code</span></th>
@@ -71,7 +77,7 @@ export function AdminQrCodes({ codes, dayLabel = 'Today', allTime = true }: {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
     </Card>
   )
 }
