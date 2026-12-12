@@ -1553,3 +1553,26 @@ create policy "feedback_shots_insert" on storage.objects for insert to authentic
 drop policy if exists "feedback_shots_read" on storage.objects;
 create policy "feedback_shots_read" on storage.objects for select to authenticated
   using (bucket_id = 'feedback-shots' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Likes on a comment (the heart under each comment in components/CommentsModal.tsx).
+-- One row per (comment, person), like show_likes: read by everyone except
+-- people you've blocked or who've blocked you (private.is_blocked_with, above;
+-- so a blocked person's likes leave the count and the "Liked by" list), written
+-- only as yourself, and deleted with the comment or the account. Until this
+-- runs the app can't read the table and simply shows no hearts on comments.
+create table if not exists public.comment_likes (
+  id uuid default gen_random_uuid() primary key,
+  comment_id uuid references public.show_comments(id) on delete cascade not null,
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  created_at timestamp with time zone default now(),
+  unique(comment_id, user_id)
+);
+
+alter table public.comment_likes enable row level security;
+
+drop policy if exists "comment_likes_read" on public.comment_likes;
+drop policy if exists "comment_likes_insert" on public.comment_likes;
+drop policy if exists "comment_likes_delete" on public.comment_likes;
+create policy "comment_likes_read" on public.comment_likes for select using (not private.is_blocked_with(user_id));
+create policy "comment_likes_insert" on public.comment_likes for insert with check (auth.uid() = user_id);
+create policy "comment_likes_delete" on public.comment_likes for delete using (auth.uid() = user_id);

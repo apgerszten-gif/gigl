@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Send } from 'lucide-react'
+import { Heart, Send } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { useMyProfile } from '@/lib/useMyProfile'
 import { ContentMenu } from '@/components/ContentMenu'
+import { LikersSheet } from '@/components/LikersSheet'
 import { PeopleResults, usePeopleGraph } from '@/components/TagPeople'
 import { createClient } from '@/lib/supabase/client'
 import { activeMention, mentionedUsernames, splitMentions, type TaggedPerson } from '@/lib/tags'
@@ -65,6 +66,14 @@ export function CommentsModal({
   const [editText, setEditText]   = useState('')
   const [saving, setSaving]       = useState(false)
   const [deleteId, setDeleteId]   = useState<string | null>(null)
+
+  // Likes on each comment: who liked it, by comment id (comment_likes, end of
+  // supabase-schema.sql, run by hand). Until that table exists the read fails
+  // and the hearts stay out of sight rather than offering a tap that can't
+  // work. The heart flips at once; a failed write puts it back.
+  const [likes, setLikes]               = useState<Record<string, string[]>>({})
+  const [likesAvailable, setLikesAvailable] = useState(false)
+  const [likersOf, setLikersOf]         = useState<string | null>(null)
 
   // Typing @ opens a list of people to mention, as in the review box
   // (components/TagPeople.tsx). A mention is only text: the @username stays
@@ -143,6 +152,18 @@ export function CommentsModal({
       })))
       setLoading(false)
       void learnNames(rows.map(r => r.body))
+
+      if (rows.length === 0) return
+      const { data: likeRows, error: likesError } = await supabase
+        .from('comment_likes')
+        .select('comment_id, user_id')
+        .in('comment_id', rows.map(r => r.id))
+      if (cancelled) return
+      if (likesError) { console.warn('comment_likes not read (has its SQL been run?):', likesError.message); return }
+      const byComment: Record<string, string[]> = {}
+      likeRows?.forEach(l => { (byComment[l.comment_id as string] ??= []).push(l.user_id as string) })
+      setLikes(byComment)
+      setLikesAvailable(true)
     }
     load()
     return () => { cancelled = true }
@@ -186,6 +207,26 @@ export function CommentsModal({
     setEditingId(null)
   }
 
+  async function toggleLike(commentId: string) {
+    if (!user) { onNeedAccount?.(); return }
+    const wasLiked = (likes[commentId] ?? []).includes(user.id)
+    const apply = (liked: boolean) => setLikes(prev => {
+      const others = (prev[commentId] ?? []).filter(id => id !== user.id)
+      return { ...prev, [commentId]: liked ? [...others, user.id] : others }
+    })
+    apply(!wasLiked)
+
+    // upsert and an exact delete, as for a review's like, so a double tap or
+    // a retried request can't trip over the one-like-per-person rule.
+    const { error } = wasLiked
+      ? await supabase.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', user.id)
+      : await supabase.from('comment_likes').upsert({ comment_id: commentId, user_id: user.id }, { onConflict: 'comment_id,user_id', ignoreDuplicates: true })
+    if (error) {
+      console.error('comment_likes toggle failed:', error.message)
+      apply(wasLiked)
+    }
+  }
+
   async function remove(id: string) {
     setDeleteId(null)
     const { error } = await supabase.from('show_comments').delete().eq('id', id)
@@ -199,6 +240,7 @@ export function CommentsModal({
   function hidePerson(userId: string) {
     const theirs = comments.filter(c => c.user_id === userId).length
     setComments(prev => prev.filter(c => c.user_id !== userId))
+    setLikes(prev => Object.fromEntries(Object.entries(prev).map(([id, who]) => [id, who.filter(u => u !== userId)])))
     if (theirs > 0) onCountChange(-theirs)
   }
 
@@ -265,16 +307,49 @@ export function CommentsModal({
                       : <span key={i}>{part.text}</span>)}
                   </p>
                 )}
-                {user?.id === c.user_id && editingId !== c.id && (
-                  <div className="mt-1 flex gap-3 text-[11px] font-semibold text-ink-muted">
-                    <button type="button" onClick={() => { setEditingId(c.id); setEditText(c.body); setDeleteId(null) }}>Edit</button>
-                    {deleteId === c.id ? (
+                {editingId !== c.id && (likesAvailable || user?.id === c.user_id) && (
+                  <div className="mt-1 flex items-center gap-3 text-[11px] font-semibold text-ink-muted">
+                    {likesAvailable && (() => {
+                      const likers = likes[c.id] ?? []
+                      const liked = !!user && likers.includes(user.id)
+                      return (
+                        // The heart likes; the number beside it lists who did,
+                        // as under a Feed card (components/ReactionBar.tsx).
+                        <span className={`-ml-1.5 flex items-center ${liked ? 'text-accent' : ''}`}>
+                          <button
+                            type="button"
+                            onClick={() => void toggleLike(c.id)}
+                            aria-label={liked ? 'Unlike comment' : 'Like comment'}
+                            aria-pressed={liked}
+                            className={`rounded-full py-1 pl-1.5 ${likers.length > 0 ? 'pr-1' : 'pr-1.5'}`}
+                          >
+                            <Heart className="w-[14px] h-[14px]" strokeWidth={2} fill={liked ? 'currentColor' : 'none'} />
+                          </button>
+                          {likers.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setLikersOf(c.id)}
+                              aria-label={`See who liked this comment (${likers.length})`}
+                              className="rounded-full py-1 pl-1 pr-1.5"
+                            >
+                              {likers.length}
+                            </button>
+                          )}
+                        </span>
+                      )
+                    })()}
+                    {user?.id === c.user_id && (
                       <>
-                        <button type="button" onClick={() => void remove(c.id)} className="text-danger">Delete comment?</button>
-                        <button type="button" onClick={() => setDeleteId(null)}>Keep</button>
+                        <button type="button" onClick={() => { setEditingId(c.id); setEditText(c.body); setDeleteId(null) }}>Edit</button>
+                        {deleteId === c.id ? (
+                          <>
+                            <button type="button" onClick={() => void remove(c.id)} className="text-danger">Delete comment?</button>
+                            <button type="button" onClick={() => setDeleteId(null)}>Keep</button>
+                          </>
+                        ) : (
+                          <button type="button" onClick={() => setDeleteId(c.id)}>Delete</button>
+                        )}
                       </>
-                    ) : (
-                      <button type="button" onClick={() => setDeleteId(c.id)}>Delete</button>
                     )}
                   </div>
                 )}
@@ -322,6 +397,7 @@ export function CommentsModal({
           </>
         )}
       </div>
+      {likersOf && <LikersSheet commentId={likersOf} onClose={() => setLikersOf(null)} />}
     </div>
   )
 }

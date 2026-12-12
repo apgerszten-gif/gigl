@@ -15,6 +15,7 @@ import { fetchTicketUrls } from './ticketLinks'
 //
 //   - a new follower                     follows
 //   - likes on one of your logs          show_likes, grouped per log
+//   - likes on one of your comments      comment_likes, grouped per comment
 //   - a comment on one of your logs      show_comments
 //   - @you in someone else's comment     show_comments (body names your @username)
 //   - someone tagged you in their log    show_tags
@@ -67,6 +68,7 @@ interface Base {
 export type Notification =
   | (Base & { kind: 'follow';  actor: NotificationPerson; followingBack: boolean })
   | (Base & { kind: 'like';    actors: NotificationPerson[]; total: number; log: NotificationLog })
+  | (Base & { kind: 'commentLike'; actors: NotificationPerson[]; total: number; body: string; log: NotificationLog })
   | (Base & { kind: 'comment'; actor: NotificationPerson; body: string; log: NotificationLog })
   | (Base & { kind: 'mention'; actor: NotificationPerson; body: string; log: NotificationLog })
   | (Base & { kind: 'tag';     actor: NotificationPerson; log: NotificationLog })
@@ -135,7 +137,7 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
   const tomorrowIso = localIso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1))
   const logJoin = 'logged_shows!inner(id, user_id, artist_id, artist_name)'
 
-  const [seenAt, me, blocks, follows, likes, comments, tags, saved] = await Promise.all([
+  const [seenAt, me, blocks, follows, likes, commentLikes, comments, tags, saved] = await Promise.all([
     readSeenAt(userId),
     supabase.from('profiles').select('username').eq('id', userId).maybeSingle(),
     supabase.from('blocks').select('blocked_id').eq('blocker_id', userId),
@@ -144,6 +146,9 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
       .order('created_at', { ascending: false }).limit(ROW_LIMIT),
     supabase.from('show_likes').select(`user_id, created_at, ${logJoin}`)
       .eq('logged_shows.user_id', userId).neq('user_id', userId).gte('created_at', since)
+      .order('created_at', { ascending: false }).limit(ROW_LIMIT * 2),
+    supabase.from('comment_likes').select(`user_id, created_at, show_comments!inner(id, user_id, body, ${logJoin})`)
+      .eq('show_comments.user_id', userId).neq('user_id', userId).gte('created_at', since)
       .order('created_at', { ascending: false }).limit(ROW_LIMIT * 2),
     supabase.from('show_comments').select(`id, user_id, body, created_at, ${logJoin}`)
       .eq('logged_shows.user_id', userId).neq('user_id', userId).gte('created_at', since)
@@ -166,7 +171,7 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
     : { data: [] as never[], error: null }
 
   // One kind failing costs only that kind.
-  for (const [name, res] of Object.entries({ blocks, follows, likes, comments, mentions, tags, saved })) {
+  for (const [name, res] of Object.entries({ blocks, follows, likes, commentLikes, comments, mentions, tags, saved })) {
     if (res.error) console.error(`notifications: ${name} failed:`, res.error.message)
   }
 
@@ -178,6 +183,14 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
   const likeRows = (likes.data ?? []).flatMap(row => {
     const log = embeddedLog(row.logged_shows)
     return log && !blocked.has(row.user_id) ? [{ user_id: row.user_id as string, created_at: row.created_at as string, log }] : []
+  })
+  // The comment under each like is an embed with its log inside it.
+  const commentLikeRows = ((commentLikes.data ?? []) as unknown as { user_id: string; created_at: string; show_comments: unknown }[]).flatMap(row => {
+    const comment = (Array.isArray(row.show_comments) ? row.show_comments[0] : row.show_comments) as
+      { id: string; body: string; logged_shows: unknown } | null | undefined
+    const log = comment ? embeddedLog(comment.logged_shows) : null
+    return comment && log && !blocked.has(row.user_id)
+      ? [{ user_id: row.user_id, created_at: row.created_at, commentId: comment.id, body: comment.body, log }] : []
   })
   const commentRows = (comments.data ?? []).flatMap(row => {
     const log = embeddedLog(row.logged_shows)
@@ -196,6 +209,7 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
   const actorIds = Array.from(new Set([
     ...followRows.map(row => row.follower_id as string),
     ...likeRows.map(row => row.user_id),
+    ...commentLikeRows.map(row => row.user_id),
     ...commentRows.map(row => row.user_id),
     ...mentionRows.map(row => row.user_id),
     ...tagRows.map(row => row.log.user_id),
@@ -236,6 +250,20 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
     if (actors.length === 0) return
     const at = rows[0].created_at
     items.push({ kind: 'like', key: `like:${rows[0].log.id}`, at, unseen: isNew(at), actors, total: actors.length, log: toLog(rows[0].log) })
+  })
+
+  // Likes on one comment become one row too.
+  const likesByComment = new Map<string, typeof commentLikeRows>()
+  for (const row of commentLikeRows) {
+    const list = likesByComment.get(row.commentId) ?? []
+    list.push(row)
+    likesByComment.set(row.commentId, list)
+  }
+  likesByComment.forEach((rows, commentId) => {
+    const actors = rows.map(row => byId.get(row.user_id)).filter((p): p is NotificationPerson => !!p)
+    if (actors.length === 0) return
+    const at = rows[0].created_at
+    items.push({ kind: 'commentLike', key: `commentLike:${commentId}`, at, unseen: isNew(at), actors, total: actors.length, body: rows[0].body, log: toLog(rows[0].log) })
   })
 
   for (const row of commentRows) {
