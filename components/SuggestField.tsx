@@ -25,13 +25,16 @@ const MAX_CHIPS = 5
 //
 // It never blocks a new value. A room nobody has logged yet is exactly what
 // the add-a-show form is for.
-export function SuggestField({ field, label, hint, placeholder, value, onChange }: {
+export function SuggestField({ field, label, hint, placeholder, value, onChange, near }: {
   field: FieldName
   label: string
   hint?: string
   placeholder?: string
   value: string
   onChange: (value: string) => void
+  // Where the person is, when they've shared it: venues and cities are then
+  // offered nearest first.
+  near?: { lat: number; lng: number } | null
 }) {
   const [suggestions, setSuggestions] = useState<string[]>([])
   // 'idle' until enough has been typed to look anything up, 'checking' while
@@ -44,6 +47,8 @@ export function SuggestField({ field, label, hint, placeholder, value, onChange 
   // Set when a suggestion is accepted, so the "did you mean" line doesn't
   // come straight back for the value the person just chose.
   const acceptedRef = useRef<string | null>(null)
+  const nearLat = near?.lat ?? null
+  const nearLng = near?.lng ?? null
 
   useEffect(() => {
     const trimmed = value.trim()
@@ -55,8 +60,9 @@ export function SuggestField({ field, label, hint, placeholder, value, onChange 
     const timeoutId = setTimeout(async () => {
       try {
         const ask = async (q: string) => {
+          const place = nearLat != null && nearLng != null ? `&lat=${nearLat}&lng=${nearLng}` : ''
           const res = await fetch(
-            `/api/shows/suggest?field=${field}&q=${encodeURIComponent(q)}`,
+            `/api/shows/suggest?field=${field}&q=${encodeURIComponent(q)}${place}`,
             { signal: controller.signal },
           )
           if (!res.ok) return []
@@ -77,7 +83,7 @@ export function SuggestField({ field, label, hint, placeholder, value, onChange 
     }, DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [field, value])
+  }, [field, value, nearLat, nearLng])
 
   const typed   = value.trim()
   // Exact only. "Fillmore" against a catalogue holding "The Fillmore" is
