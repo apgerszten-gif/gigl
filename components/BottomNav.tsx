@@ -132,16 +132,22 @@ export function DockBar({
                 {logTip ?? (showLogTip && <LogTip onDismiss={onDismissLogTip} />)}
                 <Tab {...tab} id={id} href={href} className="flex flex-col items-center gap-1 pt-2.5 pb-1">
                   {/* Sits in the bar like the other tabs, not raised above
-                      it: a sienna pill the height of their icons (24px), so
-                      every label lines up. */}
+                      it, but it is the one lit thing in it: a sienna pill
+                      with a halo, a ring and a soft bloom in the accent.
+                      It is 30px tall and 6px of that hangs out of its
+                      24px slot (-my-[3px]), so it takes the same room as
+                      the other icons and every label still lines up. */}
                   <span
-                    style={logButtonStyle}
-                    className="relative w-11 h-6 rounded-full bg-accent text-cream flex items-center justify-center"
+                    style={{
+                      boxShadow: '0 0 0 4px rgb(var(--c-accent) / 0.2), 0 0 22px 4px rgb(var(--c-accent-light) / 0.55), 0 0 52px 12px rgb(var(--c-accent) / 0.28)',
+                      ...logButtonStyle,
+                    }}
+                    className="relative w-[54px] h-[30px] -my-[3px] rounded-full bg-accent text-cream flex items-center justify-center"
                   >
                     <Icon className="w-5 h-5" strokeWidth={2.75} />
                     {logExtras}
                   </span>
-                  <span className={labelClass}>{label}</span>
+                  <span className={`text-[10px] font-bold uppercase tracking-label ${isActive ? 'text-accent' : 'text-accent-light'}`}>{label}</span>
                 </Tab>
               </div>
             )
