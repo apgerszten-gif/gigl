@@ -28,7 +28,7 @@ export function useStartLogging(): (show: LoggableShow) => void {
 
     // Every listed show is a single fully-specified one, from the catalogue
     // or from setlist.fm, never a bare festival id. Persisted separately from
-    // LOCAL_STORAGE_KEY (which only holds the id) so /log can pull the
+    // LOCAL_STORAGE_KEY (which only holds the id) so /log-start can pull the
     // artist/venue/date back out without re-fetching - see lib/activeShow.
     setActiveShow({ id: show.id, artist: show.artist, venue: show.venue, city: show.city, state: show.state, isoDate: show.isoDate, imageUrl: show.imageUrl })
 
@@ -45,9 +45,9 @@ export function useStartLogging(): (show: LoggableShow) => void {
       })
     }
 
-    // /log already knows how to take a fully-specified active show (set
+    // /log-start already knows how to take a fully-specified active show (set
     // above) straight into /log-show, skipping the festival lineup picker
-    // entirely - see app/log/page.tsx.
-    router.push('/log')
+    // entirely - see app/log-start/page.tsx.
+    router.push('/log-start')
   }
 }
