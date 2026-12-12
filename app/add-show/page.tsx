@@ -59,14 +59,14 @@ export default function AddShowPage() {
   // Straight into logging rather than back to search: the show was just
   // created, and for any date older than the past week the search list
   // wouldn't show it anyway. Same handoff the picker uses - see
-  // app/select-festival/page.tsx.
+  // app/log/page.tsx.
   function logIt(show: Show) {
     localStorage.setItem(LOCAL_STORAGE_KEY, show.id)
     setActiveShow({
       id: show.id, artist: show.artist, venue: show.venue,
       city: show.city, state: show.state, isoDate: show.isoDate, imageUrl: show.imageUrl,
     })
-    router.push('/log')
+    router.push('/log-start')
   }
 
   async function submit(e: React.FormEvent) {
@@ -102,7 +102,7 @@ export default function AddShowPage() {
 
   return (
     <div className="min-h-screen bg-paper text-ink pb-16">
-      <BackHeader title="Add a show" href="/select-festival" />
+      <BackHeader title="Add a show" href="/log" />
 
       <form onSubmit={submit} className="px-5 pt-4 space-y-3">
         <SuggestField
