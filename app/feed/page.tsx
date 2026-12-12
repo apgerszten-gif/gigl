@@ -181,15 +181,14 @@ function FeedInner() {
   if (tour.engaged) tourSeen.current = true
   const tourHeld = tour.pending || tour.engaged || tourSeen.current
   const nearby = useNearby({ passive: tourHeld })
-  const [tourScrolled, setTourScrolled] = useState(false)
+  const [tourNudge, setTourNudge] = useState(false)
   const [tourPillShut, setTourPillShut] = useState(false)
+  // The ring round Log comes up five seconds after the tour starts, whatever
+  // the visitor is doing: scrolling, searching or just looking.
   useEffect(() => {
     if (!tour.active) return
-    const body = document.body
-    const check = () => { if (body.scrollTop > 450) setTourScrolled(true) }
-    body.addEventListener('scroll', check, { passive: true })
-    check()
-    return () => body.removeEventListener('scroll', check)
+    const t = setTimeout(() => setTourNudge(true), 5000)
+    return () => clearTimeout(t)
   }, [tour.active])
   const searching = searchQuery.trim().length >= FEED_SEARCH_MIN
 
@@ -651,7 +650,7 @@ function FeedInner() {
           stream below gives way to results: hiding anything above the box
           would slide it up under the finger mid-word. */}
       <div className="px-5 pt-3 space-y-3">
-        {tour.active && !tourScrolled && !tourPillShut && (
+        {tour.active && !tourNudge && !tourPillShut && (
           <FirstRunPill guide={tour.guide} onClose={() => setTourPillShut(true)} />
         )}
 
@@ -736,7 +735,7 @@ function FeedInner() {
 
       {sortOpen && <FeedSortSheet sort={sort} onPick={pickSort} onClose={() => setSortOpen(false)} />}
 
-      {tour.active && tourScrolled && (
+      {tour.active && tourNudge && (
         <FirstRunGuide step="nudge" guide={tour.guide} anchors={['log']} tap="Tap Log" onSkipTour={tour.finish} />
       )}
       {tour.posted && (
