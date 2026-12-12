@@ -43,8 +43,6 @@ import { FirstRunGuide, FirstRunPill } from '@/components/FirstRunGuide'
 import { distanceInMiles } from '@/lib/geo'
 import { AppliedLine, PromptButton } from '@/components/PromptButton'
 import { DEFAULT_SORT, FEED_SORTS, FeedSortSheet, type FeedSortId } from '@/components/FeedSort'
-import { WrappedFlow } from '@/components/wrapped/WrappedFlow'
-import { WrappedCard } from '@/components/wrapped/WrappedCard'
 
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
 const FEED_CACHE_KEY = 'gigl_feed_cache'
@@ -176,8 +174,8 @@ function FeedInner() {
   // screen: the Feed is where the app lands, and Near me is its default
   // view. The answer is shared with the Log screen (lib/useNearby.ts).
   // The first-run tour (lib/firstRun.ts) is the only welcome: while it can run,
-  // the location prompt and the Wrapped popup stand aside, and stay aside for
-  // the rest of this visit once the tour has finished.
+  // the location prompt and the "Rate the shows" card stand aside, and stay
+  // aside for the rest of this visit once the tour has finished.
   const tour = useFirstRun({ start: true })
   const tourSeen = useRef(false)
   if (tour.engaged) tourSeen.current = true
@@ -683,11 +681,6 @@ function FeedInner() {
           </Card>
         )}
 
-        {/* Once Wrapped is done, its Instagram share leads the screen; before
-            that, the short "add your Wrapped" card. Finding shows in your
-            photos is still on the Log screen's Been to list. */}
-        {!tourHeld && <WrappedCard invite hero />}
-
         <ReviewReminders />
 
         {/* The filter bar, then the search under it, the same order as
@@ -742,9 +735,6 @@ function FeedInner() {
       <BottomNav showLogTip={showLogTip} onDismissLogTip={() => setShowLogTip(false)} />
 
       {sortOpen && <FeedSortSheet sort={sort} onPick={pickSort} onClose={() => setSortOpen(false)} />}
-
-      {/* The Wrapped popup, once per person while it's switched on in /admin. */}
-      {!tourHeld && <WrappedFlow nearby={nearby} />}
 
       {tour.active && tourScrolled && (
         <FirstRunGuide step="nudge" guide={tour.guide} anchors={['log']} tap="Tap Log" onSkipTour={tour.finish} />
