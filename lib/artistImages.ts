@@ -40,3 +40,16 @@ export async function getArtistImages(client: SupabaseClient, names: string[]): 
   const found = await fetchArtistImagesByKey(client, names.map(artistKey))
   return name => found[artistKey(name)] ?? null
 }
+
+// The sample cards that show Gigl off before anyone has signed in (the
+// sign-in pages' collage) can't look a photo up, so the one
+// artist they feature carries theirs here: the same Ticketmaster photo
+// artist_images holds for Turnstile. Every other sample artist keeps the
+// placeholder.
+const SAMPLE_PHOTOS: Record<string, string> = {
+  turnstile: 'https://s1.ticketm.net/dam/a/a37/9a486633-4306-4fcb-a0ea-3e4c84d01a37_RETINA_PORTRAIT_3_2.jpg',
+}
+
+export function sampleArtistPhoto(name: string): string | null {
+  return SAMPLE_PHOTOS[artistKey(name)] ?? null
+}
