@@ -29,7 +29,11 @@ const nextConfig = {
       // /log-menu was a festival-or-elsewhere picker the Log button used to
       // open. A tab still holding the old link lands on the show picker Log
       // opens now.
-      { source: '/log-menu', destination: '/select-festival', permanent: false },
+      { source: '/log-menu', destination: '/log', permanent: false },
+
+      // The show picker used to live at /select-festival, and QR codes,
+      // texts and home-screen shortcuts may still point there.
+      { source: '/select-festival', destination: '/log', permanent: false },
     ]
   },
   // A scan of an old code is counted by /qr, which forwards to the feed on
