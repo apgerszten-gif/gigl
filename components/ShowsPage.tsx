@@ -20,7 +20,10 @@ import { ArtistPhoto, BackHeader, Card, EmptyState, ErrorNote, Label, Place, Sta
 // The body of an artist's page (/artists) or a venue's (/venues): every show
 // Gigl has for it, coming up and past, each one a tap from Save or Log. The
 // server page reads the catalogue and the ratings; this adds the buttons, and
-// shows older than the catalogue from setlist.fm.
+// shows older than the catalogue from setlist.fm. Past shows are one list,
+// newest first: nobody needs to know which source a night came from, so the
+// older ones are merged in as they load, with only setlist.fm's credit left
+// beside the heading.
 
 interface Props {
   kind:     'artist' | 'venue'
@@ -111,7 +114,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
     ? artistHref(show.artist)
     : venueHref({ name: show.venue, city: show.city, state: show.state })
 
-  // ── Earlier shows, from setlist.fm ──────────────────────────────────────
+  // ── Earlier shows, from setlist.fm (merged into Past shows) ─────────────
   // `a:1` and `v:1` tell /api/shows/past to read the name only as an artist,
   // or only as a venue. Each load hands back where the next one starts.
   const [earlier, setEarlier]               = useState<ListedShow[]>([])
@@ -164,7 +167,16 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const closeRatings = useCallback(() => setRatingsOpen(false), [])
   const ratedShowIds = useMemo(() => Object.keys(ratings), [ratings])
 
-  const showEarlier = !earlierAsked || earlierLoading || earlier.length > 0 || earlierNext != null
+  // One list, newest first. A stable sort, so the catalogue's copy stays
+  // ahead of anything stamped the same day. Earlier shows that have loaded
+  // are always on screen (they were asked for); "Show more" only pages
+  // through the rest.
+  const allPast = useMemo(() => {
+    const day = (s: ListedShow) => s.isoDate ?? ''
+    return [...past, ...earlier].sort((a, b) => day(b).localeCompare(day(a)))
+  }, [past, earlier])
+  const pastVisible = allPast.slice(0, pastShown + earlier.length)
+  const pastTotal = allPast.length
   const ratingCount = overall?.count ?? 0
   const place = [city, state].filter(Boolean).join(', ')
 
@@ -206,7 +218,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         <Card className="flex py-3">
           <Stat value={upcoming.length} label="Coming up" />
           <div className="flex-1 flex border-l border-ink/10">
-            <Stat value={past.length} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
+            <Stat value={kind === 'artist' ? pastTotal : past.length} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
           </div>
           <div className="flex-1 flex border-l border-ink/10">
             {ratingCount > 0 ? (
@@ -243,30 +255,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
           )}
         </section>
 
-        <section>
-          <Label className="mb-2">{kind === 'artist' ? 'Past shows' : 'Past shows · last 12 months'}</Label>
-          {past.length === 0 ? (
-            <EmptyState>
-              {kind === 'artist' ? 'Gigl hasn’t listed a past show for them yet.' : 'Gigl hasn’t listed a show here in the last year.'}
-            </EmptyState>
-          ) : (
-            <div className="space-y-3">
-              <PastShowRows shows={past.slice(0, pastShown)} onLog={startLogging} ratings={ratings} describe={describe} />
-              {past.length > pastShown && (
-                <button type="button" onClick={() => setPastShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
-                  Show more
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-
         {/* setlist.fm's terms ask for a credit wherever its data appears,
-            with a link search engines can follow - so no rel="nofollow". */}
-        {showEarlier && (
-          <section>
-            <div className="flex items-baseline justify-between gap-3 pb-2">
-              <Label>More past shows</Label>
+            with a link search engines can follow - so no rel="nofollow". It
+            shows once any of its shows is in the list. */}
+        <section>
+          <div className="flex items-baseline justify-between gap-3 pb-2">
+            <Label>Past shows</Label>
+            {earlier.length > 0 && (
               <a
                 href="https://www.setlist.fm"
                 target="_blank"
@@ -275,18 +270,28 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
               >
                 via setlist.fm
               </a>
-            </div>
+            )}
+          </div>
+          {pastTotal === 0 && !earlierLoading && !earlierNext ? (
+            <EmptyState>
+              {kind === 'artist' ? 'Gigl hasn’t listed a past show for them yet.' : 'Gigl hasn’t listed a show here yet.'}
+            </EmptyState>
+          ) : (
             <div className="space-y-3">
-              {earlier.length > 0 && <PastShowRows shows={earlier} onLog={startLogging} describe={describe} />}
+              {pastVisible.length > 0 && <PastShowRows shows={pastVisible} onLog={startLogging} ratings={ratings} describe={describe} />}
               {earlierLoading && <ShimmerRows count={2} />}
-              {!earlierLoading && earlierNext && (
+              {!earlierLoading && allPast.length > pastVisible.length ? (
+                <button type="button" onClick={() => setPastShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
+                  Show more
+                </button>
+              ) : !earlierLoading && earlierNext ? (
                 <button type="button" onClick={loadEarlier} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
                   {earlierAsked ? 'Show earlier shows' : 'Look for older shows'}
                 </button>
-              )}
+              ) : null}
             </div>
-          </section>
-        )}
+          )}
+        </section>
       </div>
 
       {ratingsOpen && (
