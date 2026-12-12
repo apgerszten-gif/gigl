@@ -45,7 +45,7 @@ export default function RankPage() {
 
   return (
     <div className="min-h-full bg-paper text-ink pb-6">
-      <BackHeader title={<Logo />} onBack={() => router.push('/feed')} />
+      <BackHeader title={<Logo href="/feed" />} onBack={() => router.push('/feed')} />
 
       <div className="px-5 pt-5 space-y-4">
         <div>

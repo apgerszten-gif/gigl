@@ -134,7 +134,7 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <BackHeader title={<Logo />} href="/feed" />
+      <BackHeader title={<Logo href="/feed" />} href="/feed" />
 
       <div className="px-5 pt-5 pb-24 space-y-5">
         <div className="flex items-center gap-4">

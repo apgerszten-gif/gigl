@@ -92,7 +92,7 @@ export default async function PublicProfile({ params }: { params: { username: st
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <BackHeader title={<Logo />} href="/feed" />
+      <BackHeader title={<Logo href="/feed" />} href="/feed" />
 
       <div className="px-5 pt-4 pb-24 space-y-4">
         <Card className="p-4 space-y-3">

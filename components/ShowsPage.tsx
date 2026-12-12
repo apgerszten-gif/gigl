@@ -215,7 +215,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   return (
     <div className="min-h-screen bg-paper text-ink">
       <BackHeader
-        title={<Logo />}
+        title={<Logo href="/feed" />}
         onBack={goBack}
         right={(
           <button
