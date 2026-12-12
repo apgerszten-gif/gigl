@@ -76,6 +76,8 @@ function toShow(row: ShowRow, from?: Coords): Show {
     imageUrl: row.image_url,
     ticketUrl: row.ticket_url ?? null,
     distanceMiles,
+    lat: row.lat,
+    lng: row.lng,
   }
 }
 
