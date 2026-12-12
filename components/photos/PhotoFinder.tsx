@@ -423,7 +423,7 @@ export function PhotoFinder() {
             </p>
           )}
 
-          <Link href="/select-festival" className="block text-center text-[12px] font-semibold text-ink-muted underline underline-offset-[3px]">
+          <Link href="/log" className="block text-center text-[12px] font-semibold text-ink-muted underline underline-offset-[3px]">
             Not here? Search for the show
           </Link>
           {timing && <TimingPanel timer={timer.current} />}
@@ -457,7 +457,7 @@ export function PhotoFinder() {
 
   return (
     <div className="min-h-screen bg-paper text-ink pb-32">
-      <BackHeader title="Find shows in your photos" href="/select-festival" />
+      <BackHeader title="Find shows in your photos" href="/log" />
       <main className="px-5 pt-4 space-y-4">
         <div>
           <h2 className="font-display text-[24px] font-bold tracking-tight leading-tight">Add your photos<span className="text-accent">.</span></h2>
