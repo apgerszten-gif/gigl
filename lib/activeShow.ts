@@ -1,5 +1,5 @@
 // Full details of a Ticketmaster-sourced show the user picked on
-// select-festival, persisted so /log can hand off straight into log-show
+// the Log picker, persisted so /log-start can hand off straight into log-show
 // without a lineup to pick from (a Ticketmaster show is already fully
 // specified - there's nothing left to choose). A real festival pick needs
 // none of this: it's represented purely by LOCAL_STORAGE_KEY resolving via
