@@ -328,7 +328,7 @@ export default function SelectShowPage() {
 
             {/* The catalogue stops at ticketed rooms, so this is the only route
                 a house show or a local bill has into Gigl at all. */}
-            <Link href="/add-show" className="flex items-center gap-3 rounded-card border-1.5 border-dashed border-ink/30 px-3.5 py-3 hover:border-accent/50">
+            <Link href="/add-show" className="flex items-center gap-3 rounded-card border border-ink bg-cream px-3.5 py-3">
               <Plus className="w-[18px] h-[18px] flex-shrink-0 text-accent" strokeWidth={2} />
               <span className="flex-1 min-w-0 font-display text-[15px] font-bold leading-tight">Add a show yourself</span>
               <ChevronRight className="w-4 h-4 flex-shrink-0 text-ink-faint" strokeWidth={2} />
