@@ -11,7 +11,7 @@ export function LegalPageShell({ title, updated, children }: {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <BackHeader title={<Logo />} onBack={() => router.back()} />
+      <BackHeader title={<Logo href="/feed" />} onBack={() => router.back()} />
 
       <div className="px-5 pt-6 pb-20">
         <h1 className="font-display text-[26px] font-bold tracking-tight leading-tight mb-1">{title}</h1>
