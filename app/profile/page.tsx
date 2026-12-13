@@ -419,7 +419,9 @@ export default function ProfilePage() {
 
       <div className="px-5 pt-4 space-y-4">
         <Card className="p-4 space-y-3">
-          <div className="flex items-start gap-3">
+          {/* One row, centred: photo, name and username, and the song tile
+              (a third of the row) all share the same middle line. */}
+          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
@@ -462,7 +464,7 @@ export default function ProfilePage() {
                 </div>
               )}
             </div>
-            {/* Your profile song, in a small tile on the right. */}
+            {/* Your profile song, in a tile on the right. */}
             {user && <MyProfileSong userId={user.id} compact />}
           </div>
 
