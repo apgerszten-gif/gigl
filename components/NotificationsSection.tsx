@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AtSign, CalendarDays, Heart, MessageCircle, UserPlus } from 'lucide-react'
+import { AtSign, Bell, CalendarDays, Heart, MessageCircle, UserPlus } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { CommentsModal } from '@/components/CommentsModal'
@@ -13,12 +13,10 @@ import { loadNotifications, markNotificationsSeen, type Notification, type Notif
 import { reviewPath } from '@/lib/share'
 import { artistHref } from '@/lib/showLinks'
 
-// Notifications on You (lib/notifications.ts works out the list). New ones
-// carry a sienna dot for this visit; showing the list marks them seen, which
-// clears the count on the dock's You tab. "Hide" next to the heading puts the
-// whole list away on this phone, so the rest of You moves up; the heading and
-// its "N new" stay, nothing is marked seen while it's hidden, and "Show"
-// brings it back.
+// Notifications on You (lib/notifications.ts works out the list). They live
+// behind a bell on the corner of your profile card: the badge counts what is
+// new, tapping it opens the list in a popover under the bell, and opening it
+// marks everything seen, which clears the count on the dock's You tab too.
 
 // Rows shown before "Show all". Everything else stays collapsed.
 const PREVIEW = 3
@@ -50,29 +48,20 @@ function Handle({ person }: { person: NotificationPerson }) {
   return <b className="font-semibold text-ink">@{person.username}</b>
 }
 
-// Whether this phone has the list put away ("Hide"), so the rest of You sits
-// right under the heading. Remembered until they tap Show.
-const HIDDEN_KEY = 'gigl_notifications_hidden'
-
-function readHidden(): boolean {
-  try {
-    return localStorage.getItem(HIDDEN_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function NotificationsSection({ username }: { username: string | null }) {
+// The bell on the corner of your profile card, and the popover it opens: the
+// latest few, "Show all", and the older ones (NotificationsView draws the
+// list). Render it last inside a card that is position: relative.
+export function NotificationsBell({ username }: { username: string | null }) {
   const { user } = useAuth()
   const [items, setItems]       = useState<Notification[] | null>(null)
   const [failed, setFailed]     = useState(false)
+  const [open, setOpen]         = useState(false)
+  // Opened at least once this visit: the badge goes.
+  const [seen, setSeen]         = useState(false)
   // The log whose comments are open, from a comment row.
   const [comments, setComments] = useState<string | null>(null)
   // Follow back, keyed by person: true once followed from here.
   const [followed, setFollowed] = useState<Record<string, boolean>>({})
-  const [hidden, setHidden]     = useState(false)
-
-  useEffect(() => { setHidden(readHidden()) }, [])
 
   useEffect(() => {
     if (!user) return
@@ -89,24 +78,20 @@ export function NotificationsSection({ username }: { username: string | null }) 
     return () => { live = false }
   }, [user?.id])
 
-  // Seen once the list is actually shown. While it's hidden nothing is
-  // marked, so the dock's count on You still says something new came in.
+  // Seen once the list is actually opened. Until then nothing is marked, so
+  // the dock's count on You still says something new came in.
   useEffect(() => {
-    if (user && items && !hidden) markNotificationsSeen(user.id)
-  }, [user?.id, items, hidden])
+    if (!open) return
+    setSeen(true)
+    if (user && items) markNotificationsSeen(user.id)
+  }, [user?.id, items, open])
 
-  function toggleHidden() {
-    setHidden(prev => {
-      const next = !prev
-      try {
-        if (next) localStorage.setItem(HIDDEN_KEY, '1')
-        else localStorage.removeItem(HIDDEN_KEY)
-      } catch {
-        // not remembered past this visit
-      }
-      return next
-    })
-  }
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
 
   async function followBack(person: NotificationPerson) {
     if (!user) return
@@ -122,27 +107,64 @@ export function NotificationsSection({ username }: { username: string | null }) 
   // doesn't depend on it.
   if (!user || failed || items == null) return null
 
+  const badge = seen ? 0 : items.filter(item => item.unseen).length
+
   return (
-    <>
-      <NotificationsView
-        items={items}
-        username={username}
-        followed={followed}
-        onFollowBack={followBack}
-        onOpenComments={setComments}
-        hidden={hidden}
-        onToggleHidden={toggleHidden}
-      />
+    <div className="contents">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-label={badge > 0 ? 'Notifications, ' + badge + ' new' : 'Notifications'}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className={'absolute -top-[18px] right-3 z-[61] w-[34px] h-[34px] rounded-full border-1.5 flex items-center justify-center transition-colors ' + (
+          open ? 'bg-accent text-cream border-accent' : 'bg-cream text-ink border-ink/50'
+        )}
+      >
+        <Bell className="w-4 h-4" strokeWidth={2} />
+        {badge > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-cream border-2 border-paper text-[10px] font-bold leading-[14px] text-center">
+            {badge > 9 ? '9+' : badge}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Close notifications"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-[60] cursor-default bg-paper/60"
+          />
+          <div role="dialog" aria-label="Notifications" className="absolute right-2 top-[26px] z-[61] w-[min(316px,calc(100%_-_16px))]">
+            <div className="max-h-[70vh] overflow-y-auto rounded-card border-1.5 border-ink bg-cream p-3 shadow-riso-lg">
+              <NotificationsView
+                bare
+                items={items}
+                username={username}
+                followed={followed}
+                onFollowBack={followBack}
+                onOpenComments={id => { setOpen(false); setComments(id) }}
+              />
+            </div>
+            {/* The notch pointing at the bell. */}
+            <span aria-hidden className="pointer-events-none absolute -top-2 right-3.5 h-3.5 w-3.5 rotate-45 border-l-[1.5px] border-t-[1.5px] border-ink bg-cream" />
+          </div>
+        </>
+      )}
+
       {comments && (
         <CommentsModal loggedShowId={comments} onClose={() => setComments(null)} onCountChange={() => {}} />
       )}
-    </>
+    </div>
   )
 }
 
 // The section itself, without loading anything, so the style guide
 // (/design) can show it with sample rows.
-export function NotificationsView({ items, username, followed, onFollowBack, onOpenComments, hidden = false, onToggleHidden }: {
+export function NotificationsView({ items, username, followed, onFollowBack, onOpenComments, hidden = false, onToggleHidden, bare = false }: {
   items:          Notification[]
   username:       string | null
   followed:       Record<string, boolean>
@@ -151,6 +173,8 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
   // The list put away: only the heading (and its "N new") stays, with Show.
   hidden?:        boolean
   onToggleHidden?: () => void
+  // Rows without their own heavy border and shadow, for inside the bell's popover.
+  bare?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showOlder, setShowOlder] = useState(false)
@@ -196,6 +220,7 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
           followed={followed}
           onFollowBack={onFollowBack}
           onOpenComments={onOpenComments}
+          bare={bare}
         />
       )}
 
@@ -226,6 +251,7 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
               followed={followed}
               onFollowBack={onFollowBack}
               onOpenComments={onOpenComments}
+              bare={bare}
             />
           )}
         </>
@@ -235,15 +261,16 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
 }
 
 // One card of rows.
-function NotificationRows({ rows, username, followed, onFollowBack, onOpenComments }: {
+function NotificationRows({ rows, username, followed, onFollowBack, onOpenComments, bare = false }: {
   rows:           Notification[]
   username:       string | null
   followed:       Record<string, boolean>
   onFollowBack:   (person: NotificationPerson) => void
   onOpenComments: (loggedShowId: string) => void
+  bare?:          boolean
 }) {
   return (
-    <div className="rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden">
+    <div className={bare ? 'overflow-hidden rounded-card border border-ink/20' : 'rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden'}>
       {rows.map((item, i) => (
         <Row
           key={item.key}
