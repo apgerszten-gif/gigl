@@ -10,7 +10,7 @@ import { resolveMediaUrls } from '@/lib/media'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
-import { NotificationsSection } from '@/components/NotificationsSection'
+import { NotificationsBell } from '@/components/NotificationsSection'
 import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
 import { editLogHref } from '@/lib/editLog'
@@ -417,8 +417,8 @@ export default function ProfilePage() {
         </button>
       </AppHeader>
 
-      <div className="px-5 pt-4 space-y-4">
-        <Card className="p-4 space-y-3">
+      <div className="px-5 pt-7 space-y-4">
+        <Card className="relative p-4 space-y-3">
           {/* One row, centred: photo, name and username, and the song tile
               (a third of the row) all share the same middle line. */}
           <div className="flex items-center gap-3">
@@ -516,13 +516,12 @@ export default function ProfilePage() {
           )}
 
           <UserSearch />
+
+          {/* The bell on the corner; its popover holds your notifications. */}
+          <NotificationsBell username={profile?.username ?? null} />
         </Card>
 
         <WrappedWelcome />
-
-        {/* Notifications first, right under your card; then your shows,
-            upcoming and past. */}
-        <NotificationsSection username={profile?.username ?? null} />
 
         <SavedShowsSection />
 
