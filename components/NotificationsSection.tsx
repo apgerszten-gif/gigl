@@ -20,8 +20,8 @@ import { artistHref } from '@/lib/showLinks'
 // its "N new" stay, nothing is marked seen while it's hidden, and "Show"
 // brings it back.
 
-// Rows shown before "Show all".
-const PREVIEW = 5
+// Rows shown before "Show all". Everything else stays collapsed.
+const PREVIEW = 3
 
 // A notification older than this is tucked behind its own "older" toggle,
 // closed until it's tapped, so the section is about what's recent.
@@ -162,6 +162,9 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
   const recent = items.filter(item => Date.parse(item.at) >= cutoff)
   const older  = items.filter(item => Date.parse(item.at) < cutoff)
   const shown  = expanded ? recent : recent.slice(0, PREVIEW)
+  // While "Show all" is closed it is the only control: the older toggle waits
+  // for it. With nothing more to open, the older toggle is just there.
+  const olderVisible = expanded || recent.length <= PREVIEW
 
   return (
     <section className="space-y-3">
@@ -206,7 +209,7 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
         </button>
       )}
 
-      {!hidden && older.length > 0 && (
+      {!hidden && olderVisible && older.length > 0 && (
         <>
           <button
             type="button"
