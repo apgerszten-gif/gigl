@@ -270,7 +270,7 @@ function NotificationRows({ rows, username, followed, onFollowBack, onOpenCommen
   bare?:          boolean
 }) {
   return (
-    <div className={bare ? 'overflow-hidden rounded-card border border-ink/20' : 'rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden'}>
+    <div className={bare ? 'overflow-hidden rounded-card border border-ink' : 'rounded-card border-1.5 border-ink bg-cream shadow-riso overflow-hidden'}>
       {rows.map((item, i) => (
         <Row
           key={item.key}
@@ -280,22 +280,24 @@ function NotificationRows({ rows, username, followed, onFollowBack, onOpenCommen
           followed={item.kind === 'follow' ? (followed[item.actor.id] ?? item.followingBack) : false}
           onFollowBack={onFollowBack}
           onOpenComments={onOpenComments}
+          bare={bare}
         />
       ))}
     </div>
   )
 }
 
-function Row({ item, index, username, followed, onFollowBack, onOpenComments }: {
+function Row({ item, index, username, followed, onFollowBack, onOpenComments, bare = false }: {
   item:           Notification
   index:          number
   username:       string | null
   followed:       boolean
   onFollowBack:   (person: NotificationPerson) => void
   onOpenComments: (loggedShowId: string) => void
+  bare?:          boolean
 }) {
   const KindIcon = KIND_ICONS[item.kind]
-  const wrapClass = `${index % 2 ? 'bg-cream-alt' : ''} ${index > 0 ? 'border-t border-ink/10' : ''}`
+  const wrapClass = `${index % 2 ? 'bg-cream-alt' : ''} ${index > 0 ? (bare ? 'border-t border-ink' : 'border-t border-ink/10') : ''}`
   const rowClass = 'flex items-center gap-3 px-3 py-2.5'
 
   const photo = item.kind === 'show'
