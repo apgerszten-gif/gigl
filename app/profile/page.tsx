@@ -520,7 +520,10 @@ export default function ProfilePage() {
 
         <WrappedWelcome />
 
-        {/* Shows first: upcoming and past. Notifications sit at the bottom. */}
+        {/* Notifications first, right under your card; then your shows,
+            upcoming and past. */}
+        <NotificationsSection username={profile?.username ?? null} />
+
         <SavedShowsSection />
 
         <section className="space-y-3">
@@ -739,8 +742,6 @@ export default function ProfilePage() {
         </section>
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} onRemove={untagMe} />
-
-        <NotificationsSection username={profile?.username ?? null} />
 
         <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
           <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>
