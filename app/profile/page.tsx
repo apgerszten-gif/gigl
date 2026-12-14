@@ -10,7 +10,7 @@ import { resolveMediaUrls } from '@/lib/media'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
-import { NotificationsSection } from '@/components/NotificationsSection'
+import { NotificationsBell } from '@/components/NotificationsSection'
 import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
 import { editLogHref } from '@/lib/editLog'
@@ -417,9 +417,11 @@ export default function ProfilePage() {
         </button>
       </AppHeader>
 
-      <div className="px-5 pt-4 space-y-4">
-        <Card className="p-4 space-y-3">
-          <div className="flex items-start gap-3">
+      <div className="px-5 pt-7 space-y-4">
+        <Card className="relative p-4 space-y-3">
+          {/* One row, centred: photo, name and username, and the song tile
+              (a third of the row) all share the same middle line. */}
+          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
@@ -462,7 +464,7 @@ export default function ProfilePage() {
                 </div>
               )}
             </div>
-            {/* Your profile song, in a small tile on the right. */}
+            {/* Your profile song, in a tile on the right. */}
             {user && <MyProfileSong userId={user.id} compact />}
           </div>
 
@@ -514,11 +516,13 @@ export default function ProfilePage() {
           )}
 
           <UserSearch />
+
+          {/* The bell on the corner; its popover holds your notifications. */}
+          <NotificationsBell username={profile?.username ?? null} />
         </Card>
 
         <WrappedWelcome />
 
-        {/* Shows first: upcoming and past. Notifications sit at the bottom. */}
         <SavedShowsSection />
 
         <section className="space-y-3">
@@ -737,8 +741,6 @@ export default function ProfilePage() {
         </section>
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} onRemove={untagMe} />
-
-        <NotificationsSection username={profile?.username ?? null} />
 
         <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
           <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>

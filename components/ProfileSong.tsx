@@ -10,8 +10,9 @@ import { fieldInput, inputBox } from '@/components/ui'
 // The slim strip at the foot of a profile card: cover, title, artist, and a
 // tap-to-play 30-second preview (never autoplays). On your own profile
 // (`userId`) it has a pencil, and an "Add a profile song" row while empty.
-// `compact` is the small tile on the right of your header: a centred play
-// button (pencil beside it), the title (2 lines at most) and the artist (3).
+// `compact` is the tile on the right of your header, a third of its width: a
+// centred play button (pencil beside it), the title (2 lines at most) and the
+// artist (3).
 export function ProfileSongStrip({ song: initial, userId, compact = false }: { song: ProfileSong | null; userId?: string; compact?: boolean }) {
   const [song, setSong] = useState(initial)
   const [playing, setPlaying] = useState(false)
@@ -42,7 +43,7 @@ export function ProfileSongStrip({ song: initial, userId, compact = false }: { s
   return (
     <>
       {song && compact ? (
-        <div className="ml-auto flex w-[100px] flex-shrink-0 flex-col items-center gap-1.5 rounded-card bg-ink/5 px-2 py-2 text-center leading-tight">
+        <div className="ml-auto flex w-1/3 flex-shrink-0 flex-col items-center gap-1.5 rounded-card bg-ink/5 px-2 py-2 text-center leading-tight">
           <span className="relative flex w-full justify-center">
             <button type="button" onClick={toggle} aria-label={playing ? 'Pause preview' : 'Play 30-second preview'}
               className="w-7 h-7 flex-shrink-0 rounded-full bg-accent text-cream flex items-center justify-center">
@@ -80,7 +81,7 @@ export function ProfileSongStrip({ song: initial, userId, compact = false }: { s
         </div>
       ) : compact ? (
         <button type="button" onClick={() => setPicking(true)}
-          className="ml-auto flex w-[100px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-card bg-ink/5 px-2 py-3 text-[12px] font-semibold text-accent">
+          className="ml-auto flex w-1/3 flex-shrink-0 flex-col items-center justify-center gap-1 rounded-card bg-ink/5 px-2 py-3 text-[12px] font-semibold text-accent">
           <Plus className="w-4 h-4" strokeWidth={2.5} /> Add a song
         </button>
       ) : (
