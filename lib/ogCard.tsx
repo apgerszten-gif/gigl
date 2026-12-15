@@ -55,6 +55,7 @@ const H = 630
 const MARGIN = 44      // the paper around the card
 const PHOTO = 380      // the artist photo's side
 const TAPE_SIZE = 34   // the tape date's type
+const BADGE = 132      // the artist bubble on a review's own photo
 
 export interface OgCardContent {
   // A Courier label over the title ("Gertrude's take").
@@ -63,6 +64,9 @@ export interface OgCardContent {
   title:     string | null
   place?:    string | null
   imageUrl?: string | null
+  // A second, smaller picture in a round bubble on the photo's top-right
+  // corner: the artist, when imageUrl is the review's own photo.
+  badgeUrl?: string | null
   isoDate?:  string | null
   // Out of 5; null leaves the stars off, 'hidden' shows "?????".
   stars?:    number | 'hidden' | null
@@ -71,6 +75,34 @@ export interface OgCardContent {
   withLine?: string | null
   // Photos and first names of everyone going (an invite's preview).
   people?:   { name: string; avatarUrl: string | null }[]
+}
+
+// ── A review's own photo ─────────────────────────────────────────────────────
+
+const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024
+const PHOTO_TIMEOUT_MS = 4000
+
+// A log's photo as a data URL the card can draw, or null when it can't be
+// used: next/og draws only PNG and JPEG, a huge file would make the preview
+// slow, and a failed fetch inside the card would lose the whole preview. The
+// caller falls back to the artist photo on null.
+export async function fetchOgPhoto(url: string | null | undefined): Promise<string | null> {
+  if (!url) return null
+  const full = url.startsWith('http') ? url : `${SUPABASE_STORAGE}/${url}`
+  try {
+    const res = await fetch(full, { signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS), cache: 'no-store' })
+    if (!res.ok) return null
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+    if (type !== 'image/jpeg' && type !== 'image/png') return null
+    const length = Number(res.headers.get('content-length') ?? 0)
+    if (length > MAX_PHOTO_BYTES) return null
+    const bytes = await res.arrayBuffer()
+    if (bytes.byteLength > MAX_PHOTO_BYTES) return null
+    return `data:${type};base64,${Buffer.from(bytes).toString('base64')}`
+  } catch {
+    return null
+  }
 }
 
 // ── Fonts ────────────────────────────────────────────────────────────────────
@@ -277,6 +309,15 @@ export async function ogCard(content: OgCardContent, options: { theme?: Theme } 
                     </div>
                   )}
               </div>
+              {content.badgeUrl && (
+                // The artist, in a round bubble over the photo's top-right corner.
+                <div style={{
+                  position: 'absolute', right: -26, top: -26, display: 'flex', width: BADGE, height: BADGE, borderRadius: BADGE / 2,
+                  overflow: 'hidden', background: c.paper, border: `6px solid ${c.cream}`, boxShadow: c.shadow,
+                }}>
+                  <img src={content.badgeUrl} width={BADGE - 12} height={BADGE - 12} style={{ width: BADGE - 12, height: BADGE - 12, objectFit: 'cover' }} />
+                </div>
+              )}
               {tape && <Tape text={tape} c={c} />}
             </div>
           )}
