@@ -8,6 +8,8 @@ import { ScoreStars } from '@/components/ScoreStars'
 import { StarRatingRow } from '@/components/StarRatingRow'
 import { ArtistPhoto, Card, DateTag, Label, PersonPhoto, Place, PullQuote, Chip, btnPrimary } from '@/components/ui'
 import { RATING_WORDS } from '@/lib/rating'
+import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
+import { setActiveShow } from '@/lib/activeShow'
 
 // The landing page the nimino show's QR codes (shirts, stickers, car) open.
 // Rating comes first; then what Gigl is, with a sample of the feed.
@@ -18,6 +20,15 @@ const PLACE = 'Reframe Studios Indoors · Los Angeles'
 const SHOW_DATE = '2026-12-18'
 const NIMINO_PHOTO = 'https://cdn-images.dzcdn.net/images/artist/d0455af8743c96937ee949937d944752/500x500-000000-80-0-0.jpg'
 const avatar = (kind: 'men' | 'women', n: number) => `https://randomuser.me/api/portraits/${kind}/${n}.jpg`
+
+// Signing up from here counts as having picked this show, which is what sends
+// a new account to the feed rather than the show picker (lib/afterSignIn.ts,
+// app/choose-username).
+const SHOW_ID = 'venue-framework-los-angeles-2026-12-18-nimino'
+function rememberShow() {
+  localStorage.setItem(LOCAL_STORAGE_KEY, SHOW_ID)
+  setActiveShow({ id: SHOW_ID, artist: 'nimino', venue: 'Reframe Studios Indoors', city: 'Los Angeles', state: 'CA', isoDate: SHOW_DATE, imageUrl: NIMINO_PHOTO })
+}
 
 interface Sample {
   username: string; avatar: string; ago: string
@@ -109,7 +120,7 @@ export default function NiminoLanding() {
             <StarRatingRow label="Venue" value={venue} onChange={setVenue} words={RATING_WORDS.venue} />
           </Card>
 
-          <Link href={SIGN_UP} className={`${btnPrimary} w-full py-3.5 text-[14px]`}>Save my rating</Link>
+          <Link href={SIGN_UP} onClick={rememberShow} className={`${btnPrimary} w-full py-3.5 text-[14px]`}>Save my rating</Link>
         </section>
 
         <section className="space-y-4">
@@ -122,7 +133,7 @@ export default function NiminoLanding() {
             <div className="space-y-3">{SAMPLES.map(s => <SampleCard key={s.username} s={s} />)}</div>
           </div>
 
-          <Link href={SIGN_UP} className={`${btnPrimary} w-full py-3.5 text-[15px]`}>Sign up now</Link>
+          <Link href={SIGN_UP} onClick={rememberShow} className={`${btnPrimary} w-full py-3.5 text-[15px]`}>Sign up now</Link>
         </section>
       </main>
     </div>
