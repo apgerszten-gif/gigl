@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { Logo } from '@/components/Logo'
 import { ReactionBar } from '@/components/ReactionBar'
 import { ScoreStars } from '@/components/ScoreStars'
 import { StarRatingRow } from '@/components/StarRatingRow'
-import { ArtistPhoto, Card, DateTag, Label, PersonPhoto, Place, PullQuote, Chip, btnPrimary } from '@/components/ui'
+import { ArtistPhoto, Card, DateTag, ErrorNote, Label, PersonPhoto, Place, PullQuote, Chip, btnPrimary } from '@/components/ui'
 import { RATING_WORDS } from '@/lib/rating'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { setActiveShow } from '@/lib/activeShow'
@@ -91,6 +91,29 @@ function SampleCard({ s }: { s: Sample }) {
 export default function NiminoLanding() {
   const [performance, setPerformance] = useState(0)
   const [venue, setVenue] = useState(0)
+  // Either button leads on to sign-up, so both ratings must be in first. A
+  // click without them is stopped and says what's missing; the message goes
+  // away on its own once both are given.
+  const [tried, setTried] = useState(false)
+  const ratingsRef = useRef<HTMLDivElement>(null)
+  const missing = performance === 0 && venue === 0 ? 'both the Performance and Venue stars'
+    : performance === 0 ? 'the Performance stars'
+    : venue === 0 ? 'the Venue stars'
+    : null
+  const showError = tried && missing !== null
+
+  function continueToSignUp(e: React.MouseEvent, scrollUp: boolean) {
+    if (missing) {
+      e.preventDefault()
+      setTried(true)
+      if (scrollUp) ratingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    rememberShow()
+  }
+  const error = showError && (
+    <div role="alert"><ErrorNote>Rate {missing} for nimino before you continue.</ErrorNote></div>
+  )
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -115,12 +138,15 @@ export default function NiminoLanding() {
             </div>
           </Card>
 
+          <div ref={ratingsRef} className="scroll-mt-24">
           <Card className="p-4 space-y-4">
             <StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} />
             <StarRatingRow label="Venue" value={venue} onChange={setVenue} words={RATING_WORDS.venue} />
           </Card>
+          </div>
 
-          <Link href={SIGN_UP} onClick={rememberShow} className={`${btnPrimary} w-full py-3.5 text-[14px]`}>Save my rating</Link>
+          {error}
+          <Link href={SIGN_UP} onClick={e => continueToSignUp(e, false)} className={`${btnPrimary} w-full py-3.5 text-[14px]`}>Save my rating</Link>
         </section>
 
         <section className="space-y-4">
@@ -133,7 +159,8 @@ export default function NiminoLanding() {
             <div className="space-y-3">{SAMPLES.map(s => <SampleCard key={s.username} s={s} />)}</div>
           </div>
 
-          <Link href={SIGN_UP} onClick={rememberShow} className={`${btnPrimary} w-full py-3.5 text-[15px]`}>Sign up now</Link>
+          {error}
+          <Link href={SIGN_UP} onClick={e => continueToSignUp(e, true)} className={`${btnPrimary} w-full py-3.5 text-[15px]`}>Sign up now</Link>
         </section>
       </main>
     </div>
