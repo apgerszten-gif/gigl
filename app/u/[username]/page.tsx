@@ -14,6 +14,7 @@ import { loadShowCrews } from '@/lib/crews'
 import type { HistoryPerson } from '@/components/ShowHistory'
 import { loadTagsForLogs, loadTaggedIn } from '@/lib/tags'
 import { Logo } from '@/components/Logo'
+import { MyProfileLink } from '@/components/MyProfileLink'
 import { JoinGiglPrompt } from '@/components/JoinGiglPrompt'
 import { ProfileSongStrip } from '@/components/ProfileSong'
 import { parseSong } from '@/lib/profileSong'
@@ -92,7 +93,7 @@ export default async function PublicProfile({ params }: { params: { username: st
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <BackHeader title={<Logo href="/feed" />} href="/feed" />
+      <BackHeader title={<Logo href="/feed" />} href="/feed" right={<MyProfileLink hideForUsername={profile.username} />} />
 
       <div className="px-5 pt-4 pb-24 space-y-4">
         <Card className="p-4 space-y-3">
