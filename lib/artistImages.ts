@@ -42,12 +42,11 @@ export async function getArtistImages(client: SupabaseClient, names: string[]): 
 }
 
 // The sample cards that show Gigl off before anyone has signed in (the
-// sign-in pages' collage) can't look a photo up, so the one
-// artist they feature carries theirs here: the same Ticketmaster photo
-// artist_images holds for Turnstile. Every other sample artist keeps the
-// placeholder.
+// sign-in pages' collage) can't look a photo up, so the one artist they
+// feature (Chris Lake, June 2026, picked to be familiar to the nimino crowd)
+// carries a photo here. Every other sample artist keeps the placeholder.
 const SAMPLE_PHOTOS: Record<string, string> = {
-  turnstile: 'https://s1.ticketm.net/dam/a/a37/9a486633-4306-4fcb-a0ea-3e4c84d01a37_RETINA_PORTRAIT_3_2.jpg',
+  'chris lake': 'https://cdn-images.dzcdn.net/images/artist/6ba671854e3d3d37b83f4af2f07a099c/500x500-000000-80-0-0.jpg',
 }
 
 export function sampleArtistPhoto(name: string): string | null {

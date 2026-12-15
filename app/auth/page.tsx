@@ -152,17 +152,17 @@ function PhoneAuthPage() {
       /* A cut-and-paste collage of the app's own cards. */
       <div className="relative h-[168px] mt-5 mb-4" aria-hidden>
         <Card className="absolute left-0 right-8 top-0 -rotate-2 p-3 flex items-center gap-3">
-          <ArtistPhoto name="Turnstile" src={sampleArtistPhoto('Turnstile')} className="w-14 h-14" iconSize={18}>
-            <DateTag isoDate="2026-09-24" />
+          <ArtistPhoto name="Chris Lake" src={sampleArtistPhoto('Chris Lake')} className="w-14 h-14" iconSize={18}>
+            <DateTag isoDate="2026-06-20" />
           </ArtistPhoto>
           <div className="min-w-0 space-y-1">
-            <p className="font-display text-lg font-bold leading-none">Turnstile</p>
-            <Place>Hollywood Palladium</Place>
+            <p className="font-display text-lg font-bold leading-none">Chris Lake</p>
+            <Place>LA State Historic Park</Place>
             <Stars score={5} size={13} />
           </div>
         </Card>
         <Card className="absolute left-10 right-0 top-[92px] rotate-[1.5deg] p-3 space-y-2">
-          <PullQuote>The pit never stopped moving.</PullQuote>
+          <PullQuote>The Abraham Lincoln of tech house.</PullQuote>
           <div className="flex items-center gap-1.5">
             <PersonPhoto name="mauricio_pochettino" className="w-5 h-5 text-[10px] border border-ink/15" />
             <span className="text-[11px] text-ink-muted">@mauricio_pochettino</span>
