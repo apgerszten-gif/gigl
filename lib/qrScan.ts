@@ -18,6 +18,11 @@ const OLD_HOST = 'gigl-review.vercel.app'
 const HOME     = 'https://www.gigl.space'
 const COOKIE   = 'gigl_scanner'
 
+// Until the end of Saturday Dec 19 2026 (the nimino weekend, midnight
+// Pacific), every code lands on the nimino page (app/nimino) instead of the
+// feed. Only scans reach it: nothing else links there. After that, the feed.
+const NIMINO_UNTIL = Date.parse('2026-12-20T08:00:00Z')
+
 const BOTS = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|embedly|curl|wget/i
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -26,7 +31,8 @@ export async function handleScan(req: NextRequest, source: QrSource) {
   // redirect stays on the origin that answered, so /qr works in local dev
   // and on preview deployments.
   const origin = req.headers.get('host') === OLD_HOST ? HOME : req.nextUrl.origin
-  const res = NextResponse.redirect(new URL(`/feed?src=${source}`, origin), 307)
+  const landing = Date.now() < NIMINO_UNTIL ? '/nimino' : '/feed'
+  const res = NextResponse.redirect(new URL(`${landing}?src=${source}`, origin), 307)
 
   if (BOTS.test(req.headers.get('user-agent') ?? '')) return res
   if (!isCountedHost(req.headers.get('host'))) return res

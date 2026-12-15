@@ -1,0 +1,141 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { Logo } from '@/components/Logo'
+import { ReactionBar } from '@/components/ReactionBar'
+import { ScoreStars } from '@/components/ScoreStars'
+import { StarRatingRow } from '@/components/StarRatingRow'
+import { ArtistPhoto, Card, DateTag, Label, PersonPhoto, Place, PullQuote, Chip, btnPrimary } from '@/components/ui'
+import { RATING_WORDS } from '@/lib/rating'
+import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
+import { setActiveShow } from '@/lib/activeShow'
+
+// The landing page the nimino show's QR codes (shirts, stickers, car) open.
+// Rating comes first; then what Gigl is, with a sample of the feed.
+// The people and reviews in the feed are samples, not real accounts.
+
+const SIGN_UP = '/auth'
+const PLACE = 'Reframe Studios Indoors · Los Angeles'
+const SHOW_DATE = '2026-12-18'
+const NIMINO_PHOTO = 'https://cdn-images.dzcdn.net/images/artist/d0455af8743c96937ee949937d944752/500x500-000000-80-0-0.jpg'
+const avatar = (kind: 'men' | 'women', n: number) => `https://randomuser.me/api/portraits/${kind}/${n}.jpg`
+
+// Signing up from here counts as having picked this show, which is what sends
+// a new account to the feed rather than the show picker (lib/afterSignIn.ts,
+// app/choose-username).
+const SHOW_ID = 'venue-framework-los-angeles-2026-12-18-nimino'
+function rememberShow() {
+  localStorage.setItem(LOCAL_STORAGE_KEY, SHOW_ID)
+  setActiveShow({ id: SHOW_ID, artist: 'nimino', venue: 'Reframe Studios Indoors', city: 'Los Angeles', state: 'CA', isoDate: SHOW_DATE, imageUrl: NIMINO_PHOTO })
+}
+
+interface Sample {
+  username: string; avatar: string; ago: string
+  performance: number; venue: number
+  review?: string; tags?: string[]
+  likes: number; comments: number; liked?: boolean
+}
+
+const SAMPLES: Sample[] = [
+  {
+    username: 'maya.dances', avatar: avatar('women', 44), ago: '12m ago', performance: 5, venue: 4,
+    review: 'Incredible set, incredible venue. Can still feel the bass in my loins.',
+    tags: ['Front row'], likes: 24, comments: 6, liked: true,
+  },
+  {
+    username: 'jonah_inthepit', avatar: avatar('men', 32), ago: '1h ago', performance: 4, venue: 3,
+    review: 'Tender man, savage tunes', tags: ['Loud'], likes: 9, comments: 2,
+  },
+  {
+    username: 'priya.rave', avatar: avatar('women', 68), ago: '3h ago', performance: 3, venue: 5,
+    likes: 15, comments: 4,
+  },
+]
+
+function SampleCard({ s }: { s: Sample }) {
+  const [liked, setLiked] = useState(!!s.liked)
+  return (
+    <div className="bg-cream border border-ink rounded-card shadow-riso overflow-hidden">
+      <div className="px-3.5 pt-2.5 pb-2.5 space-y-1.5">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <PersonPhoto name={s.username} src={s.avatar} className="w-7 h-7 text-xs border border-ink/15" />
+            <div className="min-w-0">
+              <p className="text-[10.7px] font-semibold truncate">@{s.username}</p>
+              <p className="text-[9.4px] text-ink-muted">{s.ago}</p>
+            </div>
+          </div>
+          <ScoreStars performance={s.performance} venue={s.venue} size={13} />
+        </div>
+        <div className="flex items-center gap-2.5">
+          <div className="flex-1 min-w-0 space-y-0.5">
+            <p className="font-display text-[17px] font-bold tracking-tight leading-tight">nimino</p>
+            <Place compact>{PLACE}</Place>
+          </div>
+          <ArtistPhoto name="nimino" src={NIMINO_PHOTO} className="w-[58px] h-[58px]" iconSize={20}>
+            <DateTag isoDate={SHOW_DATE} />
+          </ArtistPhoto>
+        </div>
+        {s.review && <PullQuote compact>{s.review}</PullQuote>}
+        {s.tags && <div className="flex flex-wrap gap-1">{s.tags.map(t => <Chip key={t} compact>{t}</Chip>)}</div>}
+      </div>
+      <ReactionBar
+        likeCount={s.likes + (liked && !s.liked ? 1 : 0)} likedByMe={liked} commentCount={s.comments}
+        onToggleLike={() => setLiked(v => !v)} onOpenLikers={() => {}} onOpenComments={() => {}}
+      />
+    </div>
+  )
+}
+
+export default function NiminoLanding() {
+  const [performance, setPerformance] = useState(0)
+  const [venue, setVenue] = useState(0)
+
+  return (
+    <div className="min-h-screen bg-paper text-ink">
+      <header className="px-5 py-3 flex items-center justify-between max-w-md mx-auto">
+        <Logo />
+        <Label>Nimino show</Label>
+      </header>
+
+      <main className="px-5 pb-16 max-w-md mx-auto space-y-9">
+        <section className="pt-4 space-y-5">
+          <Label tone="accent">Step 1 · 10 seconds</Label>
+          <h1 className="font-display text-[42px] font-bold leading-[0.95] tracking-tight">
+            How was <span className="shadow-marker italic">nimino?</span>
+          </h1>
+
+          <Card className="p-3 flex items-center gap-3">
+            <ArtistPhoto name="nimino" src={NIMINO_PHOTO} className="w-14 h-14"><DateTag isoDate={SHOW_DATE} /></ArtistPhoto>
+            <div className="flex-1 min-w-0">
+              <Label tone="accent">Fri, Dec 18</Label>
+              <h2 className="font-display text-base font-bold leading-tight">nimino</h2>
+              <Place className="mt-0.5">{PLACE}</Place>
+            </div>
+          </Card>
+
+          <Card className="p-4 space-y-4">
+            <StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} />
+            <StarRatingRow label="Venue" value={venue} onChange={setVenue} words={RATING_WORDS.venue} />
+          </Card>
+
+          <Link href={SIGN_UP} onClick={rememberShow} className={`${btnPrimary} w-full py-3.5 text-[14px]`}>Save my rating</Link>
+        </section>
+
+        <section className="space-y-4">
+          <Label tone="accent">Step 2 · Meet Gigl</Label>
+          <h2 className="font-display text-[31px] font-bold leading-[1] tracking-tight">Be the critic<span className="text-accent">.</span></h2>
+          <p className="text-[16px] leading-snug text-ink-muted">Gigl is where you rate, rank, and share every show you&apos;ve been to. Like Letterboxd, but for live music.</p>
+
+          <div className="pt-1 space-y-3">
+            <Label className="text-center">↓ This is what your feed looks like</Label>
+            <div className="space-y-3">{SAMPLES.map(s => <SampleCard key={s.username} s={s} />)}</div>
+          </div>
+
+          <Link href={SIGN_UP} onClick={rememberShow} className={`${btnPrimary} w-full py-3.5 text-[15px]`}>Sign up now</Link>
+        </section>
+      </main>
+    </div>
+  )
+}
