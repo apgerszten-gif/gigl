@@ -94,9 +94,14 @@ export default function NiminoLanding() {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="px-5 py-3 flex items-center justify-between max-w-md mx-auto">
-        <Logo />
-        <Label>Nimino show</Label>
+      <header className="max-w-md mx-auto px-5 pt-3 pb-3">
+        <div className="flex items-center justify-center gap-4">
+          <Logo />
+          <span className="font-mono text-[15px] leading-none" style={{ color: '#ffb048', textShadow: '0 0 6px #ff7a22, 0 0 14px #ee4a10' }}>×</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/reframe-neon.png" alt="re:frame" style={{ height: 54, width: 'auto', marginTop: -6, marginBottom: -6 }} />
+        </div>
+        <div className="mt-3 h-px" style={{ background: 'linear-gradient(90deg, transparent, rgba(255,150,60,.45), transparent)' }} />
       </header>
 
       <main className="px-5 pb-16 max-w-md mx-auto space-y-9">
