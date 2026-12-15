@@ -36,10 +36,10 @@ export async function GET(req: NextRequest) {
     taggedUsernames(supabase, log.id),
   ])
   // The log's own first photo leads, with the artist in a small bubble on its
-  // corner; with no usable photo (none, a video, too big, a format the card
-  // can't draw) the artist photo is the picture, as before.
+  // corner; with no usable photo (none, a video, a format the card can't
+  // draw, a slow fetch) the artist photo is the picture, as before.
   const firstPhoto = resolveMediaUrls(log).find(url => !isVideoUrl(url))
-  const ownPhoto = await fetchOgPhoto(firstPhoto)
+  const ownPhoto = await fetchOgPhoto(firstPhoto, req.nextUrl.origin)
   const artistPhoto = photo(log.artist_name)
   const who = (profile.display_name?.trim() || profile.username).split(/\s+/)[0]
   return ogCard({

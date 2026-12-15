@@ -80,23 +80,30 @@ export interface OgCardContent {
 // ── A review's own photo ─────────────────────────────────────────────────────
 
 const SUPABASE_STORAGE = 'https://djjqrjljgwnvwwzbbevp.supabase.co/storage/v1/object/public/show-photos'
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024
-const PHOTO_TIMEOUT_MS = 4000
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024
+const PHOTO_TIMEOUT_MS = 6000
+const PHOTO_WIDTH = 1080   // one of the image optimizer's allowed widths
 
 // A log's photo as a data URL the card can draw, or null when it can't be
-// used: next/og draws only PNG and JPEG, a huge file would make the preview
-// slow, and a failed fetch inside the card would lose the whole preview. The
-// caller falls back to the artist photo on null.
-export async function fetchOgPhoto(url: string | null | undefined): Promise<string | null> {
+// used. It is read through the site's own image optimizer (/_next/image),
+// not straight from storage, for two reasons: next/og ignores a phone photo's
+// EXIF rotation, so a portrait shot would be drawn on its side, and the
+// optimizer turns it upright and shrinks it (a 3.5 MB photo comes back
+// around 150 KB), which keeps the preview fast. Only PNG and JPEG can be
+// drawn; anything else, a failed fetch or a slow one returns null, so the
+// caller falls back to the artist photo and the preview is never lost.
+export async function fetchOgPhoto(url: string | null | undefined, origin: string): Promise<string | null> {
   if (!url) return null
   const full = url.startsWith('http') ? url : `${SUPABASE_STORAGE}/${url}`
   try {
-    const res = await fetch(full, { signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS), cache: 'no-store' })
+    const res = await fetch(`${origin}/_next/image?url=${encodeURIComponent(full)}&w=${PHOTO_WIDTH}&q=80`, {
+      headers: { accept: 'image/jpeg' },
+      signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
+      cache: 'no-store',
+    })
     if (!res.ok) return null
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     if (type !== 'image/jpeg' && type !== 'image/png') return null
-    const length = Number(res.headers.get('content-length') ?? 0)
-    if (length > MAX_PHOTO_BYTES) return null
     const bytes = await res.arrayBuffer()
     if (bytes.byteLength > MAX_PHOTO_BYTES) return null
     return `data:${type};base64,${Buffer.from(bytes).toString('base64')}`
