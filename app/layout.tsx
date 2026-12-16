@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   description: "Log, rate and rank the live shows you've been to",
   // The title on the link card iMessage and others draw when the link is shared.
   openGraph: {
-    title: 'Upload your Wrapped',
+    title: 'Gigl — be the critic.',
     description: "Log, rate and rank the live shows you've been to",
     siteName: 'Gigl',
     type: 'website',
