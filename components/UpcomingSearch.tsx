@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FEED_SEARCH_MIN, NameMatchSections, type ArtistMatch, type VenueMatch } from '@/components/FeedSearch'
 import { ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { EmptyState, Label, btnSecondary } from '@/components/ui'
+import { TextReminderNote } from '@/components/TextReminderNote'
 import { artistHref } from '@/lib/showLinks'
 
 // The Upcoming tab's search, laid out like the Feed's (components/FeedSearch.tsx):
@@ -192,6 +193,8 @@ export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onT
               {moreLoading ? 'Loading…' : 'Show more'}
             </button>
           )}
+
+          {(results.near.length > 0 || results.shows.length > 0) && <TextReminderNote />}
         </div>
       )}
     </main>
