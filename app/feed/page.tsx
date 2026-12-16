@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowUpDown, Pencil, Plus } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { editLogHref } from '@/lib/editLog'
+import { NIMINO_SHOW_ID } from '@/lib/niminoShow'
+import { FinishNiminoPrompt } from '@/components/FinishNiminoPrompt'
 import { venueHref } from '@/lib/showLinks'
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore } from '@/lib/rating'
@@ -530,8 +532,20 @@ function FeedInner() {
 
     const itemInteractions = interactionsOf(item)
 
+    // Your own nimino review while it's just the two stars from the QR landing
+    // page: it glows and asks you to finish it, until it has a review, a
+    // photo, a tag or a tagged friend. Not on the open review (large).
+    const finishNimino = isMe && !large && item.artist_id === NIMINO_SHOW_ID
+      && !item.review && mediaUrls.length === 0 && !hasTags && Array.isArray(item.tagged) && item.tagged.length === 0
+    const editHref = editLogHref({ ...item, artist_name: name }, '/feed')
+
     return (
-      <Card key={key} className={large ? 'overflow-hidden flex flex-col min-h-[80dvh]' : 'overflow-hidden'}>
+      <Card
+        key={key}
+        flat={finishNimino}
+        className={`${large ? 'overflow-hidden flex flex-col min-h-[80dvh]' : 'overflow-hidden'}${finishNimino ? ' !border-[1.8px] !border-[#ffab6a] shadow-[0_0_8px_rgba(255,150,70,.8),0_0_20px_rgba(255,120,40,.6),0_0_44px_rgba(255,100,30,.4)]' : ''}`}
+      >
+        {finishNimino && <FinishNiminoPrompt editHref={editHref} />}
         {mediaUrls.length > 0 && (
           <div className="border-b-1.5 border-ink">
             <MediaGrid urls={mediaUrls} maxHeight={large ? '52dvh' : 170} wide={large} />
@@ -583,7 +597,7 @@ function FeedInner() {
               {/* Your own log: edit it here, as on You (lib/editLog.ts). */}
               {isMe && (
                 <Link
-                  href={editLogHref({ ...item, artist_name: name }, '/feed')}
+                  href={editHref}
                   aria-label={`Edit your log of ${name}`}
                   className="p-1 -m-1 text-ink-faint hover:text-accent"
                 >

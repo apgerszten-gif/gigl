@@ -540,6 +540,10 @@ function LogShowInner() {
     // Came from a friend's shared review: straight back to it, where both
     // ratings now sit side by side. Before any celebration, since a first
     // log is exactly the friend this link was meant to bring in.
+    // The Feed shows its last-known cards first; drop them so the card you just
+    // edited comes back fresh (the Finish rating nimino prompt goes away at once).
+    try { localStorage.removeItem('gigl_feed_cache') } catch { /* nothing cached */ }
+
     if (returnTo) {
       timeMark('log-show:save total (return to review)', saveStart)
       router.push(returnTo)
