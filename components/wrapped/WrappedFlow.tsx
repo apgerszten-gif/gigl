@@ -16,7 +16,8 @@ import { prepareScreenshot, type PreparedImage } from '@/lib/wrapped/image'
 import { fetchWrappedPopup, markPopupDone, markShownThisVisit, popupDone, popupIsLive, seasonOf, shownThisVisit } from '@/lib/wrapped/settings'
 import { readWrappedArtists, saveWrappedArtists } from '@/lib/wrapped/artists'
 import type { WrappedPopupSetting } from '@/lib/wrapped/popup'
-import { markStashDone, queueLog, readStash, stashFollows, stashLog, stashSave, stashUnsave } from '@/lib/wrapped/stash'
+import { markStashDone, queueLog, readStash, stashFollows, stashLog, unstashLog, stashSave, stashUnsave } from '@/lib/wrapped/stash'
+import { deleteLogForShow } from '@/lib/deleteLog'
 import type { MatchResult, ReadResult, WrappedName, WrappedShow } from '@/lib/wrapped/types'
 import { MAX_SCREENSHOTS, WrappedUpload } from './WrappedUpload'
 import { WrappedLogSheet } from './WrappedLogSheet'
@@ -499,6 +500,20 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
       })
   }
 
+  // Delete a log from its sheet: from the account when there is one, or from
+  // what's kept on this phone until sign-up.
+  async function deleteLogged(artistId: string): Promise<string | null> {
+    if (user) {
+      const failure = await deleteLogForShow(user.id, artistId)
+      if (failure) return failure
+    } else {
+      unstashLog(artistId)
+    }
+    setLogs(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== artistId)))
+    setLogging(null)
+    return null
+  }
+
   function saveLog(draft: GuestDraft) {
     setLogs(prev => ({ ...prev, [draft.artist_id]: draft }))
     setLogging(null)
@@ -641,6 +656,7 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
             signedIn={signedIn}
             existing={logs[logging.id] ?? null}
             onSave={saveLog}
+            onDelete={() => deleteLogged(logging.id)}
             onClose={() => setLogging(null)}
           />
         )}
