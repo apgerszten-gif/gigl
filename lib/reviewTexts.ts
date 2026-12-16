@@ -40,10 +40,14 @@ const REVIEW_LINK = 'https://www.gigl.space/feed'
 // seeing this long before its date was probably cancelled.
 const CANCELLED_AFTER_DAYS = 3
 
-// Shows whose QR landing page (app/nimino) takes the rating before sign-up. That
-// rating is already a log, which would otherwise skip the text below, but the
-// text is part of the plan for these, so they still get it.
-const TEXT_EVEN_IF_LOGGED = new Set(['venue-framework-los-angeles-2026-12-18-nimino'])
+// The nimino show, whose QR landing page (app/nimino) takes the rating before
+// sign-up. That rating is already a log, which would otherwise skip the text
+// below, but the text is part of the plan for it, so it still goes. And it
+// links to that same page, the one the QR codes open, instead of the Feed.
+// Plain, with no ?src=, so these visits aren't credited to a QR code.
+const NIMINO_SHOW_ID = 'venue-framework-los-angeles-2026-12-18-nimino'
+const NIMINO_LINK    = 'https://www.gigl.space/nimino'
+const TEXT_EVEN_IF_LOGGED = new Set([NIMINO_SHOW_ID])
 
 export async function readReviewTextsMode(): Promise<ReviewTextsMode> {
   const { data, error } = await supabaseAdmin().from('app_settings').select('value').eq('key', MODE_KEY).maybeSingle()
@@ -128,7 +132,7 @@ export async function runReviewTexts(send: boolean): Promise<ReviewTextsReport> 
     if (!phone) { report.noPhone += 1; continue }
 
     const artist = shows.length > 1 ? `${shows[0].artist} (+${shows.length - 1} more)` : shows[0].artist
-    const result = await sendNotify(phone.startsWith('+') ? phone : `+${phone}`, templateId, { artist, link: REVIEW_LINK }, `review-${userId}-${shows[0].show_date}`)
+    const result = await sendNotify(phone.startsWith('+') ? phone : `+${phone}`, templateId, { artist, link: shows[0].show_id === NIMINO_SHOW_ID ? NIMINO_LINK : REVIEW_LINK }, `review-${userId}-${shows[0].show_date}`)
 
     if (result.ok) {
       report.sent += 1
