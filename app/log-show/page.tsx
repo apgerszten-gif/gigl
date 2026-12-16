@@ -10,7 +10,7 @@ import { RATING_WORDS, computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { resolveMediaUrls } from '@/lib/media'
 import { FirstShowCelebration } from '@/components/FirstShowCelebration'
 import { useAuth } from '@/components/AuthProvider'
-import { ArtistPhoto, Card, Label, Place, Stars, btnPrimary, btnSecondary, headerClass } from '@/components/ui'
+import { ArtistPhoto, Card, Label, Place, Stars, btnDanger, btnPrimary, btnQuiet, btnSecondary, headerClass } from '@/components/ui'
 import { SignUpSheet } from '@/components/SignUpSheet'
 import { useFirstRun } from '@/lib/firstRun'
 import { FirstRunGuide } from '@/components/FirstRunGuide'
@@ -25,6 +25,7 @@ import {
   saveGuestDraft, getGuestDraftForArtist, clearGuestDraft, type GuestDraft,
 } from '@/lib/pendingLogs'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
+import { deleteLog } from '@/lib/deleteLog'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { uploadShowMedia, type MediaResult, type MediaStage } from '@/lib/mediaUpload'
 
@@ -128,6 +129,10 @@ function LogShowInner() {
 
   const [loadingExisting, setLoadingExisting] = useState(true)
   const [existingId, setExistingId]           = useState<string | null>(null)
+  // Deleting a log you already saved: tap once to ask, tap again to do it.
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleting, setDeleting]                 = useState(false)
+  const [deleteError, setDeleteError]           = useState<string | null>(null)
 
   const dayLocked = !existingId && !!festival && !!day && !hasDayOccurred(festival, day)
 
@@ -564,6 +569,21 @@ function LogShowInner() {
     setSaving(false)
   }
 
+  // Delete this show: the same removal as on You. Afterwards back to where
+  // Update log was opened from (the Feed or You), or You when it wasn't.
+  async function handleDelete() {
+    if (!user || !existingId || deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    const failure = await deleteLog(user.id, existingId, artistId)
+    if (failure) {
+      setDeleteError(failure)
+      setDeleting(false)
+      return
+    }
+    router.push(returnTo ?? '/profile')
+  }
+
   if (loadingExisting) return null
 
   if (dayLocked) {
@@ -692,7 +712,7 @@ function LogShowInner() {
           type="button"
           data-tour="save"
           onClick={handleSave}
-          disabled={!canSave || saving || mediaBusy || !!saveWhenReady}
+          disabled={!canSave || saving || mediaBusy || !!saveWhenReady || deleting}
           className={`${btnPrimary} w-full py-4 text-xs ${saving || mediaBusy ? 'opacity-70' : ''}`}
         >
           {saving ? 'Saving...' : mediaBusy ? mediaWait : 'Save log'}
@@ -706,6 +726,34 @@ function LogShowInner() {
           <p className="-mt-2 text-center text-[11px] text-ink-faint">
             Posting asks you to make an account. What you&apos;ve written is kept.
           </p>
+        )}
+
+        {/* Only a log that's already saved can be deleted. Held back while a
+            save or an upload is still going, which would put it back. */}
+        {user && existingId && (
+          confirmingDelete ? (
+            <div className="-mt-1 space-y-2.5 text-center">
+              <p className="text-[13px] font-semibold">Delete this show? Its ratings, review, photos and tags go with it.</p>
+              {deleteError && <p className="text-[12px] text-danger">{deleteError}</p>}
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setConfirmingDelete(false); setDeleteError(null) }} disabled={deleting} className={`${btnQuiet} flex-1 py-3 text-xs`}>
+                  Keep it
+                </button>
+                <button type="button" onClick={handleDelete} disabled={deleting || saving || mediaBusy || !!saveWhenReady} className={`${btnDanger} flex-1 py-3 text-xs`}>
+                  {deleting ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              disabled={saving || mediaBusy || !!saveWhenReady}
+              className="-mt-1 block w-full py-2 text-center text-[13px] font-semibold text-danger disabled:opacity-40"
+            >
+              Delete this show
+            </button>
+          )
         )}
       </div>
 
