@@ -268,7 +268,7 @@ export default function AdminPage() {
   async function switchReviewTexts(next: 'off' | 'live') {
     if (!stats?.reviewTexts || textsSaving || next === stats.reviewTexts.mode) return
     const question = next === 'live'
-      ? 'Start texting people the morning after a saved show? The next run is at 17:00 UTC.'
+      ? 'Start texting people the morning after a saved show? The next run is at 20:00 UTC (noon Pacific).'
       : 'Stop the review texts? Nothing else changes.'
     if (!window.confirm(question)) return
 
@@ -529,8 +529,8 @@ export default function AdminPage() {
           />
           <p className="text-[12px] leading-snug text-ink-muted">
             {textsSaving ? 'Saving…' : stats.reviewTexts.mode === 'off'
-              ? 'Nobody is texted. Each day at 17:00 UTC the job still works out who would be: anyone whose saved show was yesterday and who hasn’t logged it.'
-              : 'Each day at 17:00 UTC, everyone whose saved show was yesterday, and who hasn’t logged it, gets one text through Prelude asking how it was.'}
+              ? 'Nobody is texted. Each day at 20:00 UTC (noon Pacific) the job still works out who would be: anyone whose saved show was yesterday and who hasn’t logged it.'
+              : 'Each day at 20:00 UTC (noon Pacific), everyone whose saved show was yesterday, and who hasn’t logged it, gets one text through Prelude asking how it was.'}
           </p>
           {!stats.reviewTexts.configured && (
             <ErrorNote>Prelude isn&apos;t set up for these yet. Add PRELUDE_API_KEY and PRELUDE_REVIEW_TEMPLATE_ID in Vercel; until then nothing sends, even on Live.</ErrorNote>
