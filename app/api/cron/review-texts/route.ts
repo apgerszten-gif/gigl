@@ -3,8 +3,8 @@ import { refuseUnlessAdmin } from '@/lib/adminAuth'
 import { readReviewTextsMode, runReviewTexts, saveReviewTextsReport } from '@/lib/reviewTexts'
 
 // GET /api/cron/review-texts - the morning-after "How was it?" texts for
-// saved shows (lib/reviewTexts.ts). Daily at 17:00 UTC, mid-morning across
-// the US. Callers: Vercel Cron (Bearer CRON_SECRET), or an admin's "Check
+// saved shows (lib/reviewTexts.ts). Daily at 20:00 UTC: noon in Los Angeles
+// (1pm once clocks go forward; Vercel Cron runs on UTC only). Callers: Vercel Cron (Bearer CRON_SECRET), or an admin's "Check
 // now" on /admin, which never sends (?dry=1). Sends only when /admin's
 // switch says Live and Prelude is configured.
 
