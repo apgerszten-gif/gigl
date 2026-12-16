@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
-import { flushPendingLogs, queueGuestDraft } from '@/lib/pendingLogs'
+import { flushPendingLogs, queueGuestDraft, saveStashedShow } from '@/lib/pendingLogs'
 import { useAuth } from '@/components/AuthProvider'
 
 // Mounted once at the root of the app (no UI). Retries any locally-queued,
@@ -35,6 +35,7 @@ export function PendingLogsSync() {
   // in the queue for the next screen.
   useEffect(() => {
     if (user && !pathname.startsWith('/log-show')) queueGuestDraft(user.id)
+    if (user) saveStashedShow(user.id, !!user.phone)
     flushPendingLogs()
   }, [user, pathname])
 

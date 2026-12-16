@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { syncShowTags } from '@/lib/tags'
+import { saveShow, type SavableShow } from '@/lib/savedShows'
 
 const QUEUE_KEY = 'gigl_pending_logs'
 
@@ -197,4 +198,42 @@ export function queueGuestDraft(userId: string): boolean {
   })
   clearGuestDraft()
   return true
+}
+
+// ── A show saved from a landing page ─────────────────────────────────────────
+//
+// The nimino page (app/nimino) rates a show before there is an account, and
+// the rating goes through the guest draft above. It also parks the show here,
+// so that once there is an account it is saved with consent to the morning-
+// after text (lib/reviewTexts.ts); the page carries the line that says so.
+// Only phone accounts: an email account has no number to text, and the
+// consent line isn't shown to those. Kept until the save works, since right
+// after sign-up the new profile row may not exist yet.
+
+const QR_SAVE_KEY = 'gigl_qr_save'
+
+export function stashShowToSave(show: SavableShow): void {
+  try {
+    localStorage.setItem(QR_SAVE_KEY, JSON.stringify(show))
+  } catch {
+    // Storage full or blocked: the rating still goes through the draft.
+  }
+}
+
+export async function saveStashedShow(userId: string, hasPhone: boolean): Promise<void> {
+  let show: SavableShow | null = null
+  try {
+    const raw = localStorage.getItem(QR_SAVE_KEY)
+    show = raw ? JSON.parse(raw) : null
+  } catch {
+    return
+  }
+  if (!show) return
+  if (!hasPhone) { localStorage.removeItem(QR_SAVE_KEY); return }
+  try {
+    await saveShow(userId, show, true)
+    localStorage.removeItem(QR_SAVE_KEY)
+  } catch (err) {
+    console.error('saving the show from the landing page failed:', err)
+  }
 }

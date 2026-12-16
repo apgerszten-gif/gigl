@@ -10,6 +10,8 @@ import { ArtistPhoto, Card, DateTag, ErrorNote, Label, PersonPhoto, Place, PullQ
 import { RATING_WORDS } from '@/lib/rating'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { setActiveShow } from '@/lib/activeShow'
+import { saveGuestDraft, stashShowToSave } from '@/lib/pendingLogs'
+import { TextReminderNote } from '@/components/TextReminderNote'
 
 // The landing page the nimino show's QR codes (shirts, stickers, car) open.
 // Rating comes first; then what Gigl is, with a sample of the feed.
@@ -25,9 +27,21 @@ const avatar = (kind: 'men' | 'women', n: number) => `https://randomuser.me/api/
 // a new account to the feed rather than the show picker (lib/afterSignIn.ts,
 // app/choose-username).
 const SHOW_ID = 'venue-framework-los-angeles-2026-12-18-nimino'
-function rememberShow() {
+//
+// The two ratings are the person's whole review: they go in as a guest draft
+// (lib/pendingLogs.ts), which becomes a log on the Feed once the account
+// exists. The show is also saved for them, which is what records consent to
+// the morning-after text; TextReminderNote under each button says so.
+const SHOW = { id: SHOW_ID, artist: 'nimino', venue: 'Reframe Studios Indoors', city: 'Los Angeles', state: 'CA', isoDate: SHOW_DATE, imageUrl: NIMINO_PHOTO }
+function rememberShow(performance: number, venue: number) {
   localStorage.setItem(LOCAL_STORAGE_KEY, SHOW_ID)
-  setActiveShow({ id: SHOW_ID, artist: 'nimino', venue: 'Reframe Studios Indoors', city: 'Los Angeles', state: 'CA', isoDate: SHOW_DATE, imageUrl: NIMINO_PHOTO })
+  setActiveShow(SHOW)
+  saveGuestDraft({
+    artist_id: SHOW_ID, artist_name: 'nimino', stage: null, day: null,
+    venue: SHOW.venue, show_date: SHOW_DATE,
+    performance_rating: performance, venue_rating: venue, review: null, tags: null,
+  })
+  stashShowToSave(SHOW)
 }
 
 interface Sample {
@@ -109,7 +123,7 @@ export default function NiminoLanding() {
       if (scrollUp) ratingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
-    rememberShow()
+    rememberShow(performance, venue)
   }
   const error = showError && (
     <div role="alert"><ErrorNote>Rate {missing} for nimino before you continue.</ErrorNote></div>
@@ -152,6 +166,7 @@ export default function NiminoLanding() {
 
           {error}
           <Link href={SIGN_UP} onClick={e => continueToSignUp(e, false)} className={`${btnPrimary} w-full py-3.5 text-[14px]`}>Save my rating</Link>
+          <TextReminderNote className="text-center" />
         </section>
 
         <section className="space-y-4">
@@ -166,6 +181,7 @@ export default function NiminoLanding() {
 
           {error}
           <Link href={SIGN_UP} onClick={e => continueToSignUp(e, true)} className={`${btnPrimary} w-full py-3.5 text-[15px]`}>Sign up now</Link>
+          <TextReminderNote className="text-center" />
         </section>
       </main>
     </div>

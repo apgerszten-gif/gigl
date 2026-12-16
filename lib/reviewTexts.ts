@@ -40,6 +40,11 @@ const REVIEW_LINK = 'https://www.gigl.space/feed'
 // seeing this long before its date was probably cancelled.
 const CANCELLED_AFTER_DAYS = 3
 
+// Shows whose QR landing page (app/nimino) takes the rating before sign-up. That
+// rating is already a log, which would otherwise skip the text below, but the
+// text is part of the plan for these, so they still get it.
+const TEXT_EVEN_IF_LOGGED = new Set(['venue-framework-los-angeles-2026-12-18-nimino'])
+
 export async function readReviewTextsMode(): Promise<ReviewTextsMode> {
   const { data, error } = await supabaseAdmin().from('app_settings').select('value').eq('key', MODE_KEY).maybeSingle()
   return !error && data?.value === 'live' ? 'live' : 'off'
@@ -103,7 +108,7 @@ export async function runReviewTexts(send: boolean): Promise<ReviewTextsReport> 
   const off = new Set((people ?? []).filter(p => p.review_texts_off_at).map(p => p.id as string))
 
   due = due.filter(s => {
-    if (loggedPairs.has(`${s.user_id}|${s.show_id}`)) return false
+    if (loggedPairs.has(`${s.user_id}|${s.show_id}`) && !TEXT_EVEN_IF_LOGGED.has(s.show_id)) return false
     if (off.has(s.user_id)) return false
     const seen = lastSeen.get(s.show_id)
     if (s.show_id.startsWith('tm-') && seen && daysBetween(seen, s.show_date) > CANCELLED_AFTER_DAYS) return false
