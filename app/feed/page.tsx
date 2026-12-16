@@ -536,7 +536,7 @@ function FeedInner() {
     // page: it glows and asks you to finish it, until it has a review, a
     // photo, a tag or a tagged friend. Not on the open review (large).
     const finishNimino = isMe && !large && item.artist_id === NIMINO_SHOW_ID
-      && !item.review && mediaUrls.length === 0 && !hasTags && (item.tagged ?? []).length === 0
+      && !item.review && mediaUrls.length === 0 && !hasTags && Array.isArray(item.tagged) && item.tagged.length === 0
     const editHref = editLogHref({ ...item, artist_name: name }, '/feed')
 
     return (
