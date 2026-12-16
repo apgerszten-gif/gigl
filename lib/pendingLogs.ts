@@ -67,6 +67,18 @@ export function getPendingLogForArtist(userId: string, artistId: string): Pendin
   return readQueue().find(q => q.payload.user_id === userId && q.payload.artist_id === artistId)?.payload ?? null
 }
 
+// Forgets everything still waiting locally for a show: a queued save (which
+// the next sync would otherwise write back as a new log) and a signed-out
+// draft. Used once someone deletes that log.
+export function discardPendingLogForArtist(userId: string, artistId: string): void {
+  try {
+    writeQueue(readQueue().filter(q => !(q.payload.user_id === userId && q.payload.artist_id === artistId)))
+    if (getGuestDraftForArtist(artistId)) clearGuestDraft()
+  } catch {
+    // Storage blocked: nothing was queued here to begin with.
+  }
+}
+
 // The tags waiting with that rating, if it carries any.
 export function getPendingTagsForArtist(userId: string, artistId: string): string[] | undefined {
   return readQueue().find(q => q.payload.user_id === userId && q.payload.artist_id === artistId)?.taggedUserIds
@@ -106,6 +118,8 @@ export async function flushPendingLogs(): Promise<void> {
     flushAgain = false
     const supabase = createClient()
     for (const entry of readQueue()) {
+      // Deleted (or replaced) since this pass began: don't write it back.
+      if (!readQueue().some(q => q.localId === entry.localId)) continue
       const { data, error } = await supabase
         .from('logged_shows')
         .upsert(entry.payload, { onConflict: 'user_id,artist_id' })
@@ -127,6 +141,12 @@ export async function flushPendingLogs(): Promise<void> {
   } finally {
     flushing = false
   }
+}
+
+// Resolves once no sync is running, so a delete can't be undone by a save that
+// was already on its way up. Gives up after a few seconds rather than hang.
+export async function waitForPendingFlush(): Promise<void> {
+  for (let i = 0; flushing && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 50))
 }
 
 // ── Guest drafts ─────────────────────────────────────────────────────────────
