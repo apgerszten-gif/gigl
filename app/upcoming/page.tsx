@@ -12,6 +12,7 @@ import { AppliedLine, PromptButton } from '@/components/PromptButton'
 import { RANGES, UpcomingFilters, type RangeId } from '@/components/UpcomingFilters'
 import { ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SignUpSheet } from '@/components/SignUpSheet'
+import { TextReminderNote } from '@/components/TextReminderNote'
 import { EmptyState, ErrorNote, Label, Segmented, btnSecondary } from '@/components/ui'
 import { SlidersHorizontal } from 'lucide-react'
 import { genreLabel, type GenreId } from '@/lib/shows/genre'
@@ -379,6 +380,10 @@ export default function UpcomingPage() {
             {moreLoading ? 'Loading…' : 'Show more'}
           </button>
         )}
+
+        {/* Saving from this list records the same text consent as everywhere
+            else, so say so here too. */}
+        {!loading && !error && days.length > 0 && <TextReminderNote />}
       </main>}
 
       {filtersOpen && (
