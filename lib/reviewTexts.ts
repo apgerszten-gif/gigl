@@ -12,6 +12,7 @@
 //   review_texts_report  the last run, for /admin
 
 import { supabaseAdmin } from './supabaseAdmin'
+import { reviewLink } from './reviewLink'
 import { preludeConfigured, sendNotify } from './prelude'
 
 export type ReviewTextsMode = 'off' | 'live'
@@ -32,8 +33,10 @@ export interface ReviewTextsReport {
 const MODE_KEY   = 'review_texts_mode'
 const REPORT_KEY = 'review_texts_report'
 
-// Where the text sends people: the Feed, where "How was it?" cards for every
-// show that's due sit at the top (components/ReviewReminders.tsx).
+// Where the text sends people: the rating screen for the show it's about, by
+// way of a short link (lib/reviewLink.ts). The Feed, where "How was it?" cards
+// for every show that's due sit at the top (components/ReviewReminders.tsx),
+// is the fallback.
 const REVIEW_LINK = 'https://www.gigl.space/feed'
 
 // Same rule as lib/savedShows.ts: a Ticketmaster listing the sync stopped
@@ -132,7 +135,7 @@ export async function runReviewTexts(send: boolean): Promise<ReviewTextsReport> 
     if (!phone) { report.noPhone += 1; continue }
 
     const artist = shows.length > 1 ? `${shows[0].artist} (+${shows.length - 1} more)` : shows[0].artist
-    const result = await sendNotify(phone.startsWith('+') ? phone : `+${phone}`, templateId, { artist, link: shows[0].show_id === NIMINO_SHOW_ID ? NIMINO_LINK : REVIEW_LINK }, `review-${userId}-${shows[0].show_date}`)
+    const result = await sendNotify(phone.startsWith('+') ? phone : `+${phone}`, templateId, { artist, link: shows[0].show_id === NIMINO_SHOW_ID ? NIMINO_LINK : (reviewLink(shows[0].id) ?? REVIEW_LINK) }, `review-${userId}-${shows[0].show_date}`)
 
     if (result.ok) {
       report.sent += 1
