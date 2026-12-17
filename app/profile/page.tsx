@@ -14,6 +14,7 @@ import { NotificationsBell } from '@/components/NotificationsSection'
 import { WrappedWelcome } from '@/components/wrapped/WrappedWelcome'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
 import { editLogHref } from '@/lib/editLog'
+import { deleteLog } from '@/lib/deleteLog'
 import { useBattleMode } from '@/lib/battleMode'
 import { VideoPlayer } from '@/components/VideoPlayer'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
@@ -117,6 +118,7 @@ export default function ProfilePage() {
   const [editPhotoFile, setEditPhotoFile]   = useState<File | null>(null)
   const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deletingShow, setDeletingShow]       = useState(false)
   const [battleMap, setBattleMap] = useState<Record<string, { wins: number; losses: number }>>({})
   // The /admin switch (lib/battleMode.ts): off hides the win-loss badges.
   const battleMode = useBattleMode()
@@ -315,13 +317,17 @@ export default function ProfilePage() {
     setEditSaving(false)
   }
 
-  async function deleteShow(showId: string) {
-    const { error } = await supabase.from('logged_shows').delete().eq('id', showId)
-    if (!error) {
-      setShows(prev => prev.filter(s => s.id !== showId))
-      setEditingId(null)
-      setConfirmDeleteId(null)
-    }
+  // Through the server (lib/deleteLog.ts): a log that was in a battle can't
+  // be deleted from here. Same delete as on the Update log screen.
+  async function deleteShow(show: Show) {
+    if (!user || deletingShow) return
+    setDeletingShow(true)
+    const failure = await deleteLog(user.id, show.id, show.artist_id)
+    setDeletingShow(false)
+    if (failure) { alert(failure); return }
+    setShows(prev => prev.filter(s => s.id !== show.id))
+    setEditingId(null)
+    setConfirmDeleteId(null)
   }
 
   const ratedShows = shows.filter(s => s.performance_rating != null && s.venue_rating != null)
@@ -703,19 +709,20 @@ export default function ProfilePage() {
                           <button type="button" onClick={() => router.push(editLogHref(show, '/profile'))} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>↺ Update ratings</button>
                           {confirmDeleteId === show.id ? (
                             <>
-                              <button type="button" onClick={() => setConfirmDeleteId(null)} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Keep it</button>
+                              <button type="button" onClick={() => setConfirmDeleteId(null)} disabled={deletingShow} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Keep it</button>
                               <button
                                 type="button"
-                                onClick={() => deleteShow(show.id)}
-                                className="flex-1 rounded-card border-1.5 border-danger/30 bg-danger/10 py-2.5 text-[11px] font-bold text-danger"
-                              >Delete</button>
+                                onClick={() => deleteShow(show)}
+                                disabled={deletingShow}
+                                className="flex-1 rounded-card border-1.5 border-danger/30 bg-danger/10 py-2.5 text-[11px] font-bold text-danger disabled:opacity-50"
+                              >{deletingShow ? 'Deleting…' : 'Delete'}</button>
                             </>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(show.id)}
                               className="flex-1 rounded-card border-1.5 border-ink/15 bg-cream py-2.5 text-[11px] font-semibold text-danger/60"
-                            >Remove rating</button>
+                            >Delete show</button>
                           )}
                         </div>
                       </div>

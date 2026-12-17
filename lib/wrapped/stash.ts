@@ -94,6 +94,12 @@ export function stashLog(draft: GuestDraft): void {
   writeStash({ ...stash, logs: [...stash.logs.filter(l => l.artist_id !== draft.artist_id), draft] })
 }
 
+// Takes back a log written in the flow, for someone who then deletes it.
+export function unstashLog(artistId: string): void {
+  const stash = readStash()
+  writeStash({ ...stash, logs: stash.logs.filter(l => l.artist_id !== artistId) })
+}
+
 // Done in the flow, on the way to sign-up. Also notes that sign-up should
 // finish on You, where the shows land, rather than the usual next screen.
 export function markStashDone(): void {

@@ -9,7 +9,8 @@ import { createClient } from '@/lib/supabase/client'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { flushPendingLogs, type GuestDraft } from '@/lib/pendingLogs'
 import { computeShowScore } from '@/lib/rating'
-import { markStashDone, queueLog, readStash, stashLog } from '@/lib/wrapped/stash'
+import { markStashDone, queueLog, readStash, stashLog, unstashLog } from '@/lib/wrapped/stash'
+import { deleteLogForShow } from '@/lib/deleteLog'
 import type { WrappedShow } from '@/lib/wrapped/types'
 import { readPhoto, type PhotoRead } from '@/lib/photos/exif'
 import { PhotoTimer, acceptFor, photoTimingOn, spread } from '@/lib/photos/timing'
@@ -284,6 +285,20 @@ export function PhotoFinder() {
 
   const photo = useArtistImages(useMemo(() => matches.map(m => m.show.artist), [matches]))
 
+  // Delete a log from its sheet: from the account when there is one, or from
+  // what's kept on this phone until sign-up.
+  async function deleteLogged(artistId: string): Promise<string | null> {
+    if (user) {
+      const failure = await deleteLogForShow(user.id, artistId)
+      if (failure) return failure
+    } else {
+      unstashLog(artistId)
+    }
+    setLogs(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== artistId)))
+    setLogging(null)
+    return null
+  }
+
   function saveLog(draft: GuestDraft) {
     setLogs(prev => ({ ...prev, [draft.artist_id]: draft }))
     setLogging(null)
@@ -448,6 +463,7 @@ export function PhotoFinder() {
             signedIn={signedIn}
             existing={logs[logging.id] ?? null}
             onSave={saveLog}
+            onDelete={() => deleteLogged(logging.id)}
             onClose={() => setLogging(null)}
           />
         )}

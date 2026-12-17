@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Camera } from 'lucide-react'
 import { Sheet } from '@/components/Sheet'
-import { ArtistPhoto, Card, Label, Place, Stars, btnPrimary } from '@/components/ui'
+import { ArtistPhoto, Card, Label, Place, Stars, btnDanger, btnPrimary, btnQuiet } from '@/components/ui'
 import { RATING_WORDS, computeShowScore } from '@/lib/rating'
 import { StarRatingRow } from '@/components/StarRatingRow'
 import { formatLongDate } from '@/lib/dates'
@@ -16,19 +16,34 @@ import type { WrappedShow } from '@/lib/wrapped/types'
 // Photos and tagging who you went with need an account, so for someone
 // without one they wait until after sign-up; the full log screen has them.
 
-export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onClose }: {
+export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onDelete, onClose }: {
   show:     WrappedShow
   photo:    string | null
   signedIn: boolean
   // A log already written in this flow, to edit.
   existing: GuestDraft | null
   onSave:   (draft: GuestDraft) => void
+  // Delete the log being edited: resolves to an error to show, or null once
+  // it's gone. Only offered when there's a log to delete.
+  onDelete?: () => Promise<string | null>
   onClose:  () => void
 }) {
   const [performance, setPerformance] = useState(existing?.performance_rating ?? 0)
   const [venue, setVenue]             = useState(existing?.venue_rating ?? 0)
   const [notes, setNotes]             = useState(existing?.review ?? '')
   const canSave = performance > 0 && venue > 0
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  async function remove() {
+    if (!onDelete || deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    const failure = await onDelete()
+    if (failure) { setDeleteError(failure); setDeleting(false) }
+    // On success the parent closes the sheet.
+  }
 
   function save() {
     if (!canSave) return
@@ -87,11 +102,27 @@ export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onClo
           </p>
         )}
 
-        <button type="button" onClick={save} disabled={!canSave} className={`${btnPrimary} w-full py-4 text-xs`}>
+        <button type="button" onClick={save} disabled={!canSave || deleting} className={`${btnPrimary} w-full py-4 text-xs`}>
           Save log
         </button>
         {!signedIn && (
           <p className="-mt-2 text-center text-[11px] text-ink-faint">Saved on this phone until you sign up.</p>
+        )}
+        {existing && onDelete && (
+          confirmingDelete ? (
+            <div className="-mt-1 space-y-2.5 text-center">
+              <p className="text-[13px] font-semibold">Delete this show? Its ratings and review go with it.</p>
+              {deleteError && <p className="text-[12px] text-danger">{deleteError}</p>}
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setConfirmingDelete(false); setDeleteError(null) }} disabled={deleting} className={`${btnQuiet} flex-1 py-3 text-xs`}>Keep it</button>
+                <button type="button" onClick={remove} disabled={deleting} className={`${btnDanger} flex-1 py-3 text-xs`}>{deleting ? 'Deleting…' : 'Delete'}</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirmingDelete(true)} className="-mt-1 block w-full py-2 text-center text-[13px] font-semibold text-danger">
+              Delete this show
+            </button>
+          )
         )}
       </div>
     </Sheet>
