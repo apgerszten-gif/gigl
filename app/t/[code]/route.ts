@@ -21,15 +21,21 @@ export async function GET(req: NextRequest, { params }: { params: { code: string
   const id = savedShowIdFromCode(params.code)
   if (!id) return to(req, '/feed')
 
-  const { data, error } = await supabaseAdmin()
-    .from('saved_shows')
-    .select('show_id, artist, venue, show_date, image_url, dismissed_at')
-    .eq('id', id)
-    .maybeSingle()
-  if (error) console.error('[t] saved show lookup failed:', error.message)
-  if (!data || data.dismissed_at) return to(req, '/feed')
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from('saved_shows')
+      .select('show_id, artist, venue, show_date, image_url, dismissed_at')
+      .eq('id', id)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    if (!data || data.dismissed_at) return to(req, '/feed')
 
-  const q = new URLSearchParams({ artistId: data.show_id, artistName: data.artist, venue: data.venue, showDate: data.show_date })
-  if (data.image_url) q.set('image', data.image_url)
-  return to(req, `/log-show?${q.toString()}`)
+    const q = new URLSearchParams({ artistId: data.show_id, artistName: data.artist, venue: data.venue, showDate: data.show_date })
+    if (data.image_url) q.set('image', data.image_url)
+    return to(req, `/log-show?${q.toString()}`)
+  } catch (err) {
+    // A link in a text should never land on an error page.
+    console.error('[t] saved show lookup failed:', err instanceof Error ? err.message : err)
+    return to(req, '/feed')
+  }
 }
