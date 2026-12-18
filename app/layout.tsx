@@ -1,4 +1,5 @@
 import PullToRefresh from '@/components/PullToRefresh'
+import AppDock from '@/components/AppDock'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { FestivalThemeProvider } from '@/components/FestivalThemeProvider'
@@ -71,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div className="max-w-md mx-auto min-h-full">
               {children}
             </div>
+            <AppDock />
           </FestivalThemeProvider>
         </AuthProvider>
       </body>
