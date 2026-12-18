@@ -4,7 +4,9 @@ import Link from 'next/link'
 import { Bookmark, Check } from 'lucide-react'
 import { TicketPill } from '@/components/TicketPill'
 import { TextBubble } from '@/components/icons/TextBubble'
+import { STAR_POINTS } from '@/components/StarRatingRow'
 import { formatDistance } from '@/lib/geo'
+import { RATING_WORDS } from '@/lib/rating'
 import type { ShowRating } from '@/lib/showRatings'
 import { ArtistPhoto, DateTag, Place, Stars, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
 
@@ -142,6 +144,53 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
                 ))}
               </div>
             )}
+          </div>
+        )
+      })}
+    </RowsCard>
+  )
+}
+
+// A night being rated from its venue's page (components/EventRating.tsx): the
+// stars under each name are the action, and rate the performance. `mine` fills
+// in the ones you've given. A star, the photo or the name opens the log.
+export function RateShowRows({ shows, mine, onRate }: {
+  shows:  ListedShow[]
+  mine:   Record<string, number>
+  onRate: (show: ListedShow, stars?: number) => void
+}) {
+  return (
+    <RowsCard>
+      {shows.map((s, i) => {
+        const given = mine[s.id] ?? 0
+        return (
+          <div key={s.id} className={rowClass(i)}>
+            <button type="button" onClick={() => onRate(s)} aria-label={`Log ${s.artist}`} className="flex-shrink-0">
+              <ArtistPhoto name={s.artist} src={s.imageUrl} className="w-14 h-14" iconSize={18}>
+                <DateTag isoDate={s.isoDate} />
+              </ArtistPhoto>
+            </button>
+            <div className="flex-1 min-w-0">
+              <button type="button" onClick={() => onRate(s)} className="block max-w-full text-left">
+                <h3 className="font-display text-[15px] font-bold leading-tight truncate">{s.artist}</h3>
+              </button>
+              <div role="group" aria-label={`Rate ${s.artist}’s performance`} className="-ml-1 mt-0.5 flex text-star">
+                {RATING_WORDS.performance.map((word, k) => (
+                  <button
+                    key={word}
+                    type="button"
+                    aria-label={`${s.artist}, ${k + 1} star${k ? 's' : ''}: ${word}`}
+                    aria-pressed={given === k + 1}
+                    onClick={() => onRate(s, k + 1)}
+                    className="p-1"
+                  >
+                    <svg width={28} height={28} viewBox="0 0 24 24" fill={k < given ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                      <polygon points={STAR_POINTS} />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )
       })}

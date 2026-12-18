@@ -51,6 +51,10 @@ function LogInner() {
       })
       if (activeShow.isoDate) params.set('showDate', activeShow.isoDate)
       if (activeShow.imageUrl) params.set('image', activeShow.imageUrl)
+      for (const key of ['returnTo', 'stars']) {
+        const value = searchParams.get(key)
+        if (value) params.set(key, value)
+      }
       router.replace(`/log-show?${params.toString()}`)
       return
     }
@@ -106,6 +110,17 @@ function LogInner() {
       day:        a.day,
     })
     router.push(`/log-show?${params.toString()}`)
+  }
+
+  // No festival means this screen is only a way through: the single show
+  // picked from a list has already been sent on to the log (or the stale
+  // pick to Log), so say nothing rather than flash an empty lineup.
+  if (!festival) {
+    return (
+      <div className="min-h-screen bg-paper text-ink">
+        <LoadingLabel />
+      </div>
+    )
   }
 
   return (

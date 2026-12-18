@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
 import { venuePhoto } from '@/lib/venuePhotos'
+import { eventPrompt } from '@/lib/eventPrompts'
+import { EventMark, EventRating } from '@/components/EventRating'
 import { distanceInMiles } from '@/lib/geo'
 import { useNearby } from '@/lib/useNearby'
 import { useSearchCity } from '@/lib/useSearchCity'
@@ -105,7 +107,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   // Arriving from the Feed's search, back should land on those results,
   // which the Feed keeps in its URL. A shared link has nothing to go back to.
   function goBack() {
-    if (window.history.length > 1) router.back()
+    // Rating and coming back leaves the form ahead in history, which the
+    // length counts too, so on such a night ask whether anything is behind.
+    // A browser that can't say gets the Feed.
+    const behind = prompt
+      ? (window as { navigation?: { canGoBack: boolean } }).navigation?.canGoBack ?? false
+      : window.history.length > 1
+    if (behind) router.back()
     else router.push('/feed')
   }
 
@@ -200,6 +208,12 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const older = allPast.filter(s => !onTop.some(g => g.shows.includes(s)))
   const pastVisible = older.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
+
+  // A night with a question of its own (lib/eventPrompts.ts): the page is
+  // the question and that night's acts to rate, and nothing below them.
+  const event = kind === 'venue' ? eventPrompt(name, city ?? '', today) : null
+  const eventShows = event ? past.filter(s => s.isoDate === event.date) : []
+  const prompt = eventShows.length > 0 ? event : null
   // With everything up top and nothing more to load, Past shows has nothing.
   const allOnTop = onTop.length > 0 && older.length === 0 && !earlierLoading && !earlierNext
   const ratingCount = overall?.count ?? 0
@@ -227,7 +241,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   return (
     <div className="min-h-screen bg-paper text-ink">
       <BackHeader
-        title={<Logo href="/feed" />}
+        title={prompt ? <EventMark logo={prompt.logo} /> : <Logo href="/feed" />}
         onBack={goBack}
         right={(
           <button
@@ -247,121 +261,128 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             ? <ArtistPhoto name={name} src={photo} className="w-24 h-24" iconSize={34} />
             : <ArtistPhoto name={name} src={venuePhoto(name, city ?? '')} icon={Building2} className="w-24 h-24" iconSize={34} />}
           <div className="flex-1 min-w-0 space-y-1.5">
-            <Label>{kind === 'artist' ? 'Artist' : 'Venue'}</Label>
+            {!prompt && <Label>{kind === 'artist' ? 'Artist' : 'Venue'}</Label>}
             <h1 className="font-display text-[28px] font-bold tracking-tight leading-none break-words">{name}</h1>
             {kind === 'venue' && place && <Place>{place}</Place>}
             {kind === 'artist' && overall && <Stars score={overall.score} size={20} />}
             {/* Following puts their upcoming shows under Following on the
-                Upcoming tab. */}
-            <div className="pt-1">
-              <FollowNameButton follow={{ kind, name, city: city ?? '', state: state ?? '' }} />
-            </div>
+                Upcoming tab. Not on an event's night: the stars are the one
+                thing asked for. */}
+            {!prompt && (
+              <div className="pt-1">
+                <FollowNameButton follow={{ kind, name, city: city ?? '', state: state ?? '' }} />
+              </div>
+            )}
           </div>
         </div>
 
-        <Card className="flex py-3">
-          <Stat value={upcoming.length} label="Coming up" />
-          <div className="flex-1 flex border-l border-ink/10">
-            <Stat value={kind === 'artist' ? pastTotal : past.length} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
-          </div>
-          <div className="flex-1 flex border-l border-ink/10">
-            {ratingCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => setRatingsOpen(true)}
-                aria-label={`See the ${ratingCount === 1 ? 'rating' : `${ratingCount} ratings`} for ${name}`}
-                className="flex-1 flex hover:text-accent"
-              >
-                <Stat value={ratingCount} label="Ratings" after={<ChevronRight className="w-3 h-3 -mr-1" strokeWidth={2.5} />} />
-              </button>
-            ) : (
-              <Stat value={ratingCount} label="Ratings" />
-            )}
-          </div>
-        </Card>
+        {prompt ? <EventRating prompt={prompt} shows={eventShows} /> : (
+          <>
+            <Card className="flex py-3">
+              <Stat value={upcoming.length} label="Coming up" />
+              <div className="flex-1 flex border-l border-ink/10">
+                <Stat value={kind === 'artist' ? pastTotal : past.length} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
+              </div>
+              <div className="flex-1 flex border-l border-ink/10">
+                {ratingCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setRatingsOpen(true)}
+                    aria-label={`See the ${ratingCount === 1 ? 'rating' : `${ratingCount} ratings`} for ${name}`}
+                    className="flex-1 flex hover:text-accent"
+                  >
+                    <Stat value={ratingCount} label="Ratings" after={<ChevronRight className="w-3 h-3 -mr-1" strokeWidth={2.5} />} />
+                  </button>
+                ) : (
+                  <Stat value={ratingCount} label="Ratings" />
+                )}
+              </div>
+            </Card>
 
-        {saveFailed && <ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote>}
+            {saveFailed && <ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote>}
 
-        {onTop.map(group => (
-          <section key={group.label}>
-            <Label className="mb-2">{group.label}</Label>
-            <PastShowRows shows={group.shows} onLog={startLogging} ratings={ratings} describe={describe} />
-          </section>
-        ))}
+            {onTop.map(group => (
+              <section key={group.label}>
+                <Label className="mb-2">{group.label}</Label>
+                <PastShowRows shows={group.shows} onLog={startLogging} ratings={ratings} describe={describe} />
+              </section>
+            ))}
 
-        <section>
-          <Label className="mb-2">Coming up</Label>
-          {upcoming.length === 0 ? (
-            <EmptyState>No upcoming shows listed{kind === 'artist' ? ' for them' : ' here'} yet.</EmptyState>
-          ) : (
-            <div className="space-y-3">
-              {centre ? (
-                <>
-                  {nearUpcoming.length > 0 ? (
+            <section>
+              <Label className="mb-2">Coming up</Label>
+              {upcoming.length === 0 ? (
+                <EmptyState>No upcoming shows listed{kind === 'artist' ? ' for them' : ' here'} yet.</EmptyState>
+              ) : (
+                <div className="space-y-3">
+                  {centre ? (
                     <>
-                      <Label className="px-1">Near {whereLabel} · {radius} mi</Label>
-                      <UpcomingShowRows shows={nearVisible} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+                      {nearUpcoming.length > 0 ? (
+                        <>
+                          <Label className="px-1">Near {whereLabel} · {radius} mi</Label>
+                          <UpcomingShowRows shows={nearVisible} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+                        </>
+                      ) : (
+                        <p className="px-1 text-[11px] leading-snug text-ink-faint">Nothing within {radius} mi of {whereLabel}.</p>
+                      )}
+                      {farVisible.length > 0 && (
+                        <>
+                          {nearUpcoming.length > 0 && <Label className="px-1 pt-1">Everywhere else</Label>}
+                          <UpcomingShowRows shows={farVisible} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+                        </>
+                      )}
                     </>
                   ) : (
-                    <p className="px-1 text-[11px] leading-snug text-ink-faint">Nothing within {radius} mi of {whereLabel}.</p>
+                    <UpcomingShowRows shows={upcoming.slice(0, upcomingShown)} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
                   )}
-                  {farVisible.length > 0 && (
-                    <>
-                      {nearUpcoming.length > 0 && <Label className="px-1 pt-1">Everywhere else</Label>}
-                      <UpcomingShowRows shows={farVisible} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
-                    </>
+                  <TextReminderNote />
+                  {upcoming.length > upcomingShown && (
+                    <button type="button" onClick={() => setUpcomingShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
+                      Show more
+                    </button>
                   )}
-                </>
-              ) : (
-                <UpcomingShowRows shows={upcoming.slice(0, upcomingShown)} savedIds={savedIds} onToggleSave={toggleSave} onShare={share} hrefOf={upcomingHref} describe={describe} />
+                </div>
               )}
-              <TextReminderNote />
-              {upcoming.length > upcomingShown && (
-                <button type="button" onClick={() => setUpcomingShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
-                  Show more
-                </button>
-              )}
-            </div>
-          )}
-        </section>
+            </section>
 
-        {/* setlist.fm's terms ask for a credit wherever its data appears,
-            with a link search engines can follow - so no rel="nofollow". It
-            shows once any of its shows is in the list. */}
-        <section hidden={allOnTop}>
-          <div className="flex items-baseline justify-between gap-3 pb-2">
-            <Label>Past shows</Label>
-            {earlier.length > 0 && (
-              <a
-                href="https://www.setlist.fm"
-                target="_blank"
-                rel="noopener"
-                className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
-              >
-                via setlist.fm
-              </a>
-            )}
-          </div>
-          {pastTotal === 0 && !earlierLoading && !earlierNext ? (
-            <EmptyState>
-              {kind === 'artist' ? 'Gigl hasn’t listed a past show for them yet.' : 'Gigl hasn’t listed a show here yet.'}
-            </EmptyState>
-          ) : (
-            <div className="space-y-3">
-              {pastVisible.length > 0 && <PastShowRows shows={pastVisible} onLog={startLogging} ratings={ratings} describe={describe} />}
-              {earlierLoading && <ShimmerRows count={2} />}
-              {!earlierLoading && older.length > pastVisible.length ? (
-                <button type="button" onClick={() => setPastShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
-                  Show more
-                </button>
-              ) : !earlierLoading && earlierNext ? (
-                <button type="button" onClick={loadEarlier} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
-                  {earlierAsked ? 'Show earlier shows' : 'Look for older shows'}
-                </button>
-              ) : null}
-            </div>
-          )}
-        </section>
+            {/* setlist.fm's terms ask for a credit wherever its data appears,
+                with a link search engines can follow - so no rel="nofollow". It
+                shows once any of its shows is in the list. */}
+            <section hidden={allOnTop}>
+              <div className="flex items-baseline justify-between gap-3 pb-2">
+                <Label>Past shows</Label>
+                {earlier.length > 0 && (
+                  <a
+                    href="https://www.setlist.fm"
+                    target="_blank"
+                    rel="noopener"
+                    className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
+                  >
+                    via setlist.fm
+                  </a>
+                )}
+              </div>
+              {pastTotal === 0 && !earlierLoading && !earlierNext ? (
+                <EmptyState>
+                  {kind === 'artist' ? 'Gigl hasn’t listed a past show for them yet.' : 'Gigl hasn’t listed a show here yet.'}
+                </EmptyState>
+              ) : (
+                <div className="space-y-3">
+                  {pastVisible.length > 0 && <PastShowRows shows={pastVisible} onLog={startLogging} ratings={ratings} describe={describe} />}
+                  {earlierLoading && <ShimmerRows count={2} />}
+                  {!earlierLoading && older.length > pastVisible.length ? (
+                    <button type="button" onClick={() => setPastShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
+                      Show more
+                    </button>
+                  ) : !earlierLoading && earlierNext ? (
+                    <button type="button" onClick={loadEarlier} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
+                      {earlierAsked ? 'Show earlier shows' : 'Look for older shows'}
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
 
       {ratingsOpen && (
