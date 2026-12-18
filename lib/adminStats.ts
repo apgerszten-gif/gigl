@@ -118,6 +118,10 @@ export interface AdminQrBreakdown {
   day: QrCountsByCode
   // Since the codes went up. null when it couldn't be read.
   allTime: QrCountsByCode | null
+  // Every Pacific day since the first scan, newest first. null when the
+  // all-time read failed; missing from /admin/history copies saved before it
+  // existed.
+  byDay?: { day: string; counts: QrCountsByCode }[] | null
 }
 
 // The Wrapped popup's switch (lib/wrapped/settings.ts) and how far people get
