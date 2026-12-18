@@ -266,10 +266,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             {kind === 'venue' && place && <Place>{place}</Place>}
             {kind === 'artist' && overall && <Stars score={overall.score} size={20} />}
             {/* Following puts their upcoming shows under Following on the
-                Upcoming tab. */}
-            <div className="pt-1">
-              <FollowNameButton follow={{ kind, name, city: city ?? '', state: state ?? '' }} />
-            </div>
+                Upcoming tab. Not on an event's night: the stars are the one
+                thing asked for. */}
+            {!prompt && (
+              <div className="pt-1">
+                <FollowNameButton follow={{ kind, name, city: city ?? '', state: state ?? '' }} />
+              </div>
+            )}
           </div>
         </div>
 

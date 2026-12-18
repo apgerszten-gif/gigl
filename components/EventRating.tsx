@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/components/AuthProvider'
 import { Logo } from '@/components/Logo'
 import { RateShowRows, type ListedShow } from '@/components/ShowRows'
-import { Label } from '@/components/ui'
 import type { EventPrompt } from '@/lib/eventPrompts'
 import { getPendingLogForArtist } from '@/lib/pendingLogs'
 import { createClient } from '@/lib/supabase/client'
@@ -57,7 +56,6 @@ export function EventRating({ prompt, shows }: { prompt: EventPrompt; shows: Lis
 
   return (
     <section className="space-y-2.5">
-      <Label tone="accent">{prompt.dateLabel}</Label>
       <h2 className="font-display text-[34px] font-bold leading-[1] tracking-tight">
         How was the <span className="italic text-accent">{prompt.event}?</span>
       </h2>

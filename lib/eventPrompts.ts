@@ -4,10 +4,10 @@ import { nameKey } from './nameKey'
 // who scanned a code there. Written by hand, one per venue; it shows that day
 // and the next (Pacific, as app/venues/page.tsx counts it).
 // `logo` is the presenter's, drawn in the same neon as Gigl's, for the header.
-export interface EventPrompt { date: string; dateLabel: string; event: string; logo: { src: string; alt: string } }
+export interface EventPrompt { date: string; event: string; logo: { src: string; alt: string } }
 
 const PROMPTS: Record<string, EventPrompt> = {
-  'lodge room|highland park': { date: '2026-12-17', dateLabel: 'Dec 17th', event: 'goodnoise holiday party', logo: { src: '/goodnoise-neon.png', alt: 'goodnoise.' } },
+  'lodge room|highland park': { date: '2026-12-17', event: 'goodnoise holiday party', logo: { src: '/goodnoise-neon.png', alt: 'goodnoise.' } },
 }
 
 export function eventPrompt(name: string, city: string, today: string | undefined): EventPrompt | null {
