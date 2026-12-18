@@ -219,6 +219,13 @@ function LogShowInner() {
     if (window.history.length > 1) router.back()
     else router.replace(url)
   }, [router])
+  // Closing the form. With no dock under it, this is the way out, so a page
+  // opened straight from a link (a review text, a reload), with nothing behind
+  // it to step back to, goes to the feed instead of doing nothing.
+  const closeForm = useCallback(() => {
+    if (window.history.length > 1) router.back()
+    else router.replace('/feed')
+  }, [router])
   const [signUpOpen, setSignUpOpen]     = useState(false)
 
   // The first-run tour (lib/firstRun.ts) picks up here, after its silence on
@@ -619,36 +626,13 @@ function LogShowInner() {
     else router.push(returnTo ?? '/profile')
   }
 
-  // The dock sits under this form, so a tab is one tap from losing it. What
-  // was on the form is noted at the first touch; if it has changed since, ask.
-  const formNow = JSON.stringify([
-    performance, venue, thoughts,
-    wentWith.map(p => p.id),
-    media.map(m => (m.file ? `${m.file.name}:${m.file.size}` : 'saved')),
-  ])
-  const formBefore = useRef<string | null>(null)
-  const noteForm = () => { formBefore.current ??= formNow }
-  const unsaved = formBefore.current !== null && formBefore.current !== formNow && !logged && !celebration && !saving
-
-  useEffect(() => {
-    if (!unsaved) return
-    function ask(e: MouseEvent) {
-      if (!(e.target as Element).closest('nav a')) return
-      if (window.confirm('Leave without saving this log?')) return
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    window.addEventListener('click', ask, true)
-    return () => window.removeEventListener('click', ask, true)
-  }, [unsaved])
-
   if (loadingExisting) return null
 
   if (dayLocked) {
     const unlockDate = festival?.dayDates[day]
     return (
       <div className="min-h-screen bg-paper text-ink">
-        <FlowHeader title="Log a show" onClose={() => router.back()} />
+        <FlowHeader title="Log a show" onClose={closeForm} />
 
         <div className="px-8 py-16 flex flex-col items-center text-center">
           <span className="mb-4 w-12 h-12 rounded-full bg-accent/10 border-1.5 border-accent/30 text-accent flex items-center justify-center">
@@ -660,7 +644,7 @@ function LogShowInner() {
           <p className="text-[13px] text-ink-muted leading-normal mb-7">
             You can log {artistName} once {dayName ?? 'its day'}{unlockDate ? ` (${unlockDate})` : ''} arrives.
           </p>
-          <button type="button" onClick={() => router.back()} className={`${btnPrimary} px-7 py-3 text-xs`}>Back</button>
+          <button type="button" onClick={closeForm} className={`${btnPrimary} px-7 py-3 text-xs`}>Back</button>
         </div>
       </div>
     )
@@ -668,9 +652,9 @@ function LogShowInner() {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <FlowHeader title={existingId ? 'Update log' : 'Log a show'} onClose={() => router.back()} />
+      <FlowHeader title={existingId ? 'Update log' : 'Log a show'} onClose={closeForm} />
 
-      <div className="px-5 pt-4 pb-10 space-y-5" onClickCapture={noteForm} onChangeCapture={noteForm}>
+      <div className="px-5 pt-4 pb-10 space-y-5">
         <Card className="p-3 flex items-center gap-3">
           <ArtistPhoto name={artistName} src={imageParam || artistImage(artistName)} className="w-14 h-14" />
           <div className="flex-1 min-w-0">
