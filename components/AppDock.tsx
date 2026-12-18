@@ -12,8 +12,9 @@ import { useEventDock } from '@/lib/eventDock'
 const OWN_DOCK = ['/feed', '/log', '/profile', '/rank', '/rankings', '/upcoming']
 
 // Left without: the QR landing page and the sign-up steps, where five ways out
-// would cost the sign-up, and the style guide, which draws its own.
-const NO_DOCK = ['/nimino', '/auth', '/choose-username', '/design']
+// would cost the sign-up, the log screen (and the hop to it), where the form and
+// its Save button are the whole page, and the style guide, which draws its own.
+const NO_DOCK = ['/nimino', '/auth', '/choose-username', '/log-show', '/log-start', '/design']
 
 export default function AppDock() {
   const pathname = usePathname()
