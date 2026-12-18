@@ -99,12 +99,14 @@ export default async function PublicProfile({ params }: { params: { username: st
         <Card className="p-4 space-y-3">
           <div className="flex items-center gap-3">
             <PersonPhoto name={profile.display_name || profile.username} src={profile.avatar_url} className="w-16 h-16 text-2xl border-1.5 border-ink shadow-riso" />
+            {/* Follow sits under the name, not beside it: beside it, a name got
+                about eight letters before it was cut off. */}
             <div className="flex-1 min-w-0">
-              <h1 className="font-display text-xl font-bold tracking-tight leading-tight truncate">{profile.display_name}</h1>
-              <p className="text-xs text-ink-muted">@{profile.username}</p>
+              <h1 className="font-display text-xl font-bold tracking-tight leading-tight line-clamp-2 break-words">{profile.display_name}</h1>
+              <p className="text-xs text-ink-muted truncate">@{profile.username}</p>
+              <div className="mt-1.5 empty:hidden"><FollowButton targetUserId={profile.id} /></div>
             </div>
-            <FollowButton targetUserId={profile.id} />
-            <ContentMenu kind="profile" targetId={profile.id} ownerId={profile.id} ownerName={profile.username} />
+            <ContentMenu kind="profile" targetId={profile.id} ownerId={profile.id} ownerName={profile.username} className="self-start" />
           </div>
 
           <div className="flex border-t border-ink/10 pt-3">
