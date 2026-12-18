@@ -403,6 +403,7 @@ export default function ProfilePage() {
   if (loading) return (
     <div className="min-h-screen bg-paper flex items-center justify-center">
       <div className="w-7 h-7 rounded-full border-2 border-accent border-t-transparent animate-spin" />
+      <BottomNav />
     </div>
   )
 
