@@ -9,6 +9,7 @@ import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/
 import { ArtistPhoto, EmptyState, ErrorNote, Label, Place, inputBox } from '@/components/ui'
 import { createClient } from '@/lib/supabase/client'
 import { artistHref, venueHref } from '@/lib/showLinks'
+import { venuePhoto } from '@/lib/venuePhotos'
 import { useShowSaving } from '@/lib/useShowSaving'
 import { TextReminderNote } from '@/components/TextReminderNote'
 import { useStartLogging } from '@/lib/useStartLogging'
@@ -237,7 +238,7 @@ export function NameMatchSections({ artists, venues }: { artists: ArtistMatch[];
           <LinkRows>
             {venues.map((v, i) => (
               <LinkRow key={`${v.name}|${v.city}|${v.state}`} href={venueHref(v)} index={i}>
-                <ArtistPhoto name={v.name} src={null} icon={Building2} className="w-12 h-12" iconSize={16} />
+                <ArtistPhoto name={v.name} src={venuePhoto(v.name, v.city)} icon={Building2} className="w-12 h-12" iconSize={16} />
                 <div className="flex-1 min-w-0">
                   <h3 className="font-display text-[15px] font-bold leading-tight truncate">{v.name}</h3>
                   <Place className="mt-0.5">{[v.city, v.state].filter(Boolean).join(', ')}</Place>
