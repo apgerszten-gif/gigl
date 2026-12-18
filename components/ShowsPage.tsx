@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
 import { venuePhoto } from '@/lib/venuePhotos'
-import { eventPrompt } from '@/lib/eventPrompts'
+import { eventPrompt, inLineupOrder } from '@/lib/eventPrompts'
 import { EventMark, EventRating } from '@/components/EventRating'
 import { distanceInMiles } from '@/lib/geo'
 import { useNearby } from '@/lib/useNearby'
@@ -212,7 +212,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   // A night with a question of its own (lib/eventPrompts.ts): the page is
   // the question and that night's acts to rate, and nothing below them.
   const event = kind === 'venue' ? eventPrompt(name, city ?? '', today) : null
-  const eventShows = event ? past.filter(s => s.isoDate === event.date) : []
+  const eventShows = event ? inLineupOrder(past.filter(s => s.isoDate === event.date), event) : []
   const prompt = eventShows.length > 0 ? event : null
   // With everything up top and nothing more to load, Past shows has nothing.
   const allOnTop = onTop.length > 0 && older.length === 0 && !earlierLoading && !earlierNext

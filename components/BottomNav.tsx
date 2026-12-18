@@ -118,7 +118,7 @@ export function DockBar({
   }, [contained])
 
   return (
-    <nav ref={navRef} className={`${contained ? 'absolute' : 'fixed'} bottom-0 inset-x-0 z-40 bg-paper`}>
+    <nav ref={navRef} data-app-dock className={`${contained ? 'absolute' : 'fixed'} bottom-0 inset-x-0 z-40 bg-paper`}>
       <div className="relative max-w-md mx-auto bg-paper border-t border-ink flex safe-bottom">
         {TABS.map(({ id, label, href, Icon, nudge }) => {
           const isActive = active === id
