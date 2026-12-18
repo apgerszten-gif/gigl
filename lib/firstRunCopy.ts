@@ -36,7 +36,7 @@ const COPY: Record<'cheeky' | 'straight', { steps: Record<TourStep, Line>; react
       save:   { label: 'Done?', text: 'Looks good to me. Hit Save and we’ll get it posted.' },
       signup: { label: 'Almost', text: 'Only now do we need your number. It’s for the code, that’s it.' },
       done:   { label: 'First one', text: 'It’s up. Text it to whoever you went with.' },
-      after:  { label: 'That’s you', text: 'Top of the feed. Anything weird? The bubble down there comes straight to {other} and me.' },
+      after:  { label: 'That’s you', text: 'Top of the feed. Click the message icon on the top right to share with friends. Or click “done” for a great scroll.' },
     },
     react: ['Never again. Oof.', 'Meh. Honest.', 'Solid.', 'Loved it. Nice.', 'Best ever? Bold.'],
   },
