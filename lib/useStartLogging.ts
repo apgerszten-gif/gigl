@@ -19,11 +19,13 @@ export interface LoggableShow {
 // Starts logging one fully-specified show, from any list of them: the Log
 // screen, the Feed's search, an artist or venue page. Returns the function a
 // row's "+ Log" calls.
-export function useStartLogging(): (show: LoggableShow) => void {
+// `returnTo` is where the log screen goes once saved (it follows only the
+// paths it lists).
+export function useStartLogging(): (show: LoggableShow, returnTo?: string) => void {
   const router = useRouter()
   const { user } = useAuth()
 
-  return show => {
+  return (show, returnTo) => {
     localStorage.setItem(LOCAL_STORAGE_KEY, show.id)
 
     // Every listed show is a single fully-specified one, from the catalogue
@@ -48,6 +50,6 @@ export function useStartLogging(): (show: LoggableShow) => void {
     // /log-start already knows how to take a fully-specified active show (set
     // above) straight into /log-show, skipping the festival lineup picker
     // entirely - see app/log-start/page.tsx.
-    router.push('/log-start')
+    router.push(returnTo ? `/log-start?returnTo=${encodeURIComponent(returnTo)}` : '/log-start')
   }
 }
