@@ -261,7 +261,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             ? <ArtistPhoto name={name} src={photo} className="w-24 h-24" iconSize={34} />
             : <ArtistPhoto name={name} src={venuePhoto(name, city ?? '')} icon={Building2} className="w-24 h-24" iconSize={34} />}
           <div className="flex-1 min-w-0 space-y-1.5">
-            <Label>{kind === 'artist' ? 'Artist' : 'Venue'}</Label>
+            {!prompt && <Label>{kind === 'artist' ? 'Artist' : 'Venue'}</Label>}
             <h1 className="font-display text-[28px] font-bold tracking-tight leading-none break-words">{name}</h1>
             {kind === 'venue' && place && <Place>{place}</Place>}
             {kind === 'artist' && overall && <Stars score={overall.score} size={20} />}
