@@ -137,7 +137,11 @@ function LogShowInner() {
 
   const dayLocked = !existingId && !!festival && !!day && !hasDayOccurred(festival, day)
 
-  const [performance, setPerformance] = useState(0)
+  // Stars already tapped on a venue's page (components/EventRating.tsx). They
+  // stand over whatever is saved until changed here.
+  const starsParam = Number(searchParams.get('stars'))
+  const tappedStars = useRef([1, 2, 3, 4, 5].includes(starsParam) ? starsParam : 0)
+  const [performance, setPerformance] = useState(tappedStars.current)
   const [venue, setVenue]             = useState(0)
 
   const [thoughts, setThoughts] = useState('')
@@ -208,6 +212,12 @@ function LogShowInner() {
   // Straight back to the Log tab's search, for a night or a festival with
   // more than one set to log.
   const logAnother = useCallback(() => router.push('/log'), [router])
+  // The venue page that sent someone here is still underneath: step back to
+  // it rather than stacking a copy, or leaving this form behind it.
+  const backToVenue = useCallback((url: string) => {
+    if (window.history.length > 1) router.back()
+    else router.replace(url)
+  }, [router])
   const [signUpOpen, setSignUpOpen]     = useState(false)
 
   // The first-run tour (lib/firstRun.ts) picks up here, after its silence on
@@ -227,6 +237,21 @@ function LogShowInner() {
     if (draft.tags && draft.tags.length > 0) setExistingTags(draft.tags)
   }
 
+  function keepTappedStars() {
+    if (tappedStars.current) setPerformance(tappedStars.current)
+  }
+
+  // Changed here, so the tapped ones are done with. They leave the address
+  // too, or a reload or a step forward would put them back.
+  function changePerformance(n: number) {
+    tappedStars.current = 0
+    setPerformance(n)
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('stars')) return
+    url.searchParams.delete('stars')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search)
+  }
+
   // Prefill from an existing log for this artist, if one exists.
   useEffect(() => {
     if (!artistId) { setLoadingExisting(false); return }
@@ -237,6 +262,7 @@ function LogShowInner() {
     // reloaded while they were signing up.
     if (!user) {
       applyDraft(getGuestDraftForArtist(artistId))
+      keepTappedStars()
       setLoadingExisting(false)
       return
     }
@@ -276,6 +302,7 @@ function LogShowInner() {
       // (they signed in some other way, or the page reloaded mid sign-up).
       const guest = getGuestDraftForArtist(artistId)
       applyDraft(guest)
+      keepTappedStars()
 
       setLoadingExisting(false)
       timeMark('log-show:prefill total', loadStart)
@@ -552,9 +579,11 @@ function LogShowInner() {
 
     if (returnTo) {
       timeMark('log-show:save total (return to review)', saveStart)
-      // Replaced for a venue page, so its Back doesn't reopen this form.
-      if (returnTo.startsWith('/venues?')) router.replace(returnTo)
-      else router.push(returnTo)
+      if (returnTo.startsWith('/venues?')) {
+        // No "Logged." sheet on this path, so the first-run tour hears of it here.
+        tour.markPosted()
+        backToVenue(returnTo)
+      } else router.push(returnTo)
       return
     }
 
@@ -584,7 +613,8 @@ function LogShowInner() {
       setDeleting(false)
       return
     }
-    router.push(returnTo ?? '/profile')
+    if (returnTo?.startsWith('/venues?')) backToVenue(returnTo)
+    else router.push(returnTo ?? '/profile')
   }
 
   // The dock sits under this form, so a tab is one tap from losing it. What
@@ -655,7 +685,7 @@ function LogShowInner() {
               ? <Stars score={computeShowScore(performance, venue)} size={16} />
               : <span className="text-[11px] italic text-ink-faint">Both required</span>}
           </div>
-          <div data-tour="perf"><StarRatingRow label="Performance" value={performance} onChange={setPerformance} words={RATING_WORDS.performance} /></div>
+          <div data-tour="perf"><StarRatingRow label="Performance" value={performance} onChange={changePerformance} words={RATING_WORDS.performance} /></div>
           <div data-tour="venue"><StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} /></div>
         </Card>
 

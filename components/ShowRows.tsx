@@ -4,7 +4,9 @@ import Link from 'next/link'
 import { Bookmark, Check } from 'lucide-react'
 import { TicketPill } from '@/components/TicketPill'
 import { TextBubble } from '@/components/icons/TextBubble'
+import { STAR_POINTS } from '@/components/StarRatingRow'
 import { formatDistance } from '@/lib/geo'
+import { RATING_WORDS } from '@/lib/rating'
 import type { ShowRating } from '@/lib/showRatings'
 import { ArtistPhoto, DateTag, Place, Stars, btnPrimary, btnQuiet, btnSecondary } from '@/components/ui'
 
@@ -103,15 +105,13 @@ function RowsCard({ children }: { children: React.ReactNode }) {
 // `loggedIds` marks the shows you've already logged: their button reads
 // "Logged" with a check, and still opens the log to update it. `withYear`
 // puts the year on every date sticker, for lists that span years.
-export function PastShowRows({ shows, onLog, ratings, describe = describeByArtist, loggedIds, withYear = false, logLabel = '+ Log', loggedLabel = 'Logged' }: {
+export function PastShowRows({ shows, onLog, ratings, describe = describeByArtist, loggedIds, withYear = false }: {
   shows:    ListedShow[]
   onLog:    (show: ListedShow) => void
   ratings?: Record<string, ShowRating>
   describe?: (show: ListedShow) => RowText
   loggedIds?: Set<string>
   withYear?: boolean
-  logLabel?: string
-  loggedLabel?: string
 }) {
   return (
     <RowsCard>
@@ -133,17 +133,64 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
               <div className="flex-shrink-0 flex flex-col items-end gap-1">
                 <Distance miles={s.distanceMiles} />
                 {canLog && (logged ? (
-                  <button type="button" onClick={() => onLog(s)} aria-label={`${loggedLabel}. Update your log of ${s.artist}`} className={`${btnQuiet} gap-1 px-2.5 py-1 text-[10px] uppercase tracking-label`}>
+                  <button type="button" onClick={() => onLog(s)} aria-label={`Logged. Update your log of ${s.artist}`} className={`${btnQuiet} gap-1 px-2.5 py-1 text-[10px] uppercase tracking-label`}>
                     <Check className="w-3 h-3" strokeWidth={2.5} />
-                    {loggedLabel}
+                    Logged
                   </button>
                 ) : (
                   <button type="button" onClick={() => onLog(s)} className={`${btnSecondary} px-2.5 py-1 text-[10px]`}>
-                    {logLabel}
+                    + Log
                   </button>
                 ))}
               </div>
             )}
+          </div>
+        )
+      })}
+    </RowsCard>
+  )
+}
+
+// A night being rated from its venue's page (components/EventRating.tsx): the
+// stars under each name are the action, and rate the performance. `mine` fills
+// in the ones you've given. A star, the photo or the name opens the log.
+export function RateShowRows({ shows, mine, onRate }: {
+  shows:  ListedShow[]
+  mine:   Record<string, number>
+  onRate: (show: ListedShow, stars?: number) => void
+}) {
+  return (
+    <RowsCard>
+      {shows.map((s, i) => {
+        const given = mine[s.id] ?? 0
+        return (
+          <div key={s.id} className={rowClass(i)}>
+            <button type="button" onClick={() => onRate(s)} aria-label={`Log ${s.artist}`} className="flex-shrink-0">
+              <ArtistPhoto name={s.artist} src={s.imageUrl} className="w-14 h-14" iconSize={18}>
+                <DateTag isoDate={s.isoDate} />
+              </ArtistPhoto>
+            </button>
+            <div className="flex-1 min-w-0">
+              <button type="button" onClick={() => onRate(s)} className="block max-w-full text-left">
+                <h3 className="font-display text-[15px] font-bold leading-tight truncate">{s.artist}</h3>
+              </button>
+              <div role="group" aria-label={`Rate ${s.artist}’s performance`} className="-ml-1 mt-0.5 flex text-star">
+                {RATING_WORDS.performance.map((word, k) => (
+                  <button
+                    key={word}
+                    type="button"
+                    aria-label={`${s.artist}, ${k + 1} star${k ? 's' : ''}: ${word}`}
+                    aria-pressed={given === k + 1}
+                    onClick={() => onRate(s, k + 1)}
+                    className="p-1"
+                  >
+                    <svg width={28} height={28} viewBox="0 0 24 24" fill={k < given ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                      <polygon points={STAR_POINTS} />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )
       })}

@@ -51,8 +51,10 @@ function LogInner() {
       })
       if (activeShow.isoDate) params.set('showDate', activeShow.isoDate)
       if (activeShow.imageUrl) params.set('image', activeShow.imageUrl)
-      const back = searchParams.get('returnTo')
-      if (back) params.set('returnTo', back)
+      for (const key of ['returnTo', 'stars']) {
+        const value = searchParams.get(key)
+        if (value) params.set(key, value)
+      }
       router.replace(`/log-show?${params.toString()}`)
       return
     }
