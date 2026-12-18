@@ -23,6 +23,12 @@ const COOKIE   = 'gigl_scanner'
 // feed. Only scans reach it: nothing else links there. After that, the feed.
 const NIMINO_UNTIL = Date.parse('2026-12-20T08:00:00Z')
 
+// Ahead of that, the goodnoise holiday party at Lodge Room (Thu Dec 17): until
+// 5pm Pacific on Friday, every code opens the venue page, whose past shows are
+// that night's acts, each with its own Log button.
+const LODGE_UNTIL = Date.parse('2026-12-19T01:00:00Z')
+const LODGE_PAGE  = '/venues?name=Lodge+Room&city=Highland+Park'
+
 const BOTS = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|embedly|curl|wget/i
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -31,8 +37,10 @@ export async function handleScan(req: NextRequest, source: QrSource) {
   // redirect stays on the origin that answered, so /qr works in local dev
   // and on preview deployments.
   const origin = req.headers.get('host') === OLD_HOST ? HOME : req.nextUrl.origin
-  const landing = Date.now() < NIMINO_UNTIL ? '/nimino' : '/feed'
-  const res = NextResponse.redirect(new URL(`${landing}?src=${source}`, origin), 307)
+  const now = Date.now()
+  const landing = new URL(now < LODGE_UNTIL ? LODGE_PAGE : now < NIMINO_UNTIL ? '/nimino' : '/feed', origin)
+  landing.searchParams.set('src', source)
+  const res = NextResponse.redirect(landing, 307)
 
   if (BOTS.test(req.headers.get('user-agent') ?? '')) return res
   if (!isCountedHost(req.headers.get('host'))) return res

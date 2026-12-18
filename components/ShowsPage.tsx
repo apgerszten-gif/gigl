@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
+import { venuePhoto } from '@/lib/venuePhotos'
 import { distanceInMiles } from '@/lib/geo'
 import { useNearby } from '@/lib/useNearby'
 import { useSearchCity } from '@/lib/useSearchCity'
@@ -39,6 +40,9 @@ interface Props {
   past:     ListedShow[]
   ratings:  Record<string, ShowRating>
   overall:  ShowRating | null
+  // A venue's page only: the date the server calls today. Shows from that day
+  // and the one before are listed first, for someone standing in the room.
+  today?:   string
 }
 
 // Rows on screen before "Show more", and how many each tap adds.
@@ -65,7 +69,7 @@ function setlistVenueName(venue: string): string {
   return venue.replace(/\s*\(.*\)\s*$/, '').replace(/\s+presented by .*$/i, '').trim()
 }
 
-export function ShowsPage({ kind, name, city, state, photo, upcoming, past, ratings, overall }: Props) {
+export function ShowsPage({ kind, name, city, state, photo, upcoming, past, ratings, overall, today }: Props) {
   const router = useRouter()
   const startLogging = useStartLogging()
   const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving()
@@ -188,8 +192,16 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
     const day = (s: ListedShow) => s.isoDate ?? ''
     return [...past, ...earlier].sort((a, b) => day(b).localeCompare(day(a)))
   }, [past, earlier])
-  const pastVisible = allPast.slice(0, pastShown + earlier.length)
+  // Tonight's and last night's shows come out of Past shows to the top.
+  const lastNight = today ? new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : null
+  const onTop = [{ label: 'Tonight', date: today }, { label: 'Last night', date: lastNight }]
+    .map(g => ({ label: g.label, shows: g.date ? past.filter(s => s.isoDate === g.date) : [] }))
+    .filter(g => g.shows.length > 0)
+  const older = allPast.filter(s => !onTop.some(g => g.shows.includes(s)))
+  const pastVisible = older.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
+  // With everything up top and nothing more to load, Past shows has nothing.
+  const allOnTop = onTop.length > 0 && older.length === 0 && !earlierLoading && !earlierNext
   const ratingCount = overall?.count ?? 0
 
   // Coming up, split at the radius: shows within it (with their distance),
@@ -233,7 +245,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         <div className="flex items-center gap-4">
           {kind === 'artist'
             ? <ArtistPhoto name={name} src={photo} className="w-24 h-24" iconSize={34} />
-            : <ArtistPhoto name={name} src={null} icon={Building2} className="w-24 h-24" iconSize={34} />}
+            : <ArtistPhoto name={name} src={venuePhoto(name, city ?? '')} icon={Building2} className="w-24 h-24" iconSize={34} />}
           <div className="flex-1 min-w-0 space-y-1.5">
             <Label>{kind === 'artist' ? 'Artist' : 'Venue'}</Label>
             <h1 className="font-display text-[28px] font-bold tracking-tight leading-none break-words">{name}</h1>
@@ -269,6 +281,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         </Card>
 
         {saveFailed && <ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote>}
+
+        {onTop.map(group => (
+          <section key={group.label}>
+            <Label className="mb-2">{group.label}</Label>
+            <PastShowRows shows={group.shows} onLog={startLogging} ratings={ratings} describe={describe} />
+          </section>
+        ))}
 
         <section>
           <Label className="mb-2">Coming up</Label>
@@ -309,7 +328,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         {/* setlist.fm's terms ask for a credit wherever its data appears,
             with a link search engines can follow - so no rel="nofollow". It
             shows once any of its shows is in the list. */}
-        <section>
+        <section hidden={allOnTop}>
           <div className="flex items-baseline justify-between gap-3 pb-2">
             <Label>Past shows</Label>
             {earlier.length > 0 && (
@@ -331,7 +350,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <div className="space-y-3">
               {pastVisible.length > 0 && <PastShowRows shows={pastVisible} onLog={startLogging} ratings={ratings} describe={describe} />}
               {earlierLoading && <ShimmerRows count={2} />}
-              {!earlierLoading && allPast.length > pastVisible.length ? (
+              {!earlierLoading && older.length > pastVisible.length ? (
                 <button type="button" onClick={() => setPastShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
                   Show more
                 </button>

@@ -28,6 +28,8 @@ export default async function VenueShowsPage({ searchParams }: Props) {
   if (!name) notFound()
 
   const history = await venueHistory(name, read(searchParams.city) || null, read(searchParams.state) || null)
+  // Pacific, not the server's UTC, which turns over at 4 or 5pm in LA.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
   return (
     <ShowsPage
       kind="venue"
@@ -38,6 +40,7 @@ export default async function VenueShowsPage({ searchParams }: Props) {
       past={history.past}
       ratings={history.ratings}
       overall={history.overall}
+      today={today}
     />
   )
 }
