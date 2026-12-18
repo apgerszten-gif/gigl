@@ -39,6 +39,9 @@ interface Props {
   past:     ListedShow[]
   ratings:  Record<string, ShowRating>
   overall:  ShowRating | null
+  // A venue's page only: the date the server calls today. Shows from that day
+  // and the one before are listed first, for someone standing in the room.
+  today?:   string
 }
 
 // Rows on screen before "Show more", and how many each tap adds.
@@ -65,7 +68,7 @@ function setlistVenueName(venue: string): string {
   return venue.replace(/\s*\(.*\)\s*$/, '').replace(/\s+presented by .*$/i, '').trim()
 }
 
-export function ShowsPage({ kind, name, city, state, photo, upcoming, past, ratings, overall }: Props) {
+export function ShowsPage({ kind, name, city, state, photo, upcoming, past, ratings, overall, today }: Props) {
   const router = useRouter()
   const startLogging = useStartLogging()
   const { savedIds, saveFailed, toggleSave, signUpSheet } = useShowSaving()
@@ -188,7 +191,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
     const day = (s: ListedShow) => s.isoDate ?? ''
     return [...past, ...earlier].sort((a, b) => day(b).localeCompare(day(a)))
   }, [past, earlier])
-  const pastVisible = allPast.slice(0, pastShown + earlier.length)
+  // Tonight's and last night's shows come out of Past shows to the top.
+  const lastNight = today ? new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : null
+  const onTop = [{ label: 'Tonight', date: today }, { label: 'Last night', date: lastNight }]
+    .map(g => ({ label: g.label, shows: g.date ? allPast.filter(s => s.isoDate === g.date) : [] }))
+    .filter(g => g.shows.length > 0)
+  const older = allPast.filter(s => !onTop.some(g => g.shows.includes(s)))
+  const pastVisible = older.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
   const ratingCount = overall?.count ?? 0
 
@@ -270,6 +279,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
 
         {saveFailed && <ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote>}
 
+        {onTop.map(group => (
+          <section key={group.label}>
+            <Label className="mb-2">{group.label}</Label>
+            <PastShowRows shows={group.shows} onLog={startLogging} ratings={ratings} describe={describe} />
+          </section>
+        ))}
+
         <section>
           <Label className="mb-2">Coming up</Label>
           {upcoming.length === 0 ? (
@@ -331,7 +347,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <div className="space-y-3">
               {pastVisible.length > 0 && <PastShowRows shows={pastVisible} onLog={startLogging} ratings={ratings} describe={describe} />}
               {earlierLoading && <ShimmerRows count={2} />}
-              {!earlierLoading && allPast.length > pastVisible.length ? (
+              {!earlierLoading && older.length > pastVisible.length ? (
                 <button type="button" onClick={() => setPastShown(n => n + MORE_ROWS)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
                   Show more
                 </button>
