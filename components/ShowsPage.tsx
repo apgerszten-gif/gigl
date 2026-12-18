@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
+import { venuePhoto } from '@/lib/venuePhotos'
 import { distanceInMiles } from '@/lib/geo'
 import { useNearby } from '@/lib/useNearby'
 import { useSearchCity } from '@/lib/useSearchCity'
@@ -242,7 +243,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         <div className="flex items-center gap-4">
           {kind === 'artist'
             ? <ArtistPhoto name={name} src={photo} className="w-24 h-24" iconSize={34} />
-            : <ArtistPhoto name={name} src={null} icon={Building2} className="w-24 h-24" iconSize={34} />}
+            : <ArtistPhoto name={name} src={venuePhoto(name, city ?? '')} icon={Building2} className="w-24 h-24" iconSize={34} />}
           <div className="flex-1 min-w-0 space-y-1.5">
             <Label>{kind === 'artist' ? 'Artist' : 'Venue'}</Label>
             <h1 className="font-display text-[28px] font-bold tracking-tight leading-none break-words">{name}</h1>
