@@ -195,11 +195,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   // Tonight's and last night's shows come out of Past shows to the top.
   const lastNight = today ? new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : null
   const onTop = [{ label: 'Tonight', date: today }, { label: 'Last night', date: lastNight }]
-    .map(g => ({ label: g.label, shows: g.date ? allPast.filter(s => s.isoDate === g.date) : [] }))
+    .map(g => ({ label: g.label, shows: g.date ? past.filter(s => s.isoDate === g.date) : [] }))
     .filter(g => g.shows.length > 0)
   const older = allPast.filter(s => !onTop.some(g => g.shows.includes(s)))
   const pastVisible = older.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
+  // With everything up top and nothing more to load, Past shows has nothing.
+  const allOnTop = onTop.length > 0 && older.length === 0 && !earlierLoading && !earlierNext
   const ratingCount = overall?.count ?? 0
 
   // Coming up, split at the radius: shows within it (with their distance),
@@ -326,7 +328,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         {/* setlist.fm's terms ask for a credit wherever its data appears,
             with a link search engines can follow - so no rel="nofollow". It
             shows once any of its shows is in the list. */}
-        <section>
+        <section hidden={allOnTop}>
           <div className="flex items-baseline justify-between gap-3 pb-2">
             <Label>Past shows</Label>
             {earlier.length > 0 && (
