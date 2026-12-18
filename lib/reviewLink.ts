@@ -3,10 +3,10 @@
 // segment, and a log-show link carrying the artist, venue and date doesn't fit.
 // So the text carries /t/<code>, where the code is the saved show's row id
 // (a uuid) packed into 22 characters, and app/t/[code]/route.ts looks the
-// show up and forwards to the screen.
+// show up, writes the link's preview card and forwards to the screen.
 //
-// Anyone holding the link can see that one show's artist, venue and date, and
-// nothing else: it's an unguessable id, and the route reveals no other row.
+// Anyone holding the link can see that one show's artist, venue, date and
+// picture, and nothing else: it's an unguessable id, and the route reveals no other row.
 
 const SITE = 'https://www.gigl.space'
 
