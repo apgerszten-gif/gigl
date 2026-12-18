@@ -752,7 +752,8 @@ function FeedInner() {
       {tour.active && tourNudge && (
         <FirstRunGuide step="nudge" guide={tour.guide} anchors={['log']} tap="Tap Log" onSkipTour={tour.finish} />
       )}
-      {tour.posted && (
+      {/* Out of the way while "Text your take" is open: the card would cover the sheet. */}
+      {tour.posted && !sharing && (
         <FirstRunGuide step="after" guide={tour.guide} anchors={['mycard']} action={{ label: 'Done', onClick: tour.finish }} onSkipTour={tour.finish} />
       )}
 
