@@ -92,6 +92,8 @@ async function allUsersFromAuth(): Promise<User[]> {
 }
 
 interface EventRow { kind: string; visitor_id: string; source: string }
+// A QR scan or visit with the moment it happened, for the by-day view.
+interface DatedEventRow extends EventRow { created_at: string }
 
 async function eventsBetween(since: string, until: string): Promise<EventRow[]> {
   const rows: EventRow[] = []
@@ -112,12 +114,12 @@ async function eventsBetween(since: string, until: string): Promise<EventRow[]> 
 // Every scan and QR visit since the codes went up, for the QR section's all
 // time. Only the printed codes' rows, so a few hundred where site_events as a
 // whole has thousands.
-async function qrEventsAllTime(): Promise<EventRow[]> {
-  const rows: EventRow[] = []
+async function qrEventsAllTime(): Promise<DatedEventRow[]> {
+  const rows: DatedEventRow[] = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabaseAdmin()
       .from('site_events')
-      .select('kind, visitor_id, source')
+      .select('kind, visitor_id, source, created_at')
       .in('kind', ['scan', 'visit'])
       .in('source', [...QR_SOURCES])
       .order('id')
@@ -146,6 +148,33 @@ function qrCounts(events: EventRow[], signups: User[] | null): QrCountsByCode {
     ...Object.fromEntries(QR_SOURCES.map(code => [code, count(source => source === code)])),
     all: count(isQrSource),
   } as QrCountsByCode
+}
+
+// The same numbers for every Pacific day since the first QR scan, newest first,
+// with the days nothing happened on included as zeros. Phones and visitors are
+// distinct within the day, so one phone scanning on two days is on both.
+// Sign-ups are the accounts made that day, credited to the code they came
+// through. signups is null throughout when the account list couldn't be read.
+export function qrByDay(events: DatedEventRow[], signups: User[] | null, lastDay: string): { day: string; counts: QrCountsByCode }[] {
+  const eventsByDay = new Map<string, DatedEventRow[]>()
+  for (const e of events) {
+    const day = dayOf(e.created_at)
+    eventsByDay.set(day, [...(eventsByDay.get(day) ?? []), e])
+  }
+  const signupsByDay = new Map<string, User[]>()
+  for (const u of signups ?? []) {
+    if (!isQrSource(u.user_metadata?.signup_source)) continue
+    const day = dayOf(u.created_at)
+    signupsByDay.set(day, [...(signupsByDay.get(day) ?? []), u])
+  }
+  const days = Array.from(new Set([...Array.from(eventsByDay.keys()), ...Array.from(signupsByDay.keys())])).sort()
+  if (!days.length) return []
+  const out: { day: string; counts: QrCountsByCode }[] = []
+  // Capped, so a stray old row can't make this loop for years.
+  for (let day = days[0], n = 0; day <= lastDay && n < 400; day = dayAfter(day), n++) {
+    out.push({ day, counts: qrCounts(eventsByDay.get(day) ?? [], signups && (signupsByDay.get(day) ?? [])) })
+  }
+  return out.reverse()
 }
 
 async function countLogs(since?: string, until?: string): Promise<number> {
@@ -415,6 +444,7 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
     qrCodes: {
       day: qrCounts(events, qrSignups(createdToday)),
       allTime: qrEvents && qrCounts(qrEvents, qrSignups(users)),
+      byDay: qrEvents && qrByDay(qrEvents, qrSignups(users), today),
     },
     usersError,
   }
