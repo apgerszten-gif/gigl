@@ -444,7 +444,7 @@ export function PhotoFinder() {
           {timing && <TimingPanel timer={timer.current} />}
         </main>
 
-        <div className="fixed inset-x-0 bottom-0 z-20 px-5 pt-5 pb-[calc(16px+env(safe-area-inset-bottom))] bg-gradient-to-t from-paper via-paper to-transparent">
+        <div className="fixed inset-x-0 bottom-[var(--dock-h,0px)] z-20 px-5 pt-5 pb-4 bg-gradient-to-t from-paper via-paper to-transparent">
           <div className="max-w-md mx-auto">
             <button type="button" onClick={done} className={`${btnPrimary} w-full py-4 text-xs`}>
               {loggedCount === 0 ? 'Skip' : 'Done'}
@@ -522,7 +522,7 @@ export function PhotoFinder() {
         {timing && <TimingPanel timer={timer.current} />}
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 px-5 pt-5 pb-[calc(16px+env(safe-area-inset-bottom))] bg-gradient-to-t from-paper via-paper to-transparent">
+      <div className="fixed inset-x-0 bottom-[var(--dock-h,0px)] z-20 px-5 pt-5 pb-4 bg-gradient-to-t from-paper via-paper to-transparent">
         <div className="max-w-md mx-auto">
           <button type="button" onClick={openPicker} className={`${btnPrimary} w-full py-4 text-xs`}>
             Choose photos
