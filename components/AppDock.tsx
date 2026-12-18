@@ -18,13 +18,14 @@ const NO_DOCK = ['/nimino', '/auth', '/choose-username', '/log-show', '/log-star
 
 export default function AppDock() {
   const pathname = usePathname()
-  // A venue's page on an event night, once its acts have been rated: the way
-  // on to the feed stands in for the tabs (components/EventRating.tsx).
+  // A venue's page on an event night (components/EventRating.tsx): no bar until
+  // an act has been rated, then the way on to the feed stands in for the tabs.
   const eventDock = useEventDock()
-  // Only on the venue page itself: the flag is cleared after the page that set it
-  // has gone, so the next screen mustn't pick the bar up in between.
-  const feedBar = eventDock && pathname === '/venues'
   if (OWN_DOCK.includes(pathname)) return null
   if (NO_DOCK.some(path => pathname === path || pathname.startsWith(`${path}/`))) return null
-  return feedBar ? <EventFeedBar /> : <BottomNav />
+  // Only on the venue page itself: the flag is cleared after the page that set it
+  // has gone, so the next screen mustn't pick it up in between.
+  if (pathname === '/venues' && eventDock === 'open') return null
+  if (pathname === '/venues' && eventDock === 'rated') return <EventFeedBar />
+  return <BottomNav />
 }

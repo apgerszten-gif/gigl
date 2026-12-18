@@ -51,13 +51,14 @@ export function EventRating({ prompt, shows }: { prompt: EventPrompt; shows: Lis
     if (act) setPosted(act)
   }, [])
 
-  // Once an act is rated, the dock gives way to "See your Gigl feed"
-  // (components/AppDock.tsx), and comes back when this page goes.
-  // Just posted counts too, without waiting for the list to load.
+  // The page has no dock while it asks the question, and once an act is rated
+  // it has "See your Gigl feed" (components/AppDock.tsx); the dock comes back
+  // when this page goes. Just posted counts as rated, without waiting for the
+  // list to load.
   const rated = !!posted || Object.values(mine).some(stars => stars > 0)
   useIsoLayoutEffect(() => {
-    setEventDock(rated)
-    return () => setEventDock(false)
+    setEventDock(rated ? 'rated' : 'open')
+    return () => setEventDock('off')
   }, [rated])
 
   useEffect(() => {
@@ -80,6 +81,11 @@ export function EventRating({ prompt, shows }: { prompt: EventPrompt; shows: Lis
 
   return (
     <section className="space-y-2.5">
+      {/* The page is built on the server with the dock in it, and a phone that
+          has just scanned a code shows that for as long as the scripts take to
+          load, with the tabs tappable. This keeps it out of the first paint;
+          once the page is live, AppDock leaves it out itself. */}
+      <style>{'nav[data-app-dock]{display:none}'}</style>
       <h2 className="font-display text-[34px] font-bold leading-[1] tracking-tight">
         How was the <span className="italic text-accent">{prompt.event}?</span>
       </h2>
