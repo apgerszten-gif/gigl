@@ -103,13 +103,15 @@ function RowsCard({ children }: { children: React.ReactNode }) {
 // `loggedIds` marks the shows you've already logged: their button reads
 // "Logged" with a check, and still opens the log to update it. `withYear`
 // puts the year on every date sticker, for lists that span years.
-export function PastShowRows({ shows, onLog, ratings, describe = describeByArtist, loggedIds, withYear = false }: {
+export function PastShowRows({ shows, onLog, ratings, describe = describeByArtist, loggedIds, withYear = false, logLabel = '+ Log', loggedLabel = 'Logged' }: {
   shows:    ListedShow[]
   onLog:    (show: ListedShow) => void
   ratings?: Record<string, ShowRating>
   describe?: (show: ListedShow) => RowText
   loggedIds?: Set<string>
   withYear?: boolean
+  logLabel?: string
+  loggedLabel?: string
 }) {
   return (
     <RowsCard>
@@ -131,13 +133,13 @@ export function PastShowRows({ shows, onLog, ratings, describe = describeByArtis
               <div className="flex-shrink-0 flex flex-col items-end gap-1">
                 <Distance miles={s.distanceMiles} />
                 {canLog && (logged ? (
-                  <button type="button" onClick={() => onLog(s)} aria-label={`Logged. Update your log of ${s.artist}`} className={`${btnQuiet} gap-1 px-2.5 py-1 text-[10px] uppercase tracking-label`}>
+                  <button type="button" onClick={() => onLog(s)} aria-label={`${loggedLabel}. Update your log of ${s.artist}`} className={`${btnQuiet} gap-1 px-2.5 py-1 text-[10px] uppercase tracking-label`}>
                     <Check className="w-3 h-3" strokeWidth={2.5} />
-                    Logged
+                    {loggedLabel}
                   </button>
                 ) : (
                   <button type="button" onClick={() => onLog(s)} className={`${btnSecondary} px-2.5 py-1 text-[10px]`}>
-                    + Log
+                    {logLabel}
                   </button>
                 ))}
               </div>

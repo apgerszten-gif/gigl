@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
 import { venuePhoto } from '@/lib/venuePhotos'
+import { eventPrompt } from '@/lib/eventPrompts'
+import { useAuth } from '@/components/AuthProvider'
+import { createClient } from '@/lib/supabase/client'
+import { getPendingLogForArtist } from '@/lib/pendingLogs'
 import { distanceInMiles } from '@/lib/geo'
 import { useNearby } from '@/lib/useNearby'
 import { useSearchCity } from '@/lib/useSearchCity'
@@ -200,6 +204,21 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const older = allPast.filter(s => !onTop.some(g => g.shows.includes(s)))
   const pastVisible = older.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
+
+  // A night with a question of its own (lib/eventPrompts.ts): it takes the
+  // place of the three numbers, and its acts say Rate and lead back here.
+  const prompt = kind === 'venue' ? eventPrompt(name, city ?? '', today) : null
+  const promptIds = prompt ? past.filter(s => s.isoDate === prompt.date).map(s => s.id) : []
+  const { user } = useAuth()
+  const [ratedIds, setRatedIds] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!user || promptIds.length === 0) return
+    // A rating saved a moment ago may still be waiting to upload.
+    const queued = promptIds.filter(id => getPendingLogForArtist(user.id, id))
+    createClient().from('logged_shows').select('artist_id').eq('user_id', user.id).in('artist_id', promptIds)
+      .then(({ data }) => setRatedIds(new Set([...queued, ...(data ?? []).map(row => row.artist_id as string)])))
+  }, [user?.id, promptIds.join()])
+  const rate = (show: ListedShow) => startLogging(show, window.location.pathname + window.location.search)
   // With everything up top and nothing more to load, Past shows has nothing.
   const allOnTop = onTop.length > 0 && older.length === 0 && !earlierLoading && !earlierNext
   const ratingCount = overall?.count ?? 0
@@ -259,6 +278,15 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
           </div>
         </div>
 
+        {prompt ? (
+          <div className="space-y-2.5">
+            <Label tone="accent">{prompt.dateLabel}</Label>
+            <h2 className="font-display text-[34px] font-bold leading-[1] tracking-tight">
+              How was the <span className="italic text-accent">{prompt.event}?</span>
+            </h2>
+            <p className="text-[13px] leading-snug text-ink-muted">Rate one artist below, or several.</p>
+          </div>
+        ) : (
         <Card className="flex py-3">
           <Stat value={upcoming.length} label="Coming up" />
           <div className="flex-1 flex border-l border-ink/10">
@@ -279,15 +307,27 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             )}
           </div>
         </Card>
+        )}
 
         {saveFailed && <ErrorNote>Couldn&apos;t update your saved shows. Try again.</ErrorNote>}
 
-        {onTop.map(group => (
-          <section key={group.label}>
-            <Label className="mb-2">{group.label}</Label>
-            <PastShowRows shows={group.shows} onLog={startLogging} ratings={ratings} describe={describe} />
-          </section>
-        ))}
+        {onTop.map(group => {
+          const asked = !!prompt && group.shows[0].isoDate === prompt.date
+          return (
+            <section key={group.label}>
+              <Label className="mb-2">{asked ? 'Rate the artists' : group.label}</Label>
+              <PastShowRows
+                shows={group.shows}
+                onLog={asked ? rate : startLogging}
+                loggedIds={asked ? ratedIds : undefined}
+                logLabel={asked ? 'Rate' : undefined}
+                loggedLabel={asked ? 'Rated' : undefined}
+                ratings={ratings}
+                describe={describe}
+              />
+            </section>
+          )
+        })}
 
         <section>
           <Label className="mb-2">Coming up</Label>
