@@ -1,13 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { Check } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { Logo } from '@/components/Logo'
 import { RateShowRows, type ListedShow } from '@/components/ShowRows'
-import type { EventPrompt } from '@/lib/eventPrompts'
+import { takeEventPosted, type EventPrompt } from '@/lib/eventPrompts'
+import { setEventDock } from '@/lib/eventDock'
 import { getPendingLogForArtist } from '@/lib/pendingLogs'
 import { createClient } from '@/lib/supabase/client'
 import { useStartLogging } from '@/lib/useStartLogging'
+
+// Before the first paint on the phone, so the page never shows the old dock
+// for a frame; the server has no layout pass to wait for.
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 // The header's "Gigl × goodnoise.", laid out as app/nimino does for re:frame.
 // In the light look each sits on its own dark pill, with less padding than
@@ -38,6 +44,21 @@ export function EventRating({ prompt, shows }: { prompt: EventPrompt; shows: Lis
   const startLogging = useStartLogging()
   const [mine, setMine] = useState<Record<string, number>>({})
   const ids = shows.map(s => s.id)
+  // The act just saved on the log screen, to say it went up.
+  const [posted, setPosted] = useState<string | null>(null)
+  useIsoLayoutEffect(() => {
+    const act = takeEventPosted()
+    if (act) setPosted(act)
+  }, [])
+
+  // Once an act is rated, the dock gives way to "See your Gigl feed"
+  // (components/AppDock.tsx), and comes back when this page goes.
+  // Just posted counts too, without waiting for the list to load.
+  const rated = !!posted || Object.values(mine).some(stars => stars > 0)
+  useIsoLayoutEffect(() => {
+    setEventDock(rated)
+    return () => setEventDock(false)
+  }, [rated])
 
   useEffect(() => {
     if (!user) { setMine({}); return }
@@ -47,6 +68,9 @@ export function EventRating({ prompt, shows }: { prompt: EventPrompt; shows: Lis
       const log = getPendingLogForArtist(user.id, id)
       if (log) queued[id] = log.performance_rating
     })
+    // What's queued is known now, so show it (and the feed bar) without
+    // waiting on the network.
+    if (Object.keys(queued).length > 0) setMine(shown => ({ ...queued, ...shown }))
     createClient().from('logged_shows').select('artist_id, performance_rating').eq('user_id', user.id).in('artist_id', ids)
       .then(({ data }) => setMine({
         ...Object.fromEntries((data ?? []).map(row => [row.artist_id as string, row.performance_rating as number])),
@@ -59,7 +83,14 @@ export function EventRating({ prompt, shows }: { prompt: EventPrompt; shows: Lis
       <h2 className="font-display text-[34px] font-bold leading-[1] tracking-tight">
         How was the <span className="italic text-accent">{prompt.event}?</span>
       </h2>
-      <p className="text-[15px] font-semibold leading-snug">Tap the stars to rate each set you saw.</p>
+      {posted ? (
+        <p role="status" className="flex items-start gap-2 text-[15px] font-semibold leading-snug">
+          <Check className="w-4 h-4 mt-[3px] flex-shrink-0 text-accent" strokeWidth={3} aria-hidden="true" />
+          <span>Posted. {posted} is on your profile and the feed. Rate another set below.</span>
+        </p>
+      ) : (
+        <p className="text-[15px] font-semibold leading-snug">Tap the stars to rate each set you saw.</p>
+      )}
       <div className="pt-1.5">
         <RateShowRows
           shows={shows}

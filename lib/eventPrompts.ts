@@ -10,6 +10,25 @@ const PROMPTS: Record<string, EventPrompt> = {
   'lodge room|highland park': { date: '2026-12-17', event: 'goodnoise holiday party', logo: { src: '/goodnoise-neon.png', alt: 'goodnoise.' } },
 }
 
+// The page that sent someone to rate an act (app/log-show) leaves the act's
+// name here when it saves, for the page they come back to to say it went up.
+// Read once: it's gone after the first look.
+const POSTED_KEY = 'gigl_event_posted'
+
+export function markEventPosted(act: string): void {
+  try { sessionStorage.setItem(POSTED_KEY, act) } catch { /* storage blocked: no note */ }
+}
+
+export function takeEventPosted(): string | null {
+  try {
+    const act = sessionStorage.getItem(POSTED_KEY)
+    if (act) sessionStorage.removeItem(POSTED_KEY)
+    return act
+  } catch {
+    return null
+  }
+}
+
 export function eventPrompt(name: string, city: string, today: string | undefined): EventPrompt | null {
   const prompt = PROMPTS[`${nameKey(name)}|${nameKey(city)}`]
   if (!prompt || !today) return null

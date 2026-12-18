@@ -112,6 +112,17 @@ function LogInner() {
     router.push(`/log-show?${params.toString()}`)
   }
 
+  // No festival means this screen is only a way through: the single show
+  // picked from a list has already been sent on to the log (or the stale
+  // pick to Log), so say nothing rather than flash an empty lineup.
+  if (!festival) {
+    return (
+      <div className="min-h-screen bg-paper text-ink">
+        <LoadingLabel />
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-paper text-ink">
       <BackHeader title={isRerate ? 'Re-rate a show' : 'Log a show'} onBack={() => router.push('/feed')} />

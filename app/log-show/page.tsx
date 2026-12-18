@@ -17,6 +17,7 @@ import { FirstRunGuide } from '@/components/FirstRunGuide'
 import type { TourStep } from '@/lib/firstRunCopy'
 import { StarRatingRow } from '@/components/StarRatingRow'
 import { ShareReviewSheet } from '@/components/ShareReviewSheet'
+import { markEventPosted } from '@/lib/eventPrompts'
 import { Sheet } from '@/components/Sheet'
 import { NotesWithMentions, WentWithField, usePeopleGraph } from '@/components/TagPeople'
 import { mentionedUsernames, unmention, type TaggedPerson } from '@/lib/tags'
@@ -582,6 +583,7 @@ function LogShowInner() {
       if (returnTo.startsWith('/venues?')) {
         // No "Logged." sheet on this path, so the first-run tour hears of it here.
         tour.markPosted()
+        markEventPosted(artistName)
         backToVenue(returnTo)
       } else router.push(returnTo)
       return
