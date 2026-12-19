@@ -1,17 +1,18 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { ArrowRight } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import { ReactionBar } from '@/components/ReactionBar'
 import { ScoreStars } from '@/components/ScoreStars'
 import { StarRatingRow } from '@/components/StarRatingRow'
 import { ArtistPhoto, Card, DateTag, ErrorNote, Label, PersonPhoto, Place, PullQuote, Chip, btnPrimary } from '@/components/ui'
 import { RATING_WORDS } from '@/lib/rating'
+import { TextReminderNote } from '@/components/TextReminderNote'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { setActiveShow } from '@/lib/activeShow'
 import { saveGuestDraft, stashShowToSave } from '@/lib/pendingLogs'
-import { TextReminderNote } from '@/components/TextReminderNote'
 
 // The landing page the nimino show's QR codes (shirts, stickers, car) open.
 // Rating comes first; then what Gigl is, with a sample of the feed.
@@ -33,6 +34,11 @@ const SHOW_ID = 'venue-framework-los-angeles-2026-12-18-nimino'
 // exists. The show is also saved for them, which is what records consent to
 // the morning-after text; TextReminderNote under each button says so.
 const SHOW = { id: SHOW_ID, artist: 'nimino', venue: 'Reframe Studios Indoors', city: 'Los Angeles', state: 'CA', isoDate: SHOW_DATE, imageUrl: NIMINO_PHOTO }
+function saveShowOnly() {
+  localStorage.setItem(LOCAL_STORAGE_KEY, SHOW_ID)
+  setActiveShow(SHOW)
+  stashShowToSave(SHOW)
+}
 function rememberShow(performance: number, venue: number) {
   localStorage.setItem(LOCAL_STORAGE_KEY, SHOW_ID)
   setActiveShow(SHOW)
@@ -66,6 +72,42 @@ const SAMPLES: Sample[] = [
     likes: 15, comments: 4,
   },
 ]
+
+// Under each button, in place of the usual text-reminder note, on the show's
+// date only: people scan the codes while the show is still on. Tapping it
+// saves the show without any ratings (which is what records consent to the
+// morning-after text) and goes on to sign-up, so someone who hasn't seen the
+// show end isn't asked to rate it first. From the next day the usual note
+// is back.
+function RemindMeLink() {
+  return (
+    <Link
+      href={SIGN_UP}
+      onClick={saveShowOnly}
+      className="block text-center text-[14px] font-semibold leading-snug text-accent underline underline-offset-4 [text-wrap:balance]"
+    >
+      Click here if the show is still going on and you&apos;d prefer we text you a reminder tomorrow.{' '}
+      <ArrowRight className="inline w-4 h-4 -mt-0.5" strokeWidth={2.5} aria-hidden="true" />
+    </Link>
+  )
+}
+
+// Whether it is the show's date where the visitor is. Worked out after the
+// page loads (the server's date isn't theirs), so nothing shows until then.
+function useShowNight() {
+  const [night, setNight] = useState<boolean | null>(null)
+  useEffect(() => {
+    const d = new Date()
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    setNight(today === SHOW_DATE)
+  }, [])
+  return night
+}
+
+function ReminderLine({ night }: { night: boolean | null }) {
+  if (night === null) return null
+  return night ? <RemindMeLink /> : <TextReminderNote className="text-center" />
+}
 
 function SampleCard({ s }: { s: Sample }) {
   const [liked, setLiked] = useState(!!s.liked)
@@ -103,6 +145,7 @@ function SampleCard({ s }: { s: Sample }) {
 }
 
 export default function NiminoLanding() {
+  const night = useShowNight()
   const [performance, setPerformance] = useState(0)
   const [venue, setVenue] = useState(0)
   // Either button leads on to sign-up, so both ratings must be in first. A
@@ -169,7 +212,7 @@ export default function NiminoLanding() {
 
           {error}
           <Link href={SIGN_UP} onClick={e => continueToSignUp(e, false)} className={`${btnPrimary} w-full py-3.5 text-[14px]`}>Save my rating</Link>
-          <TextReminderNote className="text-center" />
+          <ReminderLine night={night} />
         </section>
 
         <section className="space-y-4">
@@ -184,7 +227,7 @@ export default function NiminoLanding() {
 
           {error}
           <Link href={SIGN_UP} onClick={e => continueToSignUp(e, true)} className={`${btnPrimary} w-full py-3.5 text-[15px]`}>Sign up now</Link>
-          <TextReminderNote className="text-center" />
+          <ReminderLine night={night} />
         </section>
       </main>
     </div>
