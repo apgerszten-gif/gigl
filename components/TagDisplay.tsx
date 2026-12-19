@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { X } from 'lucide-react'
 import { splitMentions, type TaggedInLog } from '@/lib/tags'
 import { ArtistPhoto, DateTag, Label, PersonPhoto, Place, placeOf } from '@/components/ui'
+import { WentButton } from '@/components/WentSheet'
 import { venueHref } from '@/lib/showLinks'
 
 // How tags look once a log is posted (lib/tags.ts). No hooks, so server
@@ -30,27 +31,31 @@ export function ReviewText({ text, tagged }: { text: string; tagged: string[] })
 
 // "with @mo and @mei" under a review: everyone tagged on it. Compact is the
 // feed card's size; `large` matches the bigger card on a shared review
-// (/r/<handle>/<show id>), where it sits beside a 13px @username.
-export function WithLine({ people, large = false }: {
+// (/r/<handle>/<show id>), where it sits beside a 13px @username. One person
+// tagged links to their profile. Two or more, given the log's id, make the
+// whole line one button that opens the list of everyone who went.
+export function WithLine({ people, large = false, logId }: {
   people: { username: string; avatar_url: string | null }[]
   large?: boolean
+  logId?: string
 }) {
   if (people.length === 0) return null
   const shown = people.length > 3 ? people.slice(0, 2) : people
   const rest = people.length - shown.length
-  const link = (p: { username: string }) => (
-    <Link key={p.username} href={`/u/${p.username}`} className="font-semibold text-ink">@{p.username}</Link>
-  )
+  const asButton = !!logId && people.length >= 2
+  const name = (p: { username: string }) => asButton
+    ? <span key={p.username} className="font-semibold text-ink">@{p.username}</span>
+    : <Link key={p.username} href={`/u/${p.username}`} className="font-semibold text-ink">@{p.username}</Link>
 
   const parts: React.ReactNode[] = []
   shown.forEach((p, i) => {
     if (i > 0) parts.push(i === shown.length - 1 && rest === 0 ? ' and ' : ', ')
-    parts.push(link(p))
+    parts.push(name(p))
   })
   if (rest > 0) parts.push(` and ${rest} other${rest === 1 ? '' : 's'}`)
 
-  return (
-    <div className={`flex items-center min-w-0 ${large ? 'gap-2' : 'gap-1.5'}`}>
+  const row = (
+    <>
       <div className={`flex flex-shrink-0 ${large ? '-space-x-2' : '-space-x-1.5'}`}>
         {people.slice(0, 3).map(p => (
           <PersonPhoto
@@ -62,8 +67,13 @@ export function WithLine({ people, large = false }: {
         ))}
       </div>
       <p className={`min-w-0 truncate text-ink-muted ${large ? 'text-[13px]' : 'text-[10.5px]'}`}>with {parts}</p>
-    </div>
+    </>
   )
+  const layout = `flex items-center min-w-0 ${large ? 'gap-2' : 'gap-1.5'}`
+
+  return asButton
+    ? <WentButton loggedShowId={logId} className={`${layout} max-w-full text-left`}>{row}</WentButton>
+    : <div className={layout}>{row}</div>
 }
 
 // "Tagged in" on a profile: logs other people tagged this person on. On
