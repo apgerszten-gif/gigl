@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { X } from 'lucide-react'
 import { splitMentions, type TaggedInLog } from '@/lib/tags'
 import { ArtistPhoto, DateTag, Label, PersonPhoto, Place, placeOf } from '@/components/ui'
+import { OthersButton } from '@/components/WentSheet'
 import { venueHref } from '@/lib/showLinks'
 
 // How tags look once a log is posted (lib/tags.ts). No hooks, so server
@@ -30,10 +31,12 @@ export function ReviewText({ text, tagged }: { text: string; tagged: string[] })
 
 // "with @mo and @mei" under a review: everyone tagged on it. Compact is the
 // feed card's size; `large` matches the bigger card on a shared review
-// (/r/<handle>/<show id>), where it sits beside a 13px @username.
-export function WithLine({ people, large = false }: {
+// (/r/<handle>/<show id>), where it sits beside a 13px @username. Given the
+// log's id, "and 3 others" opens the list of everyone who went.
+export function WithLine({ people, large = false, logId }: {
   people: { username: string; avatar_url: string | null }[]
   large?: boolean
+  logId?: string
 }) {
   if (people.length === 0) return null
   const shown = people.length > 3 ? people.slice(0, 2) : people
@@ -47,7 +50,12 @@ export function WithLine({ people, large = false }: {
     if (i > 0) parts.push(i === shown.length - 1 && rest === 0 ? ' and ' : ', ')
     parts.push(link(p))
   })
-  if (rest > 0) parts.push(` and ${rest} other${rest === 1 ? '' : 's'}`)
+  if (rest > 0) {
+    parts.push(' and ')
+    parts.push(logId
+      ? <OthersButton key="others" loggedShowId={logId} count={rest} />
+      : `${rest} other${rest === 1 ? '' : 's'}`)
+  }
 
   return (
     <div className={`flex items-center min-w-0 ${large ? 'gap-2' : 'gap-1.5'}`}>
