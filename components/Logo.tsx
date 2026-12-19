@@ -4,6 +4,8 @@ import Link from 'next/link'
 // the glow sits straight on the page). `size` is a step, not a font size:
 // `md` for headers, `sm` where the header is tighter (the Wrapped popup),
 // `hero` for the sign-in and username screens, where it is the top of the screen.
+// A number is a height in px, for the one place that wants its own size (the
+// Gigl × re:frame lockup on the Feed's finish-nimino card).
 //
 // The glow only reads on the dark look. In the light look (the /admin switch)
 // it sits on a small dark pill instead (.logo-plate in app/globals.css).
@@ -23,9 +25,9 @@ const HEIGHT = { sm: 32, md: 40, hero: 150 } as const
 const DROP = 0.066
 
 export function Logo({ size = 'md', className = '', href }: {
-  size?: keyof typeof HEIGHT; className?: string; href?: string
+  size?: keyof typeof HEIGHT | number; className?: string; href?: string
 }) {
-  const height = HEIGHT[size]
+  const height = typeof size === 'number' ? size : HEIGHT[size]
   // `flex`, not inline-flex: an inline box sits on its line's baseline, which
   // left the logo about 7px above the middle of the header.
   const mark = (
