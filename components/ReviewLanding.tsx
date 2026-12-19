@@ -182,7 +182,7 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
             )}
             {/* Who they went with gives nothing of the rating away, so it
                 shows on a hidden-stars link too. */}
-            <WithLine people={tagged} large />
+            <WithLine people={tagged} large logId={log.id} />
           </div>
         </Card>
 
