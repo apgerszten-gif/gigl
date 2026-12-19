@@ -274,7 +274,7 @@ function TimelineEntry({ log, photo, media, people, href, editHref }: {
       {media.length > 0 && <MediaStrip urls={media} />}
       {(people.length > 0 || (log.tags && log.tags.length > 0)) && (
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">{people.length > 0 && <WithLine people={people} />}</div>
+          <div className="min-w-0">{people.length > 0 && <WithLine people={people} logId={log.id} />}</div>
           {log.tags && log.tags.length > 0 && (
             <div className="flex flex-shrink-0 flex-wrap justify-end gap-1">
               {log.tags.slice(0, 2).map(tag => <Chip key={tag} compact>{tag}</Chip>)}
