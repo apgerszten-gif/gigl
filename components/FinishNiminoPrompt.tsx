@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { btnPrimary } from '@/components/ui'
+import { Logo } from '@/components/Logo'
 
 // The top of someone's own nimino review on the Feed while it is only the two
 // star ratings they gave on the landing page (app/nimino): a nudge to finish
@@ -10,18 +11,24 @@ import { btnPrimary } from '@/components/ui'
 export function FinishNiminoPrompt({ editHref }: { editHref: string }) {
   return (
     <div
-      className="pl-3.5 pr-2 py-3 flex items-center gap-2"
+      className="px-3.5 pt-3 pb-3.5 text-center"
       style={{ background: 'linear-gradient(135deg, rgba(255,140,60,.40), rgba(255,120,40,.10) 75%)' }}
     >
-      <div className="flex-1 min-w-0">
-        <h3 className="font-display text-[17px] font-bold leading-tight text-ink">Finish rating nimino</h3>
-        <p className="mt-0.5 text-[12.5px] leading-snug text-ink/80">Add a review, upload pictures and tag friends.</p>
-        <Link href={editHref} className={`${btnPrimary} mt-2.5 px-4 py-1.5 text-[11px] whitespace-nowrap`}>
-          Start here <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.5} />
+      {/* The Gigl × re:frame lockup, as at the top of the scan page (app/nimino). */}
+      <div className="flex items-center justify-center gap-4">
+        <Logo size={47} />
+        <span className="font-mono text-[15px] leading-none" style={{ color: '#ffb048', textShadow: '0 0 6px #ff7a22, 0 0 14px #ee4a10' }}>×</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/reframe-neon.png" alt="re:frame" style={{ height: 64, width: 'auto', marginTop: -6, marginBottom: -6 }} />
+      </div>
+      <h3 className="mt-1.5 font-display text-[22px] font-bold leading-tight text-ink">Finish rating nimino</h3>
+      {/* One line on every phone: the size follows the screen width below 390px. */}
+      <p className="mt-0.5 whitespace-nowrap text-[min(16px,4.1vw)] leading-snug text-ink/80">Add a review, upload pics, and tag friends.</p>
+      <div className="mt-2.5 flex justify-center">
+        <Link href={editHref} className={`${btnPrimary} !font-display w-[214px] max-w-full h-[34px] text-[20px] leading-none whitespace-nowrap`}>
+          Start here <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
         </Link>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/reframe-neon.png" alt="re:frame" style={{ height: 50, width: 'auto', marginTop: -6 }} className="flex-shrink-0 self-start" />
     </div>
   )
 }
