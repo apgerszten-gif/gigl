@@ -7,10 +7,14 @@ import { PersonRow, type Person } from '@/components/PeopleList'
 import { LoadingLabel } from '@/components/ui'
 import { createClient } from '@/lib/supabase/client'
 
-// "and 3 others" on a card's "with" line, as a button: opens everyone who
-// went to the show, the person who logged it first and then each person
+// A card's whole "with @mo, @mei and 3 others" line as one button: opens
+// everyone who went, the person who logged it first and then each person
 // they tagged. Read fresh on open, like the likes list.
-export function OthersButton({ loggedShowId, count }: { loggedShowId: string; count: number }) {
+export function WentButton({ loggedShowId, className, children }: {
+  loggedShowId: string
+  className?: string
+  children: React.ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   return (
@@ -18,9 +22,10 @@ export function OthersButton({ loggedShowId, count }: { loggedShowId: string; co
       <button
         type="button"
         onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(true) }}
-        className="font-semibold text-ink underline decoration-ink/30 underline-offset-2"
+        aria-haspopup="dialog"
+        className={className}
       >
-        {count} other{count === 1 ? '' : 's'}
+        {children}
       </button>
       {open && <WentSheet loggedShowId={loggedShowId} onClose={close} />}
     </>
