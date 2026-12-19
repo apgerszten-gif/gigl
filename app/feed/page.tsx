@@ -639,7 +639,7 @@ function FeedInner() {
             </div>
           )}
 
-          <WithLine people={item.tagged ?? []} />
+          <WithLine people={item.tagged ?? []} logId={item.id} />
         </div>
 
         <ReactionBar
