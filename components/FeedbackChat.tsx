@@ -605,9 +605,7 @@ function subscribeChat(listener: () => void): () => void {
 // Signed in only: nothing at all while auth is loading or signed out, and
 // signing out closes an open chat.
 //
-// `hidden` takes only the button away (BottomNav, while the Feed's Log tip
-// is up) and keeps an open chat mounted, so a tip that comes up once the
-// Feed has loaded doesn't close a chat opened before it.
+// `hidden` takes only the button away and keeps an open chat mounted.
 export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
   const { user, loading: authLoading } = useAuth()
   const userId = user?.id ?? null

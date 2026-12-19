@@ -30,9 +30,12 @@ const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?
 ]
 
 interface Props {
-  // First-visit nudge pointing at the Log button (see the feed page).
-  showLogTip?: boolean
-  onDismissLogTip?: () => void
+  // The speech bubble above the Log button, for the intro demo only
+  // (components/IntroDemo.tsx). The app itself shows no first-visit tip: the
+  // first-run tour (lib/firstRun.ts) is the only welcome.
+  logTip?: React.ReactNode
+  logExtras?: React.ReactNode
+  logButtonStyle?: React.CSSProperties
 }
 
 // The persistent dock from DESIGN.md, routed. No Suspense wrapper: nothing
@@ -58,9 +61,7 @@ export default function BottomNav(props: Props) {
 
   // "Talk to Gigl." (components/FeedbackChat.tsx): a chat bubble just above
   // the dock's right end on the four main tabs, never in the log flow, and
-  // only signed in (an answer needs somewhere to go). The button stands
-  // aside while the first-visit Log tip is up, whose card reaches under it
-  // on a narrow phone; a chat already open stays. The spacer lets the end
+  // only signed in (an answer needs somewhere to go). The spacer lets the end
   // of the page scroll clear of the bubble, so it never sits on a page's
   // last line (You's footer links).
   const showFeedback = !loading && !!user && !!active && FEEDBACK_TABS.includes(active)
@@ -69,7 +70,7 @@ export default function BottomNav(props: Props) {
     <>
       {showFeedback && <div aria-hidden="true" className="h-10" />}
       <DockBar active={active} mode="links" profileHref={profileHref} profileBadge={notificationCount} {...props} />
-      {showFeedback && <FeedbackBubble hidden={!!props.showLogTip} />}
+      {showFeedback && <FeedbackBubble />}
     </>
   )
 }
@@ -80,7 +81,7 @@ const FEEDBACK_TABS: DockTab[] = ['feed', 'upcoming', 'rankings', 'profile']
 // (the app), buttons calling onSelect (the style guide), or inert (the intro
 // demo, which sits it inside a mock phone with `contained`).
 export function DockBar({
-  active, mode, onSelect, contained = false, showLogTip, onDismissLogTip, logTip, logExtras, logButtonStyle, profileHref, profileBadge = 0,
+  active, mode, onSelect, contained = false, logTip, logExtras, logButtonStyle, profileHref, profileBadge = 0,
 }: Props & {
   active: DockTab | null
   mode: 'links' | 'buttons' | 'static'
@@ -90,9 +91,6 @@ export function DockBar({
   // New notifications, as a sienna count on You's icon. Hidden at 0.
   profileBadge?: number
   contained?: boolean
-  logTip?: React.ReactNode
-  logExtras?: React.ReactNode
-  logButtonStyle?: React.CSSProperties
 }) {
   const tab = { mode, onSelect }
   const navRef = useRef<HTMLElement>(null)
@@ -129,7 +127,7 @@ export function DockBar({
           if (id === 'log') {
             return (
               <div key={id} data-tour="log" className="relative flex-1 flex flex-col items-center">
-                {logTip ?? (showLogTip && <LogTip onDismiss={onDismissLogTip} />)}
+                {logTip}
                 <Tab {...tab} id={id} href={href} className="flex flex-col items-center gap-1 pt-2.5 pb-1">
                   {/* Sits in the bar like the other tabs, not raised above
                       it, but it is the one lit thing in it: a sienna pill

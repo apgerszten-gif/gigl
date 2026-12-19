@@ -119,7 +119,6 @@ function FeedInner() {
 
   const [globalFeed, setGlobalFeed]       = useState<GlobalLog[]>([])
   const [loading, setLoading]             = useState(true)
-  const [showLogTip, setShowLogTip]       = useState(false)
   const [battleModeUnlocked, setBattleModeUnlocked]   = useState(false)
   const [battleCardDismissed, setBattleCardDismissed] = useState(false)
   // The /admin switch (lib/battleMode.ts): off hides the card for everyone.
@@ -252,9 +251,9 @@ function FeedInner() {
     // Stands in for the per-person queries when nobody is signed in.
     const nothing = Promise.resolve({ data: null, error: null })
 
-    const [{ data: profileRow, error: tipError }, { data: logs }, { data: followRows }] = await Promise.all([
+    const [{ data: profileRow }, { data: logs }, { data: followRows }] = await Promise.all([
       userId
-        ? timeQuery('feed:profiles', supabase.from('profiles').select('username_set, has_seen_log_tip, battle_mode_unlocked, battle_card_dismissed').eq('id', userId).single())
+        ? timeQuery('feed:profiles', supabase.from('profiles').select('username_set, battle_mode_unlocked, battle_card_dismissed').eq('id', userId).single())
         : nothing,
       readLogs(readSort, userId),
       userId
@@ -274,16 +273,6 @@ function FeedInner() {
 
     setFollowingIds(new Set((followRows ?? []).map(r => r.following_id)))
 
-    if (tipError) {
-      console.error('has_seen_log_tip lookup failed:', tipError.message)
-    } else if (profileRow && !profileRow.has_seen_log_tip) {
-      setShowLogTip(true)
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ has_seen_log_tip: true })
-        .eq('id', userId)
-      if (updateError) console.error('has_seen_log_tip update failed:', updateError.message)
-    }
     if (profileRow) {
       setBattleModeUnlocked(!!profileRow.battle_mode_unlocked)
       // Ratchet, never downgrade: AuthProvider hands out a new `user` object
@@ -745,7 +734,7 @@ function FeedInner() {
         })}
       </main>}
 
-      <BottomNav showLogTip={showLogTip} onDismissLogTip={() => setShowLogTip(false)} />
+      <BottomNav />
 
       {sortOpen && <FeedSortSheet sort={sort} onPick={pickSort} onClose={() => setSortOpen(false)} />}
 
