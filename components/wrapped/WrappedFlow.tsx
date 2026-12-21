@@ -514,12 +514,12 @@ export function WrappedFlow({ nearby }: { nearby: Nearby }) {
     return null
   }
 
-  function saveLog(draft: GuestDraft) {
+  function saveLog(draft: GuestDraft, removedReview: boolean) {
     setLogs(prev => ({ ...prev, [draft.artist_id]: draft }))
     setLogging(null)
     recordWrappedStep('logged')
     if (!user) { stashLog(draft); return }
-    queueLog(user.id, draft)
+    queueLog(user.id, draft, removedReview)
     void flushPendingLogs()
   }
 
