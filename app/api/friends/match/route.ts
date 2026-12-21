@@ -22,6 +22,11 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 // keyed on request body would be actively wrong.
 export const fetchCache = 'default-no-store'
 
+// Off until the iOS app, which is where searching contacts will happen. To
+// switch it back on, set this to true, drop the /find-friends redirect in
+// next.config.js and look at the limit below again.
+const CONTACT_MATCHING_ON: boolean = false
+
 // A big enough address book for one check.
 const MAX_HASHES = 1000
 
@@ -99,6 +104,10 @@ async function discoverableProfiles(ids: string[]) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!CONTACT_MATCHING_ON) {
+    return NextResponse.json({ error: 'Finding friends is switched off for now.' }, { status: 503 })
+  }
+
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     console.error('[friends/match] SUPABASE_SERVICE_ROLE_KEY is not set; refusing to run')
     return NextResponse.json({ error: 'Finding friends is not configured yet.' }, { status: 503 })
