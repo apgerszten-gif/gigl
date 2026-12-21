@@ -13,7 +13,7 @@ const Email = () => <a href={SUPPORT_MAILTO} className={linkClass}>{SUPPORT_EMAI
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="Privacy Policy" updated="Last updated: December 8, 2026">
+    <LegalPageShell title="Privacy Policy" updated="Last updated: December 20, 2026">
       <P>This Privacy Policy explains what Gigl (&quot;Gigl,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects when you use the Gigl website and app (the &quot;Service&quot;), how we use it, who we share it with, and the choices you have.</P>
 
       <H2>1. Information You Give Us</H2>
@@ -77,7 +77,7 @@ export default function PrivacyPage() {
         <li>Edit or delete your logs, reviews, photos, and profile photo in the app, and untag yourself from &quot;Tagged in&quot;.</li>
         <li>Block anyone, and report content that breaks our Terms, from the &bull;&bull;&bull; menu beside it.</li>
         <li>Turn off &quot;Near me&quot; in search, or deny location access in your browser or device settings.</li>
-        <li>Turn off review texts under Saved shows on your profile, or reply STOP to one.</li>
+        <li>Reply STOP to a review text to stop getting them.</li>
         <li>Remove a saved show to take it off your public profile.</li>
         <li>Choose not to use Find friends; we never read your contacts unless you pick them.</li>
       </Ul>
