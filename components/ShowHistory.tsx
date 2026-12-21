@@ -11,6 +11,7 @@ import { isVideoUrl } from '@/lib/media'
 import { festivalNameOf } from '@/lib/festivals'
 import { WithLine } from '@/components/TagDisplay'
 import { MediaViewer } from '@/components/MediaViewer'
+import { framingStyle, readFraming } from '@/lib/media'
 import {
   ArtistPhoto, Card, Chip, EmptyState, Label, Place, PullQuote, Segmented, Stars, placeOf,
 } from '@/components/ui'
@@ -313,7 +314,7 @@ function MediaStrip({ urls }: { urls: string[] }) {
               </span>
             </>
           ) : (
-            <img src={url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+            <img src={url} alt="" loading="lazy" decoding="async" className="w-full h-full" style={framingStyle(readFraming(url))} />
           )}
           {more > 0 && i === shown.length - 1 && (
             <span className="absolute inset-0 bg-black/60 flex items-center justify-center font-display text-base font-bold text-white">
