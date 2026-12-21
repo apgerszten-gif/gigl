@@ -49,6 +49,7 @@ export async function fetchSavedShowIds(userId: string): Promise<Set<string>> {
 // (lib/reviewTexts.ts), stored per save with its time. True wherever the
 // line saying so (components/TextReminderNote.tsx) is beside the Save
 // button; the Wrapped flow saves without it, so those shows aren't texted.
+// Saving without it leaves consent already recorded for the show as it is.
 export async function saveShow(userId: string, show: SavableShow, textOptIn: boolean): Promise<void> {
   if (!show.isoDate) throw new Error('A show with no date cannot be saved.')
   const { error } = await createClient().from('saved_shows').upsert({
@@ -60,7 +61,7 @@ export async function saveShow(userId: string, show: SavableShow, textOptIn: boo
     state:          show.state,
     show_date:      show.isoDate,
     image_url:      show.imageUrl ?? null,
-    text_opt_in_at: textOptIn ? new Date().toISOString() : null,
+    ...(textOptIn ? { text_opt_in_at: new Date().toISOString() } : {}),
     dismissed_at:   null,
   }, { onConflict: 'user_id,show_id' })
   if (error) throw new Error(error.message)

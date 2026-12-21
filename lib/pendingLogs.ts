@@ -24,10 +24,15 @@ export interface PendingLogPayload {
   emoji:              string
 }
 
+// What is actually written. A field left out isn't touched by the upsert, so
+// an earlier log for the show keeps what it has; null removes it.
+type Omittable = 'stage' | 'day' | 'venue' | 'show_date' | 'review' | 'tags' | 'photo_url' | 'media_urls'
+export type LogWrite = Omit<PendingLogPayload, Omittable> & Partial<Pick<PendingLogPayload, Omittable>>
+
 interface QueuedLog {
   localId:   string
   createdAt: number
-  payload:   PendingLogPayload
+  payload:   LogWrite
   // Everyone tagged on the log (lib/tags.ts). Kept beside the payload, not
   // in it, because the payload is written to logged_shows as it stands.
   // Missing means leave the log's tags as they are.
@@ -52,18 +57,43 @@ function writeQueue(queue: QueuedLog[]) {
 // localStorage before any network call, so a dropped connection can never
 // lose it. Re-queuing for the same user/artist (e.g. once media finishes
 // uploading a moment later) replaces the earlier entry rather than
-// duplicating it.
-export function enqueuePendingLog(payload: PendingLogPayload, taggedUserIds?: string[]): void {
-  const queue = readQueue().filter(q =>
-    !(q.payload.user_id === payload.user_id && q.payload.artist_id === payload.artist_id)
-  )
-  queue.push({ localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now(), payload, taggedUserIds })
-  writeQueue(queue)
+// duplicating it. Anything the new save leaves out is carried over from the
+// entry it replaces, which may not have synced yet.
+export function enqueuePendingLog(payload: LogWrite, taggedUserIds?: string[]): void {
+  const sameShow = (q: QueuedLog) => q.payload.user_id === payload.user_id && q.payload.artist_id === payload.artist_id
+  const queue = readQueue()
+  const waiting = queue.find(sameShow)
+  writeQueue([...queue.filter(q => !sameShow(q)), {
+    localId:       `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt:     Date.now(),
+    payload:       { ...waiting?.payload, ...payload },
+    taggedUserIds: taggedUserIds ?? waiting?.taggedUserIds,
+  }])
+}
+
+// A log written without sight of the one the account may already hold for
+// this show: a draft from before sign-up, or a quick re-rate in the Wrapped
+// and photo finder sheets. A blank here means nothing was filled in, not
+// "remove it", so blanks are left out (as are photos, which these never
+// carry). Removing is done where the stored log is on screen.
+export function unseenLogWrite(userId: string, draft: GuestDraft): LogWrite {
+  const { stage, day, venue, show_date, review, tags, ...rated } = draft
+  return {
+    ...rated,
+    ...(stage     ? { stage }     : {}),
+    ...(day       ? { day }       : {}),
+    ...(venue     ? { venue }     : {}),
+    ...(show_date ? { show_date } : {}),
+    ...(review    ? { review }    : {}),
+    ...(tags?.length ? { tags }   : {}),
+    user_id: userId,
+    emoji:   deriveLegacyEmoji(computeShowScore(draft.performance_rating, draft.venue_rating)),
+  }
 }
 
 // Lets the log-show screen prefill from a not-yet-synced local rating if
 // the user re-opens the same artist before the background sync completes.
-export function getPendingLogForArtist(userId: string, artistId: string): PendingLogPayload | null {
+export function getPendingLogForArtist(userId: string, artistId: string): LogWrite | null {
   return readQueue().find(q => q.payload.user_id === userId && q.payload.artist_id === artistId)?.payload ?? null
 }
 
@@ -209,13 +239,7 @@ export function queueGuestDraft(userId: string): boolean {
   }
   if (!draft?.artist_id || !draft.performance_rating || !draft.venue_rating) return false
 
-  enqueuePendingLog({
-    ...draft,
-    user_id:    userId,
-    photo_url:  null,
-    media_urls: null,
-    emoji:      deriveLegacyEmoji(computeShowScore(draft.performance_rating, draft.venue_rating)),
-  })
+  enqueuePendingLog(unseenLogWrite(userId, draft))
   clearGuestDraft()
   return true
 }
