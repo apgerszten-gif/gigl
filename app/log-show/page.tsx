@@ -22,7 +22,7 @@ import { Sheet } from '@/components/Sheet'
 import { NotesWithMentions, WentWithField, usePeopleGraph } from '@/components/TagPeople'
 import { mentionedUsernames, unmention, type TaggedPerson } from '@/lib/tags'
 import {
-  enqueuePendingLog, getPendingLogForArtist, getPendingTagsForArtist, flushPendingLogs,
+  enqueuePendingLog, getPendingLogForArtist, getPendingTagsForArtist, flushPendingLogs, unseenLogWrite, type LogWrite,
   saveGuestDraft, getGuestDraftForArtist, clearGuestDraft, type GuestDraft,
 } from '@/lib/pendingLogs'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
@@ -135,6 +135,10 @@ function LogShowInner() {
 
   const [loadingExisting, setLoadingExisting] = useState(true)
   const [existingId, setExistingId]           = useState<string | null>(null)
+  // Whose stored log this form has loaded. Until it matches who is saving
+  // (signed out a moment ago, or the load failed), a blank field here must
+  // not overwrite what they have.
+  const [loadedFor, setLoadedFor]             = useState<string | null>(null)
   // Deleting a log you already saved: tap once to ask, tap again to do it.
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting]                 = useState(false)
@@ -243,11 +247,12 @@ function LogShowInner() {
 
   // Ratings, review and tags from a log that hasn't reached the server yet:
   // a queued save, or a draft written before signing up.
-  function applyDraft(draft: GuestDraft | null) {
+  function applyDraft(draft: Pick<LogWrite, 'performance_rating' | 'venue_rating' | 'review' | 'tags'> | null) {
     if (!draft) return
     setPerformance(draft.performance_rating)
     setVenue(draft.venue_rating)
-    setThoughts(draft.review ?? '')
+    // Undefined: that save doesn't touch the review, so the stored one shows.
+    if (draft.review !== undefined) setThoughts(draft.review ?? '')
     if (draft.tags && draft.tags.length > 0) setExistingTags(draft.tags)
   }
 
@@ -283,7 +288,7 @@ function LogShowInner() {
 
     async function load(userId: string) {
       const loadStart = Date.now()
-      const { data } = await timeQuery('log-show:logged_shows', supabase
+      const { data, error: loadError } = await timeQuery('log-show:logged_shows', supabase
         .from('logged_shows')
         .select('id, stage, day, venue, show_date, performance_rating, venue_rating, review, tags, photo_url, media_urls')
         .eq('user_id', userId)
@@ -317,9 +322,11 @@ function LogShowInner() {
       }
       // Newer still: a draft written while signed out that never got posted
       // (they signed in some other way, or the page reloaded mid sign-up).
+      // It never saw the stored log, so a review it lacks isn't a removal.
       const guest = getGuestDraftForArtist(artistId)
-      applyDraft(guest)
+      applyDraft(guest && { ...guest, review: guest.review || undefined })
       keepTappedStars()
+      if (!loadError) setLoadedFor(userId)
 
       setLoadingExisting(false)
       timeMark('log-show:prefill total', loadStart)
@@ -327,7 +334,7 @@ function LogShowInner() {
       // Who's tagged: a queued save's list if there is one, since it's newer,
       // or else the log's own tags. Loaded after the screen is up; until it
       // arrives, saving leaves the tags as they are.
-      const review = guest ? guest.review : pending ? pending.review : data?.review
+      const review = guest?.review || (pending?.review !== undefined ? pending.review : data?.review)
       let tagIds = getPendingTagsForArtist(userId, artistId)
       if (!tagIds && data) {
         setTagsReady(false)
@@ -512,14 +519,15 @@ function LogShowInner() {
     // connection — everything below is best-effort.
     // Media already on the log stays; new photos and video join it in
     // uploadMedia below. Save waited for their uploads, so that's at once.
+    const seen = loadedFor === userId
+    const writeWith = (urls: string[]): LogWrite => ({
+      ...(seen ? { ...draft, user_id: userId, emoji: deriveLegacyEmoji(score) } : unseenLogWrite(userId, draft)),
+      ...(seen || urls.length > 0 ? { photo_url: urls[0] ?? null, media_urls: urls.length > 0 ? urls : null } : {}),
+    })
+    // Likewise nobody tagged here doesn't mean nobody was.
+    const tagsToWrite = () => (!seen && tagIds?.length === 0 ? undefined : tagIds)
     const keptMedia = media.filter(m => !m.file).map(m => framed(m.url, m))
-    enqueuePendingLog({
-      ...draft,
-      user_id:    userId,
-      photo_url:  keptMedia[0] ?? null,
-      media_urls: keptMedia.length > 0 ? keptMedia : null,
-      emoji:      deriveLegacyEmoji(score),
-    }, tagIds)
+    enqueuePendingLog(writeWith(keptMedia), tagsToWrite())
     // Safely queued under a real account now, so a signed-out draft of it
     // has nothing left to do.
     clearGuestDraft()
@@ -579,13 +587,7 @@ function LogShowInner() {
           mediaUrls.push(framed(item.url, item))
         }
       }
-      enqueuePendingLog({
-        ...draft,
-        user_id:    userId,
-        photo_url:  mediaUrls[0] ?? null,
-        media_urls: mediaUrls.length > 0 ? mediaUrls : null,
-        emoji:      deriveLegacyEmoji(score),
-      }, tagIds)
+      enqueuePendingLog(writeWith(mediaUrls), tagsToWrite())
 
       if (failed.length > 0) {
         const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
