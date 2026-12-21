@@ -74,7 +74,7 @@ The switch and report are in the database that local dev and previews share with
 
 A STOP reply is learned on the next send: Prelude answers `unsubscribed`, and the job sets `review_texts_off_at`.
 
-There is no in-app switch, so turning texts back on means clearing that column by hand (and checking Prelude's own opt-out list). The privacy page, the comment in `TextReminderNote.tsx` and the schema comment still mention a switch on You; it was removed.
+There is no in-app switch, so turning texts back on means clearing that column by hand (and checking Prelude's own opt-out list). The comment in `TextReminderNote.tsx` and the schema comment still mention a switch on You; it was removed.
 
 ### Switching texts on
 
@@ -132,5 +132,5 @@ The link preview for `/nimino` is set in `app/nimino/layout.tsx`, since the page
 ## Other texting
 
 - **Sign-in codes:** `components/PhoneCodeForm.tsx` calls Supabase phone auth. Supabase's Send SMS hook, set in its dashboard, delivers through Prelude. The form takes US and Canadian numbers only. `/admin` shows how many of today's new numbers entered their code. If codes stop arriving, it can switch sign-up to email; accounts made that way have no number, so get no review texts.
-- **SMS show scoring (Twilio):** removed. Don't build on what is left of it.
+- **SMS show scoring (Twilio):** removed, and nothing imports `lib/twilio.ts` now. Don't build on what is left of it.
 - **"Text this show", "Text your take" and invites** send nothing from Gigl; they hand a link to the person's own phone.

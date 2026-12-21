@@ -289,4 +289,4 @@ Shapes are the same in both: Fraunces headlines, Instrument Sans body, Alfa Slab
 - **Photos:** artist photos go to `ArtistPhoto` from `useArtistImages` (client) or `getArtistImages` (server), profile photos to `PersonPhoto` from `profiles.avatar_url`. Anything without one shows the placeholder. "Where the photos come from" in `DESIGN.md` explains the sources.
 - Features marked *(mockup)* in `DESIGN.md` (some filter chips, the gig map, streaks, goals, milestone callouts) exist only in the style guide. Don't build them without asking.
 - Highlight tags are off the log screen, but a log keeps the ones it has: they show on Feed cards and can be edited from You.
-- **Festival theming is not carried forward.** Ignore festival-specific screens and themes when designing. No live screen uses `lib/theme.ts`.
+- **Festival theming is not carried forward.** Ignore festival-specific screens and themes when designing. No screen uses `lib/theme.ts`: `FestivalThemeProvider` in `app/layout.tsx` is the only thing left touching those themes.
