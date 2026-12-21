@@ -299,11 +299,11 @@ export function PhotoFinder() {
     return null
   }
 
-  function saveLog(draft: GuestDraft) {
+  function saveLog(draft: GuestDraft, removedReview: boolean) {
     setLogs(prev => ({ ...prev, [draft.artist_id]: draft }))
     setLogging(null)
     if (!user) { stashLog(draft); return }
-    queueLog(user.id, draft)
+    queueLog(user.id, draft, removedReview)
     void flushPendingLogs()
   }
 
