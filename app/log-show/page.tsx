@@ -29,6 +29,8 @@ import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { deleteLog } from '@/lib/deleteLog'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { uploadShowMedia, type MediaResult, type MediaStage } from '@/lib/mediaUpload'
+import { PhotoFramer } from '@/components/PhotoFramer'
+import { CENTRED, framingStyle, readFraming, withFraming, type Framing } from '@/lib/media'
 
 const MAX_VIDEOS = 1
 const MAX_PHOTOS = 2
@@ -63,6 +65,8 @@ interface MediaItem {
   // account), and Save waits until it's done or has failed.
   stage?:   MediaStage | 'done' | 'failed'
   upload?:  Promise<MediaResult>
+  // How a photo is framed on its card (lib/media.ts), once someone has chosen.
+  framing?: Framing
 }
 
 // Title bar for the log flow: no profile photo, just a way out.
@@ -153,6 +157,8 @@ function LogShowInner() {
 
   const [media, setMedia] = useState<MediaItem[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Photos waiting to be framed, by their url on this screen.
+  const [toFrame, setToFrame] = useState<string[]>([])
 
   // Who you went with (lib/tags.ts). @mentions in the review are tags for as
   // long as the @ stays in the text; `wentWith` is everyone tagged from the
@@ -306,6 +312,9 @@ function LogShowInner() {
       // intent.
       const pending = getPendingLogForArtist(userId, artistId)
       applyDraft(pending)
+      if (pending?.media_urls?.length) {
+        setMedia(pending.media_urls.map(url => ({ url, isVideo: isVideoUrl(url) })))
+      }
       // Newer still: a draft written while signed out that never got posted
       // (they signed in some other way, or the page reloaded mid sign-up).
       const guest = getGuestDraftForArtist(artistId)
@@ -338,7 +347,10 @@ function LogShowInner() {
       setTagsReady(true)
     }
     load(user.id)
-  }, [artistId, authLoading, user, router])
+    // By id, not the user object: every token refresh hands over a new one,
+    // and reloading then would undo what's being edited on this screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artistId, authLoading, user?.id, router])
 
   async function handleMediaSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files
@@ -380,6 +392,11 @@ function LogShowInner() {
       items.push(user ? startUpload(item, user.id) : item)
     }
     setMedia(prev => [...prev, ...items])
+    // Each new photo asks which part to show, one after the other. So does a
+    // photo framed while it stood alone: a second attachment changes its shape.
+    const reshaped = items.length > 0 && media.length === 1 && !media[0].isVideo
+      && (media[0].framing || readFraming(media[0].url) !== CENTRED)
+    setToFrame(prev => [...prev, ...(reshaped ? [media[0].url] : []), ...items.filter(m => !m.isVideo).map(m => m.url)])
     e.target.value = ''
   }
 
@@ -396,12 +413,18 @@ function LogShowInner() {
     return { ...item, stage: item.isVideo ? 'preparing' : 'uploading', upload }
   }
 
+  // The photo in the framing sheet, and the shape its card will have.
+  const framingItem = media.find(m => m.url === toFrame[0])
+  const cardAspect = media.length > 1 ? 8 / 5 : 2 / 1
+  const framed = (url: string, item: MediaItem) => (item.framing ? withFraming(url, item.framing) : url)
+
   function removeMedia(index: number) {
     // A file already on its way up that nobody wants any more: remove it
     // from storage when it lands, so it isn't left behind.
     void media[index]?.upload?.then(result => {
       if ('path' in result) void supabase.storage.from('show-photos').remove([result.path])
     })
+    setToFrame(prev => prev.filter(url => url !== media[index]?.url))
     setMedia(prev => prev.filter((_, i) => i !== index))
   }
 
@@ -410,7 +433,7 @@ function LogShowInner() {
   // Which tour step this screen is on, if any. A log being edited isn't a
   // first show, so it gets none.
   let tourStep: TourStep | null = null
-  if (tour.active && !existingId && !loadingExisting && !saving && !logged && !celebration) {
+  if (tour.active && !existingId && !loadingExisting && !saving && !logged && !celebration && !framingItem) {
     if (signUpOpen) tourStep = 'signup'
     else if (performance === 0) tourStep = 'perf'
     else if (venue === 0) tourStep = 'venue'
@@ -436,10 +459,10 @@ function LogShowInner() {
   // that follows the sign-up sheet waits for them here.
   const [saveWhenReady, setSaveWhenReady] = useState<string | null>(null)
   useEffect(() => {
-    if (!saveWhenReady || mediaBusy) return
+    if (!saveWhenReady || mediaBusy || framingItem) return
     setSaveWhenReady(null)
     void save(saveWhenReady)
-  }, [saveWhenReady, mediaBusy])
+  }, [saveWhenReady, mediaBusy, framingItem])
   const mediaVideoCount = media.filter(m => m.isVideo).length
   const mediaPhotoCount = media.filter(m => !m.isVideo).length
   const mediaFull = mediaVideoCount >= MAX_VIDEOS && mediaPhotoCount >= MAX_PHOTOS
@@ -489,7 +512,7 @@ function LogShowInner() {
     // connection — everything below is best-effort.
     // Media already on the log stays; new photos and video join it in
     // uploadMedia below. Save waited for their uploads, so that's at once.
-    const keptMedia = media.filter(m => !m.file).map(m => m.url)
+    const keptMedia = media.filter(m => !m.file).map(m => framed(m.url, m))
     enqueuePendingLog({
       ...draft,
       user_id:    userId,
@@ -546,14 +569,14 @@ function LogShowInner() {
           // file that somehow never started.
           const result = await (item.upload ?? uploadShowMedia(supabase, userId, artistId, item.file, item.isVideo))
           if ('url' in result) {
-            mediaUrls.push(result.url)
+            mediaUrls.push(framed(result.url, item))
           } else {
             console.error('log-show: media upload failed:', result.error)
             failureReason = result.error
             failed.push(item)
           }
         } else {
-          mediaUrls.push(item.url)
+          mediaUrls.push(framed(item.url, item))
         }
       }
       enqueuePendingLog({
@@ -713,7 +736,16 @@ function LogShowInner() {
                     )}
                   </div>
                 ) : (
-                  <img src={item.url} alt="" className="block w-16 h-16 rounded-card border-1.5 border-ink object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setToFrame([item.url])}
+                    aria-label="Choose what shows in the feed"
+                    className="relative block h-16 rounded-card border-1.5 border-ink overflow-hidden"
+                    style={{ aspectRatio: String(cardAspect) }}
+                  >
+                    <img src={item.url} alt="" className="block w-full h-full" style={framingStyle(item.framing ?? readFraming(item.url))} />
+                    <span className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center font-mono text-[9px] font-bold uppercase tracking-label text-white">Adjust</span>
+                  </button>
                 )}
                 <button
                   type="button"
@@ -747,6 +779,20 @@ function LogShowInner() {
             Add up to {MAX_PHOTOS} photos and {MAX_VIDEOS} video. Videos can be {MAX_VIDEO_SECONDS} seconds at most.
           </p>
         </section>
+
+        {framingItem && (
+          <PhotoFramer
+            key={framingItem.url}
+            src={framingItem.url}
+            initial={framingItem.framing ?? readFraming(framingItem.url)}
+            aspect={cardAspect}
+            onDone={framing => {
+              setMedia(prev => prev.map(m => (m.url === framingItem.url ? { ...m, framing } : m)))
+              setToFrame(prev => prev.slice(1))
+            }}
+            onClose={() => setToFrame(prev => prev.slice(1))}
+          />
+        )}
 
         <div data-tour="went"><WentWithField tagged={tagged} graph={graph} onAdd={addWentWith} onRemove={untag} /></div>
 
