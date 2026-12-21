@@ -18,7 +18,7 @@ export default function PrivacyPage() {
 
       <H2>1. Information You Give Us</H2>
       <Ul>
-        <li><strong>Your account.</strong> Your phone number, which you sign in with using a code we text you. Accounts made before phone sign-up use an email address and password instead. Your username, display name, and profile photo if you add one.</li>
+        <li><strong>Your account.</strong> How you sign in: your phone number, with a code we text you; your Google account; or an email address and password. Also your username, display name, and profile photo if you add one. With email or Google, the part of your address before the @ starts out as your username and display name, which are public until you change them.</li>
         <li><strong>What you post.</strong> The shows you log; your performance, venue, and crowd ratings; reviews and highlight tags; photos and videos; your Battle Mode picks; comments, likes, and reactions; the people and the artists and venues you follow; the people you tag as having gone with you; and the artists you keep from Gigl Wrapped.</li>
         <li><strong>Shows you save.</strong> Upcoming shows you save, so we can remind you to review them. Saving a show with a phone account also records that you agreed to a text asking you to review it the morning after.</li>
         <li><strong>Shows you add.</strong> Details of shows you submit to Gigl&apos;s search.</li>
@@ -62,9 +62,9 @@ export default function PrivacyPage() {
         <li><strong>Supabase</strong>: stores accounts, posts, photos, and videos, and handles sign-in.</li>
         <li><strong>Vercel</strong>: hosts the Service.</li>
         <li><strong>Prelude</strong>: sends sign-in codes and review texts by text message, and so receives your phone number and the name of the show it&apos;s texting you about.</li>
-        <li><strong>Twilio</strong>: handles Gigl&apos;s other text-message features, such as rating a show by text, and receives your phone number and the messages you send it.</li>
         <li><strong>Anthropic</strong>: reads the artist and song names off the Spotify Wrapped or Apple Music Replay screenshots you add in Gigl Wrapped, and so receives those screenshots. We don&apos;t store them.</li>
       </Ul>
+      <P>If you choose Continue with Google, Google signs you in and shares your name, email address, and a link to your profile picture with us, under Google&apos;s own privacy policy.</P>
       <P>Show listings come from Ticketmaster, setlist.fm, and venues&apos; own websites, and Gigl Wrapped looks up song credits with MusicBrainz and Deezer. Our servers send them search terms such as artist, venue, and song names, cities, and dates, never your personal information. Artist photos load directly from Ticketmaster&apos;s image servers, which, like any site you load an image from, see your device&apos;s IP address.</P>
       <P>We may also disclose information when the law requires it, to protect someone&apos;s safety, or as part of a merger, acquisition, or sale of Gigl.</P>
 
