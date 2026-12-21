@@ -24,7 +24,7 @@ This document is the source of truth. Every screen is built from the shared piec
   - **Courier Prime** (`font-mono`) for labels, the marker tabs and the tape dates, always bold and uppercase.
 - **Shape**: 12px corners on cards and inputs (`rounded-card`), 10px on artist photos, and pills (`rounded-full`) for every button, chip and toggle. Buttons and chips are in sentence case; only Courier labels are uppercase.
 - **Texture**: A fixed film-grain overlay on the whole page (`body::after`, `/grain.svg`, click-through). Halftone dots fill missing artist photos.
-- **Photos**: Artists and people are shown with photos. Artist photos are square with 10px corners and no border; profile photos are round. When there's no photo, artists get a halftone tile with a mic icon and people get their initial. Show dates are stuck onto an artist photo's lower-left corner as a tilted strip of tan tape with torn ends.
+- **Photos**: Artists and people are shown with photos. Artist photos are square with 10px corners and no border; profile photos are round. When there's no photo, artists get a halftone tile with a mic icon and people get their initial. Show dates are stuck onto an artist photo's lower-left corner as a tilted strip of tan tape with torn ends. A review photo is framed by whoever posts it (`PhotoFramer`: drag, pinch or slide, in the Feed card's own shape, 2:1 alone and 8:5 in a row). The file is never cut: the position and zoom ride on its URL as `?pos=x-y-zoom`, and every box that crops a photo applies it (`framingStyle` in `lib/media.ts`). Full screen shows the whole picture.
 - **Places**: A venue and city sit on one quiet line behind a small dusty-rose map pin, in sentence case, not in uppercase labels.
 
 ---

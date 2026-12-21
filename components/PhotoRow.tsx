@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import Image from 'next/image'
 import { Play } from 'lucide-react'
 import { MediaViewer } from '@/components/MediaViewer'
-import { isVideoUrl } from '@/lib/media'
+import { framingStyle, isVideoUrl, readFraming } from '@/lib/media'
 
 // A row of a show's photos and videos side by side (the show page's), each
 // opening them all full screen in MediaViewer, the same as a MediaGrid on the
@@ -34,7 +34,7 @@ export function PhotoRow({ urls }: { urls: string[] }) {
                 </span>
               </>
             ) : (
-              <Image src={url} alt="" fill sizes="140px" className="object-cover" />
+              <Image src={url} alt="" fill sizes={`${Math.round(140 * readFraming(url).zoom)}px`} style={framingStyle(readFraming(url))} />
             )}
           </button>
         )

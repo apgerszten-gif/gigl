@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation'
 import { Camera, Check, ImagePlus, Loader2, Pencil, Share2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { showScore } from '@/lib/rating'
-import { resolveMediaUrls } from '@/lib/media'
+import { CENTRED, framingStyle, readFraming, resolveMediaUrls, withFraming, type Framing } from '@/lib/media'
+import { PhotoFramer } from '@/components/PhotoFramer'
+import { waitForPendingFlush } from '@/lib/pendingLogs'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
@@ -56,6 +58,11 @@ function getVideoDuration(file: File): Promise<number> {
 function isVideoUrl(url: string): boolean {
   const ext = url.split('?')[0].split('.').pop()?.toLowerCase()
   return ['mp4', 'mov', 'webm', 'm4v', 'avi'].includes(ext ?? '')
+}
+
+// Some phones hand over a video with no type, so the name counts too.
+function isVideoFile(file: File): boolean {
+  return file.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(file.name)
 }
 
 function resolvePhotoUrl(url: string | null): string | null {
@@ -117,6 +124,13 @@ export default function ProfilePage() {
   const [editSaving, setEditSaving]         = useState(false)
   const [editPhotoFile, setEditPhotoFile]   = useState<File | null>(null)
   const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null)
+  // How that photo is framed on its card, and whether the sheet for it is up.
+  const [editFraming, setEditFraming]       = useState<Framing>(CENTRED)
+  const [adjusting, setAdjusting]           = useState(false)
+  // The stored URL the editor opened with. What's on screen can be older than
+  // what's saved (it paints from a cache), so Save writes media only for what
+  // was changed here.
+  const [editOpened, setEditOpened]         = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [deletingShow, setDeletingShow]       = useState(false)
   const [battleMap, setBattleMap] = useState<Record<string, { wins: number; losses: number }>>({})
@@ -267,9 +281,17 @@ export default function ProfilePage() {
     setEditReview(show.review || '')
     setEditTags(show.tags || [])
     setEditPhotoFile(null)
-    setEditPhotoPreview(resolvePhotoUrl(show.photo_url))
+    const opened = resolveMediaUrls(show)[0] ?? null
+    setEditOpened(opened)
+    setEditPhotoPreview(resolvePhotoUrl(opened))
+    setEditFraming(readFraming(opened ?? ''))
+    setAdjusting(false)
     setConfirmDeleteId(null)
   }
+
+  // The shape the photo takes on its Feed card (MediaGrid): a new file
+  // replaces everything, so it stands alone.
+  const cardAspect = (show: Show) => (!editPhotoFile && resolveMediaUrls(show).length > 1 ? 8 / 5 : 2 / 1)
 
   async function saveEdit(showId: string, artistId: string) {
     setEditSaving(true)
@@ -285,13 +307,13 @@ export default function ProfilePage() {
           .from('show-photos').upload(path, editPhotoFile, { upsert: true })
         if (!uploadError) {
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
-          photoUrl = urlData.publicUrl
+          photoUrl = isVideoFile(editPhotoFile) ? urlData.publicUrl : withFraming(urlData.publicUrl, editFraming)
         } else {
           console.error('profile: photo upload failed:', uploadError.message)
           alert("Your changes are saved, but the photo didn't upload. Check your connection and try again; very large files (over 50 MB) can't be uploaded.")
         }
       }
-    } else if (editPhotoPreview === null) {
+    } else if (editPhotoPreview === null && editOpened) {
       photoUrl = null
     }
 
@@ -302,13 +324,27 @@ export default function ProfilePage() {
       // one item happens on the full log screen instead.
       update.photo_url  = photoUrl
       update.media_urls = photoUrl ? [photoUrl] : null
+    } else if (!editPhotoFile && editOpened && !isVideoUrl(editOpened)
+      && withFraming(editOpened, editFraming) !== withFraming(editOpened, readFraming(editOpened))) {
+      // Only the framing changed. This editor shows the first item alone, so
+      // read the log as it is now and change that one URL: writing back the
+      // list on screen could drop something added since it was loaded.
+      await waitForPendingFlush()
+      const { data: row } = await supabase.from('logged_shows').select('photo_url, media_urls').eq('id', showId).maybeSingle()
+      const [first, ...rest] = row ? resolveMediaUrls(row) : []
+      if (first && withFraming(first, CENTRED) === withFraming(editOpened, CENTRED)) {
+        update.photo_url  = withFraming(first, editFraming)
+        update.media_urls = [update.photo_url, ...rest]
+      } else {
+        alert("Your changes are saved, but the photo's new framing wasn't. Reload and try again.")
+      }
     }
 
     const { error } = await supabase.from('logged_shows').update(update).eq('id', showId)
     if (!error) {
       setShows(prev => prev.map(s =>
         s.id === showId
-          ? { ...s, review, tags, ...(photoUrl !== undefined ? { photo_url: photoUrl as string | null, media_urls: photoUrl ? [photoUrl] : null } : {}) }
+          ? { ...s, ...(update as Partial<Show>), review, tags }
           : s
       ))
       setEditingId(null)
@@ -636,7 +672,7 @@ export default function ProfilePage() {
                           onChange={async e => {
                             const file = e.target.files?.[0]
                             if (!file) return
-                            if (file.type.startsWith('video/')) {
+                            if (isVideoFile(file)) {
                               const dur = await getVideoDuration(file)
                               if (dur > 30) { alert('Video must be 30 seconds or less.'); e.target.value = ''; return }
                             }
@@ -644,16 +680,26 @@ export default function ProfilePage() {
                             if (file.size > 50 * 1024 * 1024) { alert('That file is too large to upload. Try a shorter clip, or film in 1080p rather than 4K.'); e.target.value = ''; return }
                             setEditPhotoFile(file)
                             setEditPhotoPreview(URL.createObjectURL(file))
+                            setEditFraming(CENTRED)
+                            setAdjusting(!isVideoFile(file))
+                            e.target.value = ''
                           }}
                         />
                         {editPhotoPreview ? (
                           <div className="relative rounded-card border-1.5 border-ink overflow-hidden">
-                            {(editPhotoFile?.type.startsWith('video/') || isVideoUrl(editPhotoPreview)) ? (
+                            {((editPhotoFile && isVideoFile(editPhotoFile)) || isVideoUrl(editPhotoPreview)) ? (
                               <VideoPlayer src={editPhotoPreview} style={{ maxHeight: 180, objectFit: 'cover' }} />
                             ) : (
-                              <img src={editPhotoPreview} alt="" className="block w-full max-h-[180px] object-cover" />
+                              <div className="overflow-hidden" style={{ aspectRatio: String(cardAspect(show)) }}>
+                                <img src={editPhotoPreview} alt="" className="block w-full h-full" style={framingStyle(editFraming)} />
+                              </div>
                             )}
                             <div className="absolute top-2 right-2 flex gap-1.5">
+                              {!((editPhotoFile && isVideoFile(editPhotoFile)) || isVideoUrl(editPhotoPreview)) && (
+                                <button type="button" onClick={() => setAdjusting(true)} className="rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white">
+                                  Adjust
+                                </button>
+                              )}
                               <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white">
                                 Replace
                               </button>
@@ -673,6 +719,15 @@ export default function ProfilePage() {
                           >
                             <ImagePlus className="w-4 h-4" strokeWidth={1.75} /> Add a photo / video
                           </button>
+                        )}
+                        {adjusting && editPhotoPreview && (
+                          <PhotoFramer
+                            src={editPhotoPreview}
+                            initial={editFraming}
+                            aspect={cardAspect(show)}
+                            onDone={framing => { setEditFraming(framing); setAdjusting(false) }}
+                            onClose={() => setAdjusting(false)}
+                          />
                         )}
                         <p className="text-[11px] leading-snug text-ink-faint">
                           One photo or video per edit. Videos can be 30 seconds at most.

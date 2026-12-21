@@ -537,7 +537,7 @@ function FeedInner() {
         {finishNimino && <FinishNiminoPrompt editHref={editHref} />}
         {mediaUrls.length > 0 && (
           <div className="border-b-1.5 border-ink">
-            <MediaGrid urls={mediaUrls} maxHeight={large ? '52dvh' : 170} wide={large} />
+            <MediaGrid framed={!large} urls={mediaUrls} maxHeight={large ? '52dvh' : 170} wide={large} />
           </div>
         )}
 
