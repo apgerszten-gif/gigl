@@ -13,17 +13,89 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 //
 // Nothing is persisted either way. This is a lookup, not an import: no
 // "contacts" table, no social graph built from people who never signed up.
+//
+// The numbers are the ones phone sign-up confirmed, which live on the auth
+// users and nowhere else. They are read through public.admin_users() (end of
+// supabase-schema.sql; service role only).
 
 // supabase-js reads land in Next's Data Cache without this, which for a route
 // keyed on request body would be actively wrong.
 export const fetchCache = 'default-no-store'
 
-// A big enough address book, and small enough that this can't be used to walk
-// the phone-number space looking for accounts.
+// A big enough address book for one check.
 const MAX_HASHES = 1000
+
+// Per person, in this instance's memory, so the route can't be looped to walk
+// the phone-number space looking for accounts. Instances come and go, so this
+// is a speed bump against a script, not an exact quota.
+const CHECKS_PER_WINDOW = 10
+const WINDOW_MS = 10 * 60 * 1000
+const recentChecks = new Map<string, number[]>()
+
+function allowCheck(userId: string): boolean {
+  const now = Date.now()
+  const times = (recentChecks.get(userId) ?? []).filter(t => now - t < WINDOW_MS)
+  const allowed = times.length < CHECKS_PER_WINDOW
+  if (allowed) times.push(now)
+  recentChecks.set(userId, times)
+  return allowed
+}
+
+// Rows per read of the account list, and ids per profile read (they go in the
+// URL).
+const USERS_PAGE = 1000
+const IDS_PAGE = 100
 
 function sha256Hex(input: string): string {
   return createHash('sha256').update(input).digest('hex')
+}
+
+// The accounts whose confirmed number hashes to one of `wanted`. Hashed here
+// on each request rather than stored: at this size the cost is nothing, but
+// past a few thousand accounts this wants an indexed hash instead of a scan.
+async function accountsMatching(wanted: Set<string>): Promise<string[]> {
+  const ids: string[] = []
+  for (let from = 0; ; from += USERS_PAGE) {
+    const { data, error } = await supabaseAdmin().rpc('admin_users').range(from, from + USERS_PAGE - 1)
+    if (error) throw new Error(error.message)
+
+    const users = (data ?? []) as { id: string; phone: string | null; phone_confirmed_at: string | null }[]
+    for (const u of users) {
+      // Auth stores the number without its "+"; the phone hashes it with one.
+      if (u.phone && u.phone_confirmed_at && wanted.has(sha256Hex(`+${u.phone}`))) ids.push(u.id)
+    }
+    if (users.length < USERS_PAGE) return ids
+  }
+}
+
+// Everyone the viewer has blocked, or been blocked by.
+async function blockedWith(userId: string): Promise<Set<string>> {
+  const { data, error } = await supabaseAdmin()
+    .from('blocks')
+    .select('blocker_id, blocked_id')
+    .or(`blocker_id.eq.${userId},blocked_id.eq.${userId}`)
+  if (error) throw new Error(error.message)
+  return new Set((data ?? []).map(b => (b.blocker_id === userId ? b.blocked_id : b.blocker_id)))
+}
+
+// The profiles to show for those accounts: an account with no profile is
+// dropped, and so is anyone who has left contact matching.
+async function discoverableProfiles(ids: string[]) {
+  const profiles: { id: string; username: string | null; display_name: string | null; avatar_url: string | null }[] = []
+  for (let i = 0; i < ids.length; i += IDS_PAGE) {
+    const read = () => supabaseAdmin()
+      .from('profiles')
+      .select('id, username, display_name, avatar_url')
+      .in('id', ids.slice(i, i + IDS_PAGE))
+
+    let { data, error } = await read().eq('discoverable_by_phone', true)
+    // 42703: the column isn't there yet (it's added by hand, end of
+    // supabase-schema.sql), so nobody can have left.
+    if (error?.code === '42703') ({ data, error } = await read())
+    if (error) throw new Error(error.message)
+    profiles.push(...(data ?? []))
+  }
+  return profiles
 }
 
 export async function POST(req: NextRequest) {
@@ -53,28 +125,13 @@ export async function POST(req: NextRequest) {
   )
   if (wanted.size === 0) return NextResponse.json({ matches: [] })
 
+  if (!allowCheck(userId)) {
+    return NextResponse.json({ error: "That's a lot of checks. Try again in a few minutes." }, { status: 429 })
+  }
+
   try {
-    // Only people who verified a phone AND left themselves discoverable. The
-    // number was originally collected for SMS show scoring, so being findable
-    // by it is a separate thing to be able to say no to - see
-    // profiles.discoverable_by_phone.
-    const { data, error } = await supabaseAdmin()
-      .from('profiles')
-      .select('id, username, display_name, avatar_url, phone_number')
-      .eq('phone_verified', true)
-      .eq('discoverable_by_phone', true)
-      .not('phone_number', 'is', null)
-      .neq('id', userId)
-
-    if (error) throw new Error(error.message)
-
-    // Hashed here rather than stored as a column: it keeps the raw number as
-    // the single source of truth, and at this size the cost is nothing. If
-    // the user table ever grows past a few thousand this wants a phone_hash
-    // column with an index instead of a full scan per request.
-    const matches = (data ?? [])
-      .filter(row => row.phone_number && wanted.has(sha256Hex(row.phone_number)))
-      .map(({ id, username, display_name, avatar_url }) => ({ id, username, display_name, avatar_url }))
+    const [ids, blocked] = await Promise.all([accountsMatching(wanted), blockedWith(userId)])
+    const matches = await discoverableProfiles(ids.filter(id => id !== userId && !blocked.has(id)))
 
     // Who the viewer already follows, so the list can render the right state
     // rather than flashing "Follow" on people they follow already.

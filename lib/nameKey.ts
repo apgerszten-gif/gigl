@@ -25,10 +25,6 @@ export function nameKey(name: string): string {
 }
 
 // Levenshtein distance, for "did you mean" prompts on the add-a-show form.
-//
-// lib/smsMatching.ts has its own copy. That one is part of matching an SMS
-// reply against a festival lineup and carries the thresholds that job needs;
-// this one is just the distance.
 export function editDistance(a: string, b: string): number {
   const dp: number[][] = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
   for (let i = 0; i <= a.length; i++) dp[i][0] = i

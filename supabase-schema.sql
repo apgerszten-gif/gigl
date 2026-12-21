@@ -1576,3 +1576,12 @@ drop policy if exists "comment_likes_delete" on public.comment_likes;
 create policy "comment_likes_read" on public.comment_likes for select using (not private.is_blocked_with(user_id));
 create policy "comment_likes_insert" on public.comment_likes for insert with check (auth.uid() = user_id);
 create policy "comment_likes_delete" on public.comment_likes for delete using (auth.uid() = user_id);
+
+-- ── Find friends ─────────────────────────────────────────────────────────────
+-- Phone sign-up keeps each number on auth.users, and /api/friends/match reads it
+-- there through public.admin_users() above, so the two copies on profiles are no
+-- longer used. Run this once that change is live in production, not before.
+-- The first line is the opt-out flag from further up, which was never run.
+alter table public.profiles add column if not exists discoverable_by_phone boolean not null default true;
+alter table public.profiles drop column if exists phone_number;
+alter table public.profiles drop column if exists phone_verified;
