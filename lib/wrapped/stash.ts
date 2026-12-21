@@ -1,9 +1,8 @@
 'use client'
 
-import { enqueuePendingLog, flushPendingLogs, type GuestDraft } from '@/lib/pendingLogs'
+import { enqueuePendingLog, flushPendingLogs, unseenLogWrite, type GuestDraft } from '@/lib/pendingLogs'
 import { saveShow, type SavableShow } from '@/lib/savedShows'
 import { followName } from '@/lib/followedNames'
-import { computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { recordWrappedStep } from '@/lib/visitor'
 import { rememberFromStash } from './artists'
 
@@ -125,15 +124,12 @@ export function takeNextAfterSignIn(): string | null {
   }
 }
 
-// A log in the shape the log screen queues it, under an account.
-export function queueLog(userId: string, draft: GuestDraft): void {
-  enqueuePendingLog({
-    ...draft,
-    user_id:    userId,
-    photo_url:  null,
-    media_urls: null,
-    emoji:      deriveLegacyEmoji(computeShowScore(draft.performance_rating, draft.venue_rating)),
-  })
+// A log from the flow or the photo finder, queued under an account. Their
+// sheet only has stars and notes, so the rest of an earlier log stays.
+// `removedReview` is for notes the sheet showed and they then cleared.
+export function queueLog(userId: string, draft: GuestDraft, removedReview = false): void {
+  const write = unseenLogWrite(userId, draft)
+  enqueuePendingLog(removedReview ? { ...write, review: null } : write)
 }
 
 let flushing: Promise<void> | null = null
