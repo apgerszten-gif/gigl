@@ -110,7 +110,7 @@ Keep the forwards temporary (307) so phones don't cache them. Keep the old host 
 
 ### How scans are counted
 
-- A scan is a `site_events` row (read through the `analytics` views in `supabase-schema.sql`) of kind `scan`, written on the server before any page loads, so it includes phones that gave up before the feed appeared.
+- A scan is a `site_events` row (read by `/admin` through `lib/adminStatsBuild.ts`, and in the SQL editor through the `analytics` views in `supabase-schema.sql`) of kind `scan`, written on the server before any page loads, so it includes phones that gave up before the feed appeared.
 - A random id in the `gigl_scanner` cookie tells a repeat scan from a new phone.
 - Not counted: link-preview bots and `curl`/`wget` (by user agent), local dev and preview hosts (they share the production database), and any deployment without `SUPABASE_SERVICE_ROLE_KEY`.
 - The redirect waits at most one second for the write.
@@ -121,9 +121,13 @@ A visit (`/api/visits`, once per tab) takes its source from `?src=`, otherwise `
 
 ## The /nimino page
 
-The landing page for the nimino show (Dec 18 2026). The visitor gives Performance and Venue stars, both required, then goes to `/auth`. The rating is kept as a guest draft that becomes a log once there is an account. The show is also stashed and saved with text consent if the account has a phone (`lib/pendingLogs.ts`). The feed cards on the page are samples.
+The landing page for the nimino show (Dec 18 2026). The show has passed: the page still works and still shows the consent line, but no text will follow, since the job only picks shows dated yesterday or the day before.
 
-**It can overwrite a log.** The draft is upserted on user and show, with no review or media. Someone who already logged the show and then rates it here, signed in or after signing in, loses that review and those photos or videos. The review text sends people here even if they've logged it.
+The visitor gives Performance and Venue stars, both required, then goes to `/auth`. The rating is kept as a guest draft that becomes a log once there is an account. The show is also stashed and saved with text consent if the account has a phone (`lib/pendingLogs.ts`). The feed cards on the page are samples.
+
+On the Feed, your own nimino log that is still only the two stars carries a "Finish rating nimino" prompt (`components/FinishNiminoPrompt.tsx`).
+
+**It can overwrite a log.** The draft is upserted on user and show, with no review or media. Someone who already logged the show and then rates it here, signed in or after signing in, loses that review and those photos or videos. Its review text (due Dec 19 or 20) links here even if they've logged it.
 
 **Show night:** when the visitor's own date is Dec 18 2026, the consent line under each button is replaced by a "Click here if the show is still going on..." link offering a reminder text tomorrow. It saves the show with no rating and goes to sign-up.
 

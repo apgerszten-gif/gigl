@@ -41,6 +41,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 - The same goes for a server page, **even with `dynamic = 'force-dynamic'`**: in 14.2.3 that only re-renders the page and leaves its reads cached. Rankings and a show's review page once went on listing deleted logs for weeks.
 - **SQL is run by hand, so code must cope before it has.** Naming a missing column fails the whole request. See `lib/shows/ticketColumn.ts` for the check-first pattern.
 - **Supabase returns at most 1,000 rows a request.** An unpaged read silently samples.
+- **Uploads, and writes that mustn't be sent twice, take `SEND_ONCE_HEADER`** (`lib/supabaseFetch.ts`). Without it, `resilientFetch`, which the app's Supabase clients use, cuts any request except auth's off after 4s and sends it again, up to three tries. A slower upload never gets through, and a timed-out insert may already have been stored. With the header there is one try, and its value is that try's limit in ms: `.setHeader(SEND_ONCE_HEADER, '20000')` on a query, `headers: { [SEND_ONCE_HEADER]: '30000' }` on a storage upload.
 - **iOS zooms into any text field under 16px when it's tapped, and doesn't zoom back out.** Give every `input` and `textarea` `text-base` or larger (use `fieldInput` from `components/ui.tsx` where it fits).
 - The viewport, with `maximum-scale=1` as a backstop, is `export const viewport` in `app/layout.tsx`. A hand-written viewport `<meta>` in `<head>` does nothing: Next's own tag comes after it and wins.
 - **The body is the scroll container** (`app/globals.css`), not the window.
@@ -54,15 +55,15 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 - **The `/admin` sign-up switch** (`app_settings.signup_method`, `phone` or `email`, `lib/signupMethod.ts`) needs no deploy: the sign-up screens read it each time they open. `email` puts back the pre-phone screens (`EmailSignUpSheet`, `EmailAuthPage`), the fallback for when texts stop getting through.
 - Signed-out people can browse and write a whole log; the account is asked for when they post, react, comment or follow. The sheet opens in place because leaving the log screen would drop attached photos.
 - `/find-friends` uses the Contact Picker (Chrome on Android only). Contacts are other people's data: numbers are hashed on the phone, only hashes are sent to `/api/friends/match`, and nothing is stored. Keep it that way.
-- **Find friends matches contacts against the auth users' confirmed numbers** (through `admin_users()`), since phone sign-up stores a number nowhere else. Auth keeps it without the `+`; the phone hashes E.164, with it. The route drops blocks both ways, accounts with no profile and anyone with `discoverable_by_phone` false, and takes 10 checks per person per 10 minutes. Don't copy phone numbers onto `profiles`.
+- **Find friends matches contacts against the auth users' confirmed numbers** (through `admin_users()`), since phone sign-up stores a number nowhere else. Auth keeps it without the `+`; the phone hashes E.164, with it. The route drops blocks both ways, accounts with no profile and anyone with `discoverable_by_phone` false, and takes 10 checks per person per 10 minutes. There is no in-app switch for that flag: the privacy page offers opting out by email, so set `profiles.discoverable_by_phone = false` by hand (the column is in the "Find friends" SQL block, run by hand). Don't copy phone numbers onto `profiles`.
 - **Name the columns when reading `profiles`; never `select('*')` for someone else's row.** Its read policy is row-level.
 
 ## Admin
 
 - `/admin` is the owner's control room, for the accounts listed in `lib/adminAuth.ts`: QR scans today and by day, whether texted codes are being entered, latest logs with Remove, open reports, feedback, and the app's switches.
-- `/admin/history` keeps a copy for every Pacific day. `/api/cron/admin-snapshot` (08:10 UTC: just after midnight Pacific in winter, just after 1am in summer) runs the live page's `buildAdminStats()` (`lib/adminStatsBuild.ts`) for the day just ended and saves it to `admin_snapshots` (end of `supabase-schema.sql`, run by hand).
+- `/admin/history` keeps a copy for every Pacific day. `/api/cron/admin-snapshot` (08:10 UTC: just after midnight Pacific in winter, just after 1am in summer) runs the live page's `buildAdminStats()` (`lib/adminStatsBuild.ts`) for the day just ended and saves it to `admin_snapshots` (its own block in `supabase-schema.sql`, run by hand).
 - That table is service role only (RLS, no policies), since it holds usernames and reviews.
-- A day's numbers cover the whole day; totals and latest lists are as of the save. An admin can save or redo a day with `?day=YYYY-MM-DD`, but its lists are then as of the redo, and returning phone sign-ins undercount.
+- A day's numbers cover the whole day; totals and latest lists are as of the save. An admin can save or redo a day by calling `/api/cron/admin-snapshot?day=YYYY-MM-DD` with their access token (`/admin/history?day=` only views it), but its lists are then as of the redo, and returning phone sign-ins undercount.
 
 ## Show data
 
@@ -83,7 +84,7 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 - Its wording lives in Prelude's dashboard and takes exactly two variables, `artist` and `link`.
 - `/t/<code>` answers with a page, not a redirect, or the text loses its preview card.
 - QR forwards stay temporary (307), and the old host stays in `COUNTED_HOSTS` (`lib/visitor.ts`).
-- **`/nimino` was the QR landing page for one show (Dec 18 2026).** That override in `lib/qrScan.ts` has ended, so codes now go to `/feed`; the show's review text links to the page. It asks for two star ratings, then sign-up, and saves the show for a text. Its draft can overwrite an existing log. Your own stars-only log of that show gets a "Finish rating" prompt on the Feed (`FinishNiminoPrompt`).
+- **`/nimino` was the QR landing page for one show (Dec 18 2026).** Its override in `lib/qrScan.ts` and its review texts are over (codes now go to `/feed`), but the page is still reachable. It asks for two star ratings, then sign-up, and saves the show for a text that won't be sent. Its draft can overwrite an existing log. Your own stars-only log of that show still gets a "Finish rating" prompt on the Feed (`FinishNiminoPrompt`).
 
 ## Logging a show
 
@@ -92,6 +93,7 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 ### Saving
 
 - **A rating is written to localStorage before any network call** (`lib/pendingLogs.ts`), so a dropped connection can't lose it. It syncs by upsert on user and show.
+- **A sync writes every field in the payload, nulls included.** The photo finder, the Wrapped sheet and a signed-out draft moved into the queue send no media or highlight tags (and mostly no stage or day), which wipes those on an existing log. A draft's review replaces the old one too.
 - **Tags of who you went with go through that queue, not straight to `show_tags`.** A new log has no id until the flush, so tagged ids sit beside the payload (`taggedUserIds`), never inside it: the payload is written to `logged_shows` as it stands.
 - `taggedUserIds` undefined means "leave this log's tags alone", which is what a save does if an existing log's tags never finished loading.
 - A tag made by writing `@username` in the review lasts only as long as the @ does (`lib/tags.ts`). A "with" line naming two or more opens "Who went" (`WentSheet`).
@@ -110,7 +112,7 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 
 - Picking a photo opens `components/PhotoFramer.tsx` (drag, pinch or slide). **The file is never cut and there is no column:** position and zoom ride on the stored URL as `?pos=x-y-zoom` (`lib/media.ts`). Centred is the bare URL.
 - Any new box that crops a photo must apply `framingStyle(readFraming(url))`. Full screen (`MediaViewer`) shows the whole picture. Link preview cards don't apply it.
-- Feed cards pass `framed` to `MediaGrid` for a fixed shape, 2:1 alone and 8:5 in a row, which is the shape the framer shows. Change both together. Other screens crop at a fixed height.
+- Feed cards pass `framed` to `MediaGrid` for a fixed shape, 2:1 alone and 8:5 in a row, which is the shape the framer shows. Change `MediaGrid` and `cardAspect` in both `app/log-show/page.tsx` and `app/profile/page.tsx` together. Other screens crop at a fixed height.
 - Code that reads a media URL's extension or storage path must strip the query first.
 - The editor on You shows only the first item. **Replacing or removing it there replaces the whole `media_urls` list,** other items included. When only its framing changes, it re-reads the log and changes that one URL, so it can't drop items added since.
 
@@ -154,7 +156,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 - **Follows** are `artist_venue_follows` (`lib/followedNames.ts`), names rather than ids, because there is no artist or venue table. Owner-only under RLS. Run its SQL by hand, or Follow shows "Couldn't update that" and Following is empty.
 - Sharing a row reuses the invite flow (`lib/useShowSharing.tsx`); the show needn't be saved.
 - The genre filter needs the `shows.genre` column and answers empty without it. Shows with no genre drop out while it's on.
-- "Get tickets" (`components/ShowRows.tsx`) shows when a show has a `ticket_url` (hand-added column, check with `hasTicketColumn()`). Taps are `site_events` of kind `ticket`, which needs the constraint change in the same SQL.
+- "Get tickets" (`components/TicketPill.tsx`, wherever an upcoming show is listed) shows when a show has a `ticket_url` (hand-added column, check with `hasTicketColumn()`). Taps are `site_events` of kind `ticket`, which needs the constraint change in the same SQL.
 - Ticket links are plain, not affiliate. Changing that runs into setlist.fm's non-commercial term.
 
 ## Feed
@@ -164,7 +166,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 - "Shows I'm tagged in" reads `show_tags` for your id, then those logs. There is no Near me filter on the Feed.
 - Only the default sort is cached (`gigl_feed_cache`) for the next visit.
 - **Location** is one answer in localStorage (`lib/useNearby.ts`) shared by the pages that use it. The Feed prompts on arrival, except while the first-run tour can run. `passive: true` never prompts (Log screen, artist pages).
-- Round coordinates to 2 decimals in any URL, and don't store them.
+- Round coordinates to 2 decimals in any URL, and don't store them on the server (the phone keeps its last fix in localStorage).
 - **Pull to refresh** (`components/PullToRefresh.tsx`) fires `gigl:refresh`. A screen that pushes a promise onto `detail.waits` reloads itself (the Feed does); otherwise the page reloads.
 
 ## Search, artist and venue pages, setlists
@@ -179,8 +181,8 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 - A review is `/r/<handle>/<show id>` (`components/ReviewLanding.tsx`), keyed on the pair a log is unique on, so the link exists before the queued log reaches the server. `?b=1` hides the stars until the viewer has rated too. "Were you there? Rate it" opens `/log-show` with a `returnTo` back to the review.
 - On a Feed card the text icon is the only send button. Your own review opens "Text your take" (`ShareReviewSheet`, texts the `/r/` link); anyone else's texts `/feed/<log id>`, which has the same link preview as `/r/` and opens that review over the Feed (`?review=<log id>`, `ReviewPopup`), as a card's time does.
-- A saved upcoming show is shared as an invite, `/i/<token>` (`lib/invites.ts`). It copies the one show so `saved_shows` stays private, and only `get_show_invite()` reads it by token.
-- Invite previews show photos and first names of up to 8 people: the owner (unless anonymous), then those who said they're in (`get_invite_going()`, run by hand). Anyone holding the link sees them.
+- A saved upcoming show is shared as an invite, `/i/<token>` (`lib/invites.ts`). It copies the one show so `saved_shows` stays private, and others reach it only by token, through security definer functions (`get_show_invite()`, `get_invite_going()`, `join_show_invite()`).
+- Invite previews show who's going: the owner (unless anonymous), then those who said they're in, 8 people at most (`get_invite_going()`, run by hand). The card draws up to 4 photos and 3 first names, then +N. Anyone holding the link sees them.
 - Previews are drawn by `/api/og/invite` and `/api/og/review` (`lib/ogCard.tsx`, `next/og`) with fonts from `lib/og-fonts/`, which `next.config.js` must ship with those routes. They use the look `/admin` has set; `?theme=light|dark` draws the other one.
 - A review's preview, image and description, closes with who they went with (`taggedUsernames`, `withLineText` in `lib/tags.ts`).
 - `next/og` ignores EXIF rotation, so a review's photo is fetched through `/_next/image`, which turns it upright.
@@ -195,7 +197,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 ## "Talk to Gigl." (feedback chat)
 
-- **A script, not AI.** Signed-in people get a bubble above the dock on Feed, Upcoming, Rankings and You (`components/FeedbackChat.tsx`, mounted by `BottomNav`, not `DockBar`). Threads are a bug, an idea or some love, with an optional screenshot and star rating. Its SQL is at the end of `supabase-schema.sql`, run by hand.
+- **A script, not AI.** Signed-in people get a bubble above the dock on Feed, Upcoming, Rankings and You (`components/FeedbackChat.tsx`, mounted by `BottomNav`, not `DockBar`). Threads are a bug, an idea or some love, with an optional screenshot and star rating. Its SQL is the "Feedback chat" block of `supabase-schema.sql`, run by hand.
 - Until the SQL has run, the chat says feedback isn't switched on yet, `/admin/feedback` says to run it, and the dot stays off.
 - **Signed out there is no bubble, and no sign-up from the chat,** on purpose: feedback we can't answer isn't worth much, and resuming a draft after a mid-chat sign-up (holding back the Feed's `/choose-username` redirect, changing `SignUpSheet`) was too risky.
 - Signing out closes an open chat, and a held draft is dropped when someone else signs in.
@@ -206,14 +208,15 @@ It finds shows from where and when someone's photos were taken (`components/phot
 - Mark done and Reopen are refused with a 409 if a message came in after the card was drawn. The page reloads before its hour-long screenshot links run out.
 - The unread dot compares the newest team reply with a localStorage time, so it clears on that phone only. That time is set once an opened chat's history has loaded: a failed load leaves the dot on.
 - The draft, screenshot and in-flight send are held on `globalThis` (`HeldChat`), because each tab has its own `BottomNav` and switching tabs unmounts the chat. History is one timeline by send time (`historyLines`), so date labels only run forward.
-- New threads, replies and uploads opt out of `resilientFetch`'s 4s retries with `SEND_ONCE_HEADER` (`lib/supabaseFetch.ts`): a slow insert retried is stored twice, and a slow upload is cut off every time.
+- Closing the chat clears it, deleting nothing: the next opening shows only threads that have moved since (`threadsSince`, a localStorage time).
+- New threads, replies and uploads send `SEND_ONCE_HEADER` (see the traps above).
 - **Keep `lib/feedback.ts` free of React.** `/api/admin/feedback` imports it, and Next won't build a route handler that imports a module using hooks. The dot's hook is in `lib/feedbackUnread.ts`.
-- Account deletion empties the person's screenshot folder, and their rows cascade with the auth user. Nothing limits how often someone can send.
+- Account deletion empties the person's screenshot folder, and their rows cascade with the auth user.
 
 ## Moderation and account deletion
 
 - **Reporting, blocking and in-app account deletion are App Store requirements** (Apple guidelines 1.2 and 5.1.1(v)). Don't remove them.
-- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews and profiles files `reports` and `blocks`; `/admin` shows open reports.
+- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews and profiles files `reports` and `blocks`; `/admin` shows open reports. The `/r/` page and the ratings sheet (Rankings, artist and venue pages) show reviews without the menu.
 - A block hides logs and comments through the read policies on `logged_shows` and `show_comments` (`private.is_blocked_with`), so it applies only to reads made with the viewer's session. Server pages without one (`/u/<name>`, `/artist/<id>`) still show everything.
 - `/delete-account` → `lib/accountDeletion.ts` deletes only files in the user's own storage folders, never paths taken from `media_urls`, which a log's owner can point at anyone's file.
 
@@ -262,7 +265,7 @@ Before mounting it again:
 - Steps: screenshots (or typed names), the reading, then one results screen (Coming up and Were you there?).
 - Its admin funnel is `site_events` of kind `wrapped`, which needs the constraint in `supabase-schema.sql`.
 - **A Top Songs playlist link can't be read, so it's screenshots** (tried and reverted). Spotify's API won't open its own playlists, anyone but the owner sees it empty, and a site can't borrow their sign-in. Sign in with Spotify caps new apps at five users.
-- Up to four screenshots are read in one request, so a title on one can take its artist from another. `/api/wrapped/match` matches names to the catalogue, correcting spellings (`closestMatch`). The example images have their blur baked in, because iPhones draw CSS `blur()` at low resolution.
+- Up to four screenshots are read in one request, so a title on one can take its artist from another. `/api/wrapped/match` matches names to the catalogue, correcting spellings (`editDistance`). The example images have their blur baked in, because iPhones draw CSS `blur()` at low resolution.
 - Song titles without artists are looked up (`lib/wrapped/songs.ts`): MusicBrainz for the full credit (one request a second, 503 when pushed), preferring one naming Claude's guess or a top artist, then Deezer popularity as a tie-break.
 - Signed-out people do the whole flow; choices, several logs included, wait in localStorage (`lib/wrapped/stash.ts`) until `flushStash()` writes them after sign-up, and those saves get no text consent.
 - Kept artists live in auth metadata (`wrapped_artists`). The "Your Wrapped" card counts those artists logged, saved and followed; it reads them with `getUser()`, since the session's copy can be an hour old. Its "Open" (`/feed?wrapped=open`) goes straight to results. `scripts/backfill-wrapped-artists.mjs` is dry by default (`--apply` writes).
@@ -288,5 +291,5 @@ Shapes are the same in both: Fraunces headlines, Instrument Sans body, Alfa Slab
 - **A rating is only ever shown as stars.** Use `Stars`. No numeric scores or tier words. The one exception: while someone taps stars, a tape sticker names that star (`RATING_WORDS`, `StarRatingRow`); it never sits next to a saved rating. The unlinked legacy `/rank` page still shows Elo numbers.
 - **Photos:** artist photos go to `ArtistPhoto` from `useArtistImages` (client) or `getArtistImages` (server), profile photos to `PersonPhoto` from `profiles.avatar_url`. Anything without one shows the placeholder. "Where the photos come from" in `DESIGN.md` explains the sources.
 - Features marked *(mockup)* in `DESIGN.md` (some filter chips, the gig map, streaks, goals, milestone callouts) exist only in the style guide. Don't build them without asking.
-- Highlight tags are off the log screen, but a log keeps the ones it has: they show on Feed cards and can be edited from You.
+- Highlight tags are off the log screen, but a log keeps the ones it has: they show on Feed cards and can be edited from the pencil in You's Ranked view.
 - **Festival theming is not carried forward.** Ignore festival-specific screens and themes when designing. No screen uses `lib/theme.ts`: `FestivalThemeProvider` in `app/layout.tsx` is the only thing left touching those themes.

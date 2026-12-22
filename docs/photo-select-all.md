@@ -24,25 +24,24 @@ The page can't search the photo library, and it can't see anything the picker do
 
 **What it would give people.** In Google Photos: search "concert", select photos, Share, choose Gigl. The selection is whatever Google Photos selects, which brings the next two points.
 
-- **"Select all" is not promised.** Searching around, Google Photos on Android is described as having no single Select all button for search results, only touch-and-hold then drag to select a range, and a per-date check circle that selects a day; drag-to-select has been reported broken in some versions ([Android Authority](https://androidauthority.com/google-photos-drag-to-select-missing-3696148), [Alphr](https://alphr.com/google-photos-how-to-select-all)). These are secondary and may be out of date for the app version on a given phone (**UNVERIFIED**). So the Gigl copy says "select the photos", not "Select all".
+- **"Select all" is not promised.** Searching around, Google Photos on Android is described as having no single Select all button for search results, only touch-and-hold then drag to select a range, and a per-date check circle that selects a day; drag-to-select has been reported broken in some versions ([Android Authority](https://androidauthority.com/google-photos-drag-to-select-missing-3696148), [Alphr](https://alphr.com/google-photos-how-to-select-all)). These are secondary and may be out of date for the app version on a given phone (**UNVERIFIED**). So any Gigl copy should say "select the photos", not "Select all".
 - **Location may not survive the share. UNVERIFIED.** Photos need their GPS to be useful here. Android's *Photo Picker* removes location from photos by default, and an August 2026 update reportedly added a per-app opt-in toggle ([Android Authority](https://androidauthority.com/android-photo-picker-location-sharing-release-3704689), [Android developer docs on ACCESS_MEDIA_LOCATION](https://developer.android.com/training/data-storage/files/media)). Whether Google Photos' own Share sheet keeps or strips location I could not establish: Google's help says its "remove geo location" setting applies to shared *links*, and I found no official statement about sharing to another app. **This is the first thing to test on a real phone**: share one photo you know has a location and check that the finder reports a place. If photos arrive without one, the finder says so ("None of the photos you shared had a location...") and points at Choose photos, then Browse or Files.
 
 **What was built.**
-- `public/manifest.json`: a `share_target` (`action: /photos/share`, POST, multipart, field `photos`, accepts `image/*`), and `id`/`scope`. The manifest already pointed at `/icon-192.png`, which did not exist, so Chrome could not have treated Gigl as installable; the three icons now exist (see below).
+- `public/manifest.json`: a `share_target` (`action: /photos/share`, POST, multipart, field `photos`, accepts `image/*`), and `id`/`scope`. The manifest already pointed at `/icon-192.png`, which did not exist, so Chrome could not have treated Gigl as installable; the three icons now exist (the neon G).
 - `public/sw.js`: a service worker that does **one thing**. It answers `POST /photos/share` itself, keeps the first 2 MB of each shared photo (all the finder reads) in the Cache API, and redirects to `/photos?shared=<n>`. It has no other fetch handling: nothing is cached for offline use and nothing else on the site is intercepted. Removing it, or a browser without it, leaves the site as before.
 - `components/ServiceWorkerRegister.tsx`, mounted in `app/layout.tsx`, registers it in production only.
 - `lib/photos/sharedPhotos.ts`: takes the shared files out of the cache (and deletes them), and builds a `FileList` so they go through the **same** reading, grouping and matching code as photos chosen in the picker.
 - `app/photos/share/route.ts`: the fallback for a POST that reaches the server because the worker isn't in control yet (the first launch of a freshly installed app). It never reads the body and redirects to `/photos?shared=0`, where the page asks the person to share again.
-- `components/photos/PhotoFinder.tsx`: picks up `?shared=`, and one new line of quick-step copy for Android with Gigl installed.
+- `components/photos/PhotoFinder.tsx`: picks up `?shared=`. Nothing on the page tells people they can share to Gigl (checked 2026-12-21).
 
 **Privacy.** The finder's promise is that photos never leave the phone. In the normal path the service worker answers the share on the phone and no request is made to Gigl's server, which was checked (below). **The fallback path is weaker:** if the worker is not yet in control, the browser has already addressed the POST to the server, and although the route drops it unread, the bytes may have been sent. (A very large share is refused by the host with an error page.) That window is the first launch after installing, before the worker has taken over; registering the worker on every page, as done here, means it normally installs long before anyone installs the app.
 
 **How it was tested.** In headless Chromium against a production build: the worker registered and took control; a multipart *navigation* POST of three JPEGs (with a date and GPS in their EXIF) to `/photos/share`, sent from a page the worker controls, was answered by the worker (the server log shows no request for it), the page landed on `/photos`, read the three photos, and sent exactly one match request, `{date: 2026-05-17, lat: 34.05, lng: -118.25, count: 3}`, and no photo bytes; the cache was empty afterwards. A POST with no worker in control got a 303 to `/photos?shared=0`. **Not tested:** a real Android share from Google Photos, a real install (WebAPK), how many photos Google Photos or Android will pass in one share, or iPhone (there is nothing to test).
 
-**What the owner needs to do.**
-1. Replace the placeholder icons in `public/` (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`: a tan square with "G/" in the brand colours, drawn from a system serif because the brand fonts weren't available) with real artwork. Keep the file names.
-2. On an Android phone: open gigl.space in Chrome, menu, Install app, then in Google Photos search, select a few photos from a night out, Share, Gigl. Check that Gigl appears in the share sheet, the photos arrive, and they have locations. If photos have no location, the Android line of copy on `/photos` should be removed or reworded.
-3. Share targets only register when the app is installed; nothing here prompts anyone to install. If you want people to find it, a prompt or a line in onboarding is a separate piece of work.
+**What the owner needs to do** (checked 2026-12-21).
+1. On an Android phone: open gigl.space in Chrome, menu, Install app, then in Google Photos search, select a few photos from a night out, Share, Gigl. Check that Gigl appears in the share sheet, the photos arrive, and they have locations. If photos have no location, consider dropping the share target or changing the message shown after a share.
+2. Share targets only register when the app is installed; nothing here prompts anyone to install. If you want people to find it, a prompt or a line in onboarding is a separate piece of work.
 
 ## 2. iPhone Safari: no equivalent
 
@@ -84,7 +83,7 @@ Caveats: a person can grant only *limited* access to some photos, in which case 
 
 ## Recommendation
 
-1. Ship the Android share target (this PR), after the real-phone check in "What the owner needs to do".
+1. The Android share target has shipped (checked 2026-12-21); the real-phone check in "What the owner needs to do" is still to be recorded.
 2. Don't promise "Select all" anywhere. On both platforms the copy says what is true: search, select, add (iPhone: with Location on).
 3. Treat the native app as the real fix for iPhone; the share target is a bridge for Android only.
 4. Optional later: a "choose a folder" option for desktop and Android; an iOS Shortcut as a documented power-user extra.
