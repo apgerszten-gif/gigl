@@ -11,7 +11,7 @@ import { supabaseAdmin } from '../supabaseAdmin'
 import { SEND_ONCE_HEADER } from '../supabaseFetch'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
-import { STATE_NAMES, nameTermsMatch, parseTerms } from './searchTerms'
+import { STATE_NAMES, gapPattern, holdsPhrase, nameTermsMatch, parseTerms } from './searchTerms'
 import { boundingBox, distanceInMiles, type Coords, type NamedPlace } from '../geo'
 import { SYNC_CITIES } from './cities'
 import { KNOWN_ARTISTS } from './knownArtists'
@@ -87,6 +87,13 @@ function toShow(row: ShowRow, from?: Coords): Show {
 // text to match. Strip those, and the LIKE wildcards, before interpolating.
 function escapeForOrFilter(input: string): string {
   return input.replace(/[,()\\%_]/g, ' ').trim()
+}
+
+// For a plain .ilike(), where commas and brackets are only text: strip the
+// LIKE wildcards and keep them, so "Tyler, The Creator" stays itself. At either
+// end they are stray ("fillmore,", "San Francisco,"), so those still go.
+function escapeForIlike(input: string): string {
+  return input.replace(/[\\%_]/g, ' ').replace(/^[\s,()]+|[\s,()]+$/g, '')
 }
 
 // "oflynn" should find O'Flynn, "babys" Baby's, "dangelo" D'Angelo: the
@@ -458,14 +465,26 @@ export interface ArtistMatch {
 // in it, so artists people have logged are searched as well - otherwise
 // someone who's only on Gigl through a setlist.fm log could never be found.
 export async function searchArtists(keyword: string, limit: number): Promise<ArtistMatch[]> {
-  const trimmed = escapeForOrFilter(keyword)
-  if (trimmed.length < 2) return []
+  if (escapeForOrFilter(keyword).length < 2) return []
+  const trimmed = escapeForIlike(keyword)
 
-  const [catalogue, logged] = await Promise.all([
-    pageWindow(supabase.from('shows').select('id, artist, image_url').ilike('artist', `%${trimmed}%`)).limit(NAME_SAMPLE_ROWS),
-    supabase.from('logged_shows').select('artist_id, artist_name').ilike('artist_name', `%${trimmed}%`).limit(NAME_SAMPLE_ROWS),
+  const fromCatalogue = (pattern: string) =>
+    pageWindow(supabase.from('shows').select('id, artist, image_url').ilike('artist', pattern)).limit(NAME_SAMPLE_ROWS)
+  const fromLogs = (pattern: string) =>
+    supabase.from('logged_shows').select('artist_id, artist_name').ilike('artist_name', pattern).limit(NAME_SAMPLE_ROWS)
+
+  // The words as typed, and again with the gaps open (gapPattern): the name may
+  // have a comma or "&" they left out. Kept apart, so the wider read can't
+  // crowd the closer one out of the sample.
+  const gaps = gapPattern(trimmed)
+  const [catalogue, logged, wideCatalogue, wideLogged] = await Promise.all([
+    fromCatalogue(`%${trimmed}%`),
+    fromLogs(`%${trimmed}%`),
+    gaps ? fromCatalogue(gaps) : null,
+    gaps ? fromLogs(gaps) : null,
   ])
   if (catalogue.error) throw new Error(`artist search failed: ${catalogue.error.message}`)
+  if (wideCatalogue?.error) console.error('artist search (wide) failed:', wideCatalogue.error.message)
   if (logged.error) console.error('artist search (logs) failed:', logged.error.message)
 
   const found = new Map<string, { name: string; ids: Set<string>; imageUrl: string | null }>()
@@ -480,8 +499,12 @@ export async function searchArtists(keyword: string, limit: number): Promise<Art
   // The read is a plain substring match; keep the rows where the words start a
   // name and are about the artist itself, not a tribute to them (nameTermsMatch).
   const typed = parseTerms(trimmed)
-  for (const row of catalogue.data ?? []) if (nameTermsMatch({ artist: row.artist }, typed)) add(row.artist, row.id, row.image_url)
+  // nameTermsMatch skips date words ("sep", "may"), so a row from the wider
+  // read must also hold every word as typed.
+  const wider = (wideCatalogue?.data ?? []).filter(row => holdsPhrase(row.artist, trimmed))
+  for (const row of [...(catalogue.data ?? []), ...wider]) if (nameTermsMatch({ artist: row.artist }, typed)) add(row.artist, row.id, row.image_url)
   for (const row of logged.data ?? []) add(row.artist_name, row.artist_id, null)
+  for (const row of wideLogged?.data ?? []) if (holdsPhrase(row.artist_name, trimmed)) add(row.artist_name, row.artist_id, null)
 
   // The most-streamed artists and the big festivals' lineups are always an option, touring or not (see
   // knownArtists.ts). One already found keeps its show count; one with nothing
@@ -489,7 +512,7 @@ export async function searchArtists(keyword: string, limit: number): Promise<Art
   const wanted = nameKey(trimmed)
   const known = new Set(Array.from(found.keys()))
   const listed = KNOWN_ARTISTS
-    .filter(name => !known.has(nameKey(name)) && nameKey(name).includes(wanted))
+    .filter(name => !known.has(nameKey(name)) && (nameKey(name).includes(wanted) || holdsPhrase(name, trimmed)))
     .map(name => ({ name, shows: 0, imageUrl: null as string | null, rank: matchRank(name, keyword) }))
 
   return [
@@ -511,8 +534,8 @@ export interface VenueMatch {
 // Venues whose name contains `keyword`, best match first. A venue is its name
 // *and* its city: there are Fillmores in nine cities, and each is its own room.
 export async function searchVenues(keyword: string, limit: number): Promise<VenueMatch[]> {
-  const trimmed = escapeForOrFilter(keyword)
-  if (trimmed.length < 2) return []
+  if (escapeForOrFilter(keyword).length < 2) return []
+  const trimmed = escapeForIlike(keyword)
 
   const { data, error } = await pageWindow(
     supabase.from('shows').select('venue, city, state').ilike('venue', `%${trimmed}%`),
@@ -973,8 +996,8 @@ const SUGGEST_COLUMNS: Record<SuggestField, string> = {
 }
 
 export async function suggestValues(field: SuggestField, keyword: string, limit = 8): Promise<string[]> {
-  const trimmed = escapeForOrFilter(keyword)
-  if (trimmed.length < 2) return []
+  if (escapeForOrFilter(keyword).length < 2) return []
+  const trimmed = escapeForIlike(keyword)
 
   // Cities are stored split but typed whole ("San Francisco, CA"), so the
   // match runs against the city alone and the state is re-attached below.

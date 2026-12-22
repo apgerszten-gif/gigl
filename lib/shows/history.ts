@@ -11,6 +11,7 @@ import { nameKey } from '../nameKey'
 import { ratingsForShows, tallyRatings, overallRating, type ShowRating } from '../showRatings'
 import { festivalNameOf } from '../festivals'
 import { showsAtVenue, showsByArtist } from './repository'
+import { gapPattern, holdsPhrase } from './searchTerms'
 import type { ListedShow } from '@/components/ShowRows'
 import type { Show } from '../ticketmaster'
 
@@ -168,7 +169,8 @@ export async function reviewedShows(query: string, limit: number): Promise<{ sho
   const { data, error } = await supabase
     .from('logged_shows')
     .select('artist_id, artist_name, venue, stage, day, show_date, performance_rating, venue_rating')
-    .or(`artist_name.ilike.%${term}%,venue.ilike.%${term}%`)
+    // Gaps open for the artist, so a name typed without its comma or "&" is read too.
+    .or(`artist_name.ilike.${gapPattern(term) ?? `%${term}%`},venue.ilike.%${term}%`)
     .order('show_date', { ascending: false, nullsFirst: false })
     .limit(REVIEWED_SCAN)
   if (error) {
@@ -176,7 +178,10 @@ export async function reviewedShows(query: string, limit: number): Promise<{ sho
     return { shows: [], ratings: {} }
   }
 
-  const logs = (data ?? []) as ArtistLog[]
+  // The open gaps also let through names that only have the words in order.
+  const has = (value: string | null, part: string) => (value ?? '').toLowerCase().includes(part.toLowerCase())
+  const logs = ((data ?? []) as ArtistLog[]).filter(log =>
+    has(log.artist_name, term) || has(log.venue, term) || holdsPhrase(log.artist_name, query))
   const ratings = tallyRatings(logs)
   const first = new Map<string, ArtistLog>()
   logs.forEach(log => { if (ratings[log.artist_id] && !first.has(log.artist_id)) first.set(log.artist_id, log) })
