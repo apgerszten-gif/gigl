@@ -1,6 +1,7 @@
 'use client'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { uploadFile } from './mediaUpload'
 
 // Profile photos are stored in the show-photos bucket, under the user's own
 // folder like log media, as a 512px square JPEG.
@@ -46,8 +47,8 @@ export async function uploadAvatar(client: SupabaseClient, userId: string, file:
   const blob = await toSquareJpeg(file)
   const path = `${userId}/avatar-${Date.now()}.jpg`
 
-  const { error: uploadError } = await client.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: true })
-  if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`)
+  const uploadError = await uploadFile(client, BUCKET, path, blob, 'image/jpeg')
+  if (uploadError !== null) throw new Error(`Upload failed: ${uploadError}`)
 
   const { data } = client.storage.from(BUCKET).getPublicUrl(path)
   const { error: updateError } = await client.from('profiles').update({ avatar_url: data.publicUrl }).eq('id', userId)
