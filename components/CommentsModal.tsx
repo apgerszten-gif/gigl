@@ -185,6 +185,8 @@ export function CommentsModal({
     setPosting(false)
     if (error || !data) {
       console.error('show_comments insert failed:', error?.message)
+      // One try, so say so. "May": a slow one can be stored all the same.
+      alert('That may not have posted. Check your connection and try again.')
       return
     }
 
