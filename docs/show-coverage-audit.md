@@ -26,7 +26,7 @@ A show reaches Gigl only if (1) a source lists it, (2) the nightly job asks the 
 | 12 | One 5xx, or a hung request, drops a probe for the night | 2 | ✅ |
 | 13 | Festivals are in neither Ticketmaster pass | 1 | 🟡 |
 | 14 | Venue sync: small list, unreadable calendars, no reconciliation | 1, 3 | 📋 |
-| 15 | Search is accent- and punctuation-sensitive | 4 | 📋 |
+| 15 | Search can't fold accents, or read "and" as "&" | 4 | 🟡 |
 | 16 | Silent 1,000-row truncation in log reads | 4 | 📋 |
 | 17 | Rooms and genres with no source at all | 1 | 📋 |
 | 18 | Near me on `/log` hides matches outside the radius | 4 | 📋 |
@@ -146,11 +146,11 @@ The syncs request `classificationName=music` and `segmentName=Undefined`. `scrip
 
 At least ten rooms in each of the 20 most populous cities, ranked by population rather than by how music-dense a city is (Atlanta, Boston, DC, Portland, Detroit, New Orleans and Minneapolis are not in it); calendars drawn by DICE, See Tickets or Eventbrite embeds report "No events"; its mode defaults to *dry*, so the whole source may be switched off (check `/admin`). Rows are never reconciled: a rescheduled or renamed show gets a new id and the old row stays; cancelled events are skipped, not deleted; a later `tm-` twin never retires the older `venue-` row. **Not done:** deletions need review. **Measure:** `select value->'totals' from app_settings where key = 'venue_sync_report';` and the per-venue `status`/`method` counts in `/admin/venues`.
 
-## 15. Search is accent- and punctuation-sensitive 📋
+## 15. Search can't fold accents, or read "and" as "&" 🟡
 
-`escapeForOrFilter` turns `, ( ) \ % _` into spaces, but it is also applied before plain `.ilike` calls (`searchArtists`, `searchVenues`, `suggestValues`), so "Tyler, The Creator" and "Earth, Wind & Fire" cannot match their own names; `ilike '%sigur ros%'` does not match "Sigur Rós" (accent folding in `nameKey` runs in JS after the SQL filter); the known-artists merge doesn't fold `&`/`and`, a leading "The", or apostrophes, so a 0-show duplicate can be listed beside the real artist. Code-only part: a wildcard-only escaper for plain `.ilike` callers. Full fix: a trigger-maintained `artist_key` column with a trigram index (SQL). Measure: `select count(*) from shows where artist ~ '[^ -~]';`.
+`ilike '%sigur ros%'` does not match "Sigur Rós" (accent folding in `nameKey` runs in JS after the SQL filter); "and" typed for "&" matches nothing ("mumford and sons"); an event title typed across a ":" or "w/" is usually rejected, since those part one act from the next (`billActs`, `lib/shows/searchTerms.ts`); the known-artists merge doesn't fold `&`/`and`, a leading "The", or apostrophes, so a 0-show duplicate can be listed beside the real artist. Log and Upcoming search try apostrophe spellings (`apostropheVariants`); the name lookups' database reads don't.
 
-**Also (found 2026-12-21).** The typed show and artist searches split a headliner on `,`, `&`, `+` and the like (`billActs`, `lib/shows/searchTerms.ts`), so "Mumford & Sons", "Tyler The Creator" or "Florence + the Machine" typed in full rejects that act's own catalogue row (on Log and Upcoming, unless the venue or city happens to match the later words). The first word alone works. Code-only fix: also accept a phrase match against the unsplit name. Log and Upcoming search now try apostrophe spellings (`apostropheVariants`); the name lookups and the known-artists merge don't.
+**Fix (partly done).** A name with a comma, `&` or `+` is found typed in full, with or without those marks (`billNames` and `gapPattern` in `lib/shows/searchTerms.ts`); a listing that mentions a tribute is still matched act by act. **Not done:** accents need a trigger-maintained `artist_key` column with a trigram index (SQL). Measure: `select count(*) from shows where artist ~ '[^ -~]';`.
 
 ## 16. Silent 1,000-row truncation in log reads 📋
 
@@ -199,4 +199,4 @@ Licence checks below are from search-result summaries unless marked read. **Seve
 1. Read a recent night's timings: `select key, value from app_settings where key like 'sync_status_%';` (`fetchMs`, `upsertMs`, `durationMs`, `cappedSlices`, `emptyProbes`). Point an uptime monitor at `/api/health/sync`, if none is.
 2. If `state_sweep_mode` is not `live` yet, read `state_sweep_report` (gap 4), then switch it with the SQL at the top of `lib/shows/sweepSettings.ts`.
 3. Run `node scripts/measure-coverage.mjs` (read-only) and the SELECTs above to size gaps 5, 7, 14 before deciding on any of the planned changes.
-4. Decide on the planned work in this order: the two search gaps (15's full names, 18), the Music-attraction rule (2), read-time twin collapse (7), the rest of festivals (13).
+4. Decide on the planned work in this order: the Log screen's hidden matches (18), the Music-attraction rule (2), read-time twin collapse (7), the rest of festivals (13).
