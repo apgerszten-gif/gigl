@@ -40,7 +40,8 @@ export function FollowButton({ targetUserId }: { targetUserId: string }) {
       ? await supabase.from('follows').insert({ follower_id: user!.id, following_id: targetUserId })
       : await supabase.from('follows').delete().eq('follower_id', user!.id).eq('following_id', targetUserId)
 
-    if (error) setIsFollowing(!next)
+    // 23505: already following (a retried insert, say), which is what was asked.
+    if (error && error.code !== '23505') setIsFollowing(!next)
     setPending(false)
   }
 

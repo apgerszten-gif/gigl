@@ -9,6 +9,7 @@ import { ContentMenu } from '@/components/ContentMenu'
 import { LikersSheet } from '@/components/LikersSheet'
 import { PeopleResults, usePeopleGraph } from '@/components/TagPeople'
 import { createClient } from '@/lib/supabase/client'
+import { SEND_ONCE_HEADER } from '@/lib/supabaseFetch'
 import { activeMention, mentionedUsernames, splitMentions, type TaggedPerson } from '@/lib/tags'
 import { BackHeader, LoadingLabel, PersonPhoto, btnSecondary } from '@/components/ui'
 
@@ -178,6 +179,9 @@ export function CommentsModal({
       .insert({ logged_show_id: loggedShowId, user_id: user.id, body: text })
       .select('id, created_at')
       .single()
+      // Sent once: a retried insert whose first answer was only slow would
+      // post the comment twice.
+      .setHeader(SEND_ONCE_HEADER, '20000')
     setPosting(false)
     if (error || !data) {
       console.error('show_comments insert failed:', error?.message)
