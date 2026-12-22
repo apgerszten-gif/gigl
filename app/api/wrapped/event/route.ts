@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { SEND_ONCE_HEADER } from '@/lib/supabaseFetch'
 import { isCountedHost } from '@/lib/visitor'
 import { WRAPPED_STEPS, type WrappedStep } from '@/lib/wrapped/types'
 
@@ -27,6 +28,8 @@ export async function POST(req: NextRequest) {
   const { error } = await supabaseAdmin()
     .from('site_events')
     .insert({ kind: 'wrapped', visitor_id: visitorId, source: step })
+    // Sent once, or a slow answer counts it up to three times.
+    .setHeader(SEND_ONCE_HEADER, '10000')
   if (error) console.error('[wrapped/event] not recorded:', error.message)
 
   return new NextResponse(null, { status: 204 })
