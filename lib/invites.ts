@@ -63,7 +63,8 @@ export async function createInvite(userId: string, show: SavableShow, anonymous:
     image_url: show.imageUrl ?? null,
     anonymous,
   })
-  if (error) throw new Error(error.message)
+  // 23505: the token is new, so only a retry of this insert can have taken it.
+  if (error && error.code !== '23505') throw new Error(error.message)
   return token
 }
 

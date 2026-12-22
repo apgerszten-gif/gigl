@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { SEND_ONCE_HEADER } from '@/lib/supabaseFetch'
 import { isCountedHost, type QrSource } from '@/lib/visitor'
 
 // Where a QR code lands (app/qr for the original code, app/qr/tee for the
@@ -63,6 +64,8 @@ export async function handleScan(req: NextRequest, source: QrSource) {
   const insert = supabaseAdmin()
     .from('site_events')
     .insert({ kind: 'scan', visitor_id: scanner, source })
+    // Sent once, or a slow answer counts the scan up to three times.
+    .setHeader(SEND_ONCE_HEADER, '10000')
     .then(({ error }) => { if (error) console.error(`[qr:${source}] scan not recorded:`, error.message) })
   await Promise.race([insert, new Promise(resolve => setTimeout(resolve, 1000))])
 

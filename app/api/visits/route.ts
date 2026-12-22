@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { SEND_ONCE_HEADER } from '@/lib/supabaseFetch'
 import { VISIT_SOURCES, isCountedHost, type VisitSource } from '@/lib/visitor'
 
 // POST /api/visits - one row per time somebody opens the site, sent by
@@ -27,6 +28,8 @@ export async function POST(req: NextRequest) {
   const { error } = await supabaseAdmin()
     .from('site_events')
     .insert({ kind: 'visit', visitor_id: visitorId, source })
+    // Sent once, or a slow answer counts it up to three times.
+    .setHeader(SEND_ONCE_HEADER, '10000')
   if (error) console.error('[visits] visit not recorded:', error.message)
 
   return new NextResponse(null, { status: 204 })

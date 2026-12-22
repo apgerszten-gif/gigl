@@ -8,6 +8,7 @@
 
 import { supabase } from '../supabase'
 import { supabaseAdmin } from '../supabaseAdmin'
+import { SEND_ONCE_HEADER } from '../supabaseFetch'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
 import { STATE_NAMES, nameTermsMatch, parseTerms } from './searchTerms'
@@ -1094,6 +1095,9 @@ export async function insertUserShow(input: UserShowInput): Promise<Show> {
     .insert(row)
     .select(await showColumns())
     .single()
+    // Sent once: repeating a slow insert is refused as a duplicate id, and the
+    // person is told the show wasn't added when it was.
+    .setHeader(SEND_ONCE_HEADER, '20000')
 
   if (error) throw new Error(`user show insert failed: ${error.message}`)
   return toShow(data as ShowRow)

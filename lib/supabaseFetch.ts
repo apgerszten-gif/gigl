@@ -49,9 +49,11 @@ function isAuthRequest(input: RequestInfo | URL): boolean {
 // `.setHeader(SEND_ONCE_HEADER, '20000')` on a PostgREST query, or
 // `headers: { [SEND_ONCE_HEADER]: '30000' }` on a storage upload. A timed-out
 // insert may still have been stored, so sending it again can store it twice
-// (the feedback chat's new threads and replies, lib/feedback.ts); and an
-// upload that takes more than TIMEOUT_MS to send its body would be cut off
-// every time. The header is taken off before the request goes out.
+// (comments, feedback messages, site_events counts); and an upload that takes
+// more than TIMEOUT_MS to send its body would be cut off every time
+// (uploadFile in lib/mediaUpload.ts). An insert a unique key protects can keep
+// its retries if it treats the 23505 a repeat gets as done. The header is taken
+// off before the request goes out.
 export const SEND_ONCE_HEADER = 'x-gigl-send-once'
 
 async function sendOnce(input: RequestInfo | URL, init: RequestInit, headers: Headers, timeoutMs: number): Promise<Response> {

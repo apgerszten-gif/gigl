@@ -32,6 +32,7 @@ import {
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { USERNAME_RULES_TEXT, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
 import { uploadAvatar, removeAvatar } from '@/lib/avatar'
+import { uploadFile } from '@/lib/mediaUpload'
 import { updateMyProfile } from '@/lib/useMyProfile'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { SUPPORT_MAILTO } from '@/lib/contact'
@@ -121,7 +122,11 @@ export default function ProfilePage() {
   const closeShare = useCallback(() => setSharing(null), [])
   const [editReview, setEditReview]         = useState('')
   const [editTags, setEditTags]             = useState<string[]>([])
-  const [editSaving, setEditSaving]         = useState(false)
+  // Logs whose edit is being saved. A big upload can run for minutes, and other
+  // logs may be opened and saved meanwhile.
+  const [savingIds, setSavingIds]           = useState<Set<string>>(new Set())
+  // Counts editors opened, so a late save only closes the one it came from.
+  const editorOpened                        = useRef(0)
   const [editPhotoFile, setEditPhotoFile]   = useState<File | null>(null)
   const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null)
   // How that photo is framed on its card, and whether the sheet for it is up.
@@ -277,6 +282,7 @@ export default function ProfilePage() {
   }
 
   function startEdit(show: Show) {
+    editorOpened.current += 1
     setEditingId(show.id)
     setEditReview(show.review || '')
     setEditTags(show.tags || [])
@@ -294,22 +300,26 @@ export default function ProfilePage() {
   const cardAspect = (show: Show) => (!editPhotoFile && resolveMediaUrls(show).length > 1 ? 8 / 5 : 2 / 1)
 
   async function saveEdit(showId: string, artistId: string) {
-    setEditSaving(true)
+    const editor = editorOpened.current
+    setSavingIds(ids => new Set(ids).add(showId))
     const review = editReview.trim() || null
     const tags   = editTags.length > 0 ? editTags : null
     let photoUrl: string | null | undefined = undefined
+    let wordsSaved = false
 
     if (editPhotoFile) {
       if (user) {
+        // The words go first: closing the app mid-upload mustn't lose them.
+        wordsSaved = !(await supabase.from('logged_shows').update({ review, tags }).eq('id', showId)).error
+        if (wordsSaved) setShows(prev => prev.map(s => (s.id === showId ? { ...s, review, tags } : s)))
         const ext  = editPhotoFile.name.split('.').pop()
         const path = `${user.id}/${artistId}-${Date.now()}.${ext}`
-        const { error: uploadError } = await supabase.storage
-          .from('show-photos').upload(path, editPhotoFile, { upsert: true })
-        if (!uploadError) {
+        const uploadError = await uploadFile(supabase, 'show-photos', path, editPhotoFile, editPhotoFile.type)
+        if (uploadError === null) {
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
           photoUrl = isVideoFile(editPhotoFile) ? urlData.publicUrl : withFraming(urlData.publicUrl, editFraming)
         } else {
-          console.error('profile: photo upload failed:', uploadError.message)
+          console.error('profile: photo upload failed:', uploadError)
           alert("Your changes are saved, but the photo didn't upload. Check your connection and try again; very large files (over 50 MB) can't be uploaded.")
         }
       }
@@ -317,7 +327,8 @@ export default function ProfilePage() {
       photoUrl = null
     }
 
-    const update: Record<string, unknown> = { review, tags }
+    // Not written again once saved, so a late finish can't undo a newer edit.
+    const update: Record<string, unknown> = wordsSaved ? {} : { review, tags }
     if (photoUrl !== undefined) {
       // This editor only exposes a single photo/video slot, so replacing it
       // here replaces the whole media_urls array too — attaching more than
@@ -340,17 +351,19 @@ export default function ProfilePage() {
       }
     }
 
-    const { error } = await supabase.from('logged_shows').update(update).eq('id', showId)
+    const { error } = Object.keys(update).length > 0
+      ? await supabase.from('logged_shows').update(update).eq('id', showId)
+      : { error: null }
     if (!error) {
       setShows(prev => prev.map(s =>
         s.id === showId
-          ? { ...s, ...(update as Partial<Show>), review, tags }
+          ? { ...s, ...(update as Partial<Show>), ...(wordsSaved ? {} : { review, tags }) }
           : s
       ))
-      setEditingId(null)
-      setEditPhotoFile(null)
+      // startEdit clears the picked file for whichever editor comes next.
+      if (editorOpened.current === editor) setEditingId(null)
     }
-    setEditSaving(false)
+    setSavingIds(ids => { const next = new Set(ids); next.delete(showId); return next })
   }
 
   // Through the server (lib/deleteLog.ts): a log that was in a battle can't
@@ -757,9 +770,9 @@ export default function ProfilePage() {
                           <button
                             type="button"
                             onClick={() => saveEdit(show.id, show.artist_id)}
-                            disabled={editSaving}
+                            disabled={savingIds.has(show.id)}
                             className={`${btnPrimary} flex-[2] py-2.5 text-[11px]`}
-                          >{editSaving ? 'Saving...' : 'Save'}</button>
+                          >{savingIds.has(show.id) ? 'Saving...' : 'Save'}</button>
                         </div>
                         <div className="flex gap-2">
                           <button type="button" onClick={() => router.push(editLogHref(show, '/profile'))} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>↺ Update ratings</button>
