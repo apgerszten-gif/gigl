@@ -37,6 +37,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 ## Traps that apply everywhere
 
 - **Local dev and preview deployments use the production Supabase project.** Anything you do there writes real rows, `/admin` switches included.
+- **`resilientFetch` gives each request 4 seconds and sends it up to three times** (`lib/supabaseFetch.ts`; sign-in calls excepted). A new insert with no unique key needs `SEND_ONCE_HEADER`; one with a unique key must treat error 23505 as done. Uploads go through `uploadFile` (`lib/mediaUpload.ts`), or they're cut off on a slow phone.
 - **Next 14 caches `fetch` indefinitely, including supabase-js requests.** A GET route handler that reads Supabase needs `export const fetchCache = 'default-no-store'` (see `app/api/shows/search/route.ts`), or it keeps serving its first result forever.
 - The same goes for a server page, **even with `dynamic = 'force-dynamic'`**: in 14.2.3 that only re-renders the page and leaves its reads cached. Rankings and a show's review page once went on listing deleted logs for weeks.
 - **SQL is run by hand, so code must cope before it has.** Naming a missing column fails the whole request. See `lib/shows/ticketColumn.ts` for the check-first pattern.
