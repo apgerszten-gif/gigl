@@ -32,6 +32,7 @@ import {
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { USERNAME_RULES_TEXT, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
 import { uploadAvatar, removeAvatar } from '@/lib/avatar'
+import { uploadFile } from '@/lib/mediaUpload'
 import { updateMyProfile } from '@/lib/useMyProfile'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { SUPPORT_MAILTO } from '@/lib/contact'
@@ -303,13 +304,12 @@ export default function ProfilePage() {
       if (user) {
         const ext  = editPhotoFile.name.split('.').pop()
         const path = `${user.id}/${artistId}-${Date.now()}.${ext}`
-        const { error: uploadError } = await supabase.storage
-          .from('show-photos').upload(path, editPhotoFile, { upsert: true })
-        if (!uploadError) {
+        const uploadError = await uploadFile(supabase, 'show-photos', path, editPhotoFile, editPhotoFile.type)
+        if (uploadError === null) {
           const { data: urlData } = supabase.storage.from('show-photos').getPublicUrl(path)
           photoUrl = isVideoFile(editPhotoFile) ? urlData.publicUrl : withFraming(urlData.publicUrl, editFraming)
         } else {
-          console.error('profile: photo upload failed:', uploadError.message)
+          console.error('profile: photo upload failed:', uploadError)
           alert("Your changes are saved, but the photo didn't upload. Check your connection and try again; very large files (over 50 MB) can't be uploaded.")
         }
       }
