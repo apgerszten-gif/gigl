@@ -27,6 +27,8 @@ Times are UTC, set in `vercel.json`. Vercel Cron sends `Authorization: Bearer $C
 | 10:00 | `sync-venues` | Venues' own websites |
 | 10:30 | `sync-sweep` | Extra cities, and whole states and provinces |
 
+The other two crons there (admin snapshot, review texts) aren't about show data.
+
 Variables: `CRON_SECRET`, `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## The catalogue is a capture
@@ -86,7 +88,7 @@ Ticketmaster will not page past 1,000 results for one query and says nothing whe
 - 429, 5xx and no answer are retried up to three times. Each event request times out at 20 s.
 - A query returning zero events is logged in `emptyProbes`: a city name Ticketmaster spells differently fails silently.
 - Events marked cancelled are not stored, and an earlier Ticketmaster row is deleted. Postponed and rescheduled events are kept.
-- The syncs never delete an event just for missing from a night's results. Saved-show reminders do read staleness (see the sweep).
+- The syncs never delete an event just for missing from a night's results. Saved-show reminders and review texts do read staleness (see the sweep).
 - Attraction order is not a billing order: the first is taken as headliner, the rest as support.
 
 ## Ticketmaster: uncategorised concerts
@@ -113,7 +115,7 @@ Comedy clubs are the trap: they list the odd music night, so they pass the venue
 Why it is built this way:
 
 - The extra cities are not in `SYNC_CITIES` because they would push `sync-shows` past its fetch deadline.
-- **Keep the rotation at three nights.** A saved-show reminder treats a `tm-` row not seen for more than 3 days before its date as cancelled (`lib/savedShows.ts`), so a slower rotation would flag real shows.
+- **Keep the rotation at three nights.** Saved-show reminders and review texts treat a `tm-` row not seen for more than 3 days before its date as cancelled (`CANCELLED_AFTER_DAYS`, set separately in `lib/savedShows.ts` and `lib/reviewTexts.ts`), so a slower rotation would flag real shows.
 - It never overwrites a row another job stored. Those may carry a metro point the sweep would null until the next 09:00 run.
 - State-query rows get no fallback coordinates and a `metro` of `State sweep XX`.
 - The extra cities' centres are civic centres and their spellings unchecked against Ticketmaster's: watch `emptyProbes`.
@@ -141,7 +143,7 @@ Code: `lib/venues/`. The list (`list.ts`) covers independent rooms and promoters
 - WordPress and Squarespace also answer for the past, so those venues arrive with up to a year of history.
 - **Promoters can stand in for rooms** (`promoter: true`). Some rooms sell only on DICE and have no site, so the promoter's calendar is the only source. Each listing keeps its own venue and city, and is de-duplicated room by room.
 - It obeys robots.txt, names itself `GiglBot`, and makes one request at a time per site, 1 s apart.
-- A cancelled listing is skipped, but a row already stored for it is not deleted.
+- A cancelled or postponed listing is skipped, but a row already stored for it is not deleted.
 
 It writes only when `/admin` says Live (`app_settings.venue_sync_mode`, dry when missing). Every run saves a per-venue report, shown at `/admin/venues`. "Run now" on `/admin` runs it on demand. It is a separate job so a slow venue site can't cost the Ticketmaster catalogue a night.
 
@@ -159,7 +161,7 @@ Code: `lib/setlistfm.ts`. It covers the past five years, live.
 
 - The exact artist is settled first, because setlist.fm's name matching is loose enough to return unrelated acts ahead of the one typed.
 - A query naming no artist is tried as artist + venue. A handful of results (under 10, nothing more to page) also tries the query as a venue, since a band's name can also be a famous room.
-- Each load reads five pages (`PAGES_PER_LOAD`, also used by the photo finder's city-night lookup) and returns a cursor (`a:<page>` or `v:<page>`) for "Show earlier shows". Five is deliberate: a touring act's newest pages are mostly shows the catalogue already has, and at two the one wanted stayed out of sight. That is about 280 full loads a day.
+- Each load reads up to five pages (`PAGES_PER_LOAD`, also used by the photo finder's city-night lookup) per matching artist (two acts can share a name) and returns a cursor (`a:<page>` or `v:<page>`) for "Show earlier shows". Five is deliberate: a touring act's newest pages are mostly shows the catalogue already has, and at two the one wanted stayed out of sight. So the day holds at most about 280 full loads.
 - A year typed in the search uses setlist.fm's own year filter. Month and day words only narrow what has already been loaded.
 
 ### Setlists
@@ -174,7 +176,7 @@ The key allows 2 requests a second and 1,440 a day, shared by the whole app. Req
 
 Also spending it:
 
-- Artist and venue pages (`/artists`, `/venues`), on arrival, when they have fewer than five past shows.
+- Artist and venue pages (`/artists`, `/venues`): on arrival when they have fewer than five past shows, and on a tap of "Look for older shows" or "Show earlier shows".
 - Wrapped (`/api/wrapped/earlier`): up to 8 artists, 3 loads each.
 - The photo finder (below).
 - Placing a logged setlist.fm show (below).
@@ -205,7 +207,7 @@ No feed has the sets. Ticketmaster lists a festival as one event named after its
 
 `/api/shows/submit` needs a signed-in user and `SUPABASE_SERVICE_ROLE_KEY` (503 without it). `shows` has no client insert policy on purpose, so the checks can't be skipped through PostgREST. In local dev it doesn't work unless you add the key.
 
-- Spellings are matched to existing artists, venues and cities (differences of case, accents and spacing only).
+- Artist and venue spellings are matched to existing ones (differences of case and spacing only; an accent difference isn't matched, and a name with a comma or brackets may not be). A city's spelling is generally not corrected.
 - Future dates are refused.
 - A show on the same date (and state, if given) with the same headliner or support act is refused as already listed.
 - Coordinates come from another show at that venue, else from the first city match (a name prefix, so it can be the wrong city), else none.
@@ -227,9 +229,9 @@ Rows are unique by id only. Nothing stops the same show existing under two ids.
 
 - A bounding box on `lat`/`lng`, then a real distance check (`lib/geo.ts`). Not PostGIS.
 - Rows without coordinates never appear, and there is no Ticketmaster fallback.
-- The Log and Upcoming screens round the browser's position to 2 decimals in the search URL; the Wrapped flow posts it unrounded. The search routes don't store it.
+- The Log and Upcoming screens round the browser's position to 2 decimals in the search URL; the unmounted Wrapped flow posts it unrounded. The search routes don't store it.
 - `lib/useNearby.ts` remembers the position in localStorage, one answer shared by the pages that use it. `passive: true` never prompts; the Log screen uses it, so Near me is on there if a position was already shared.
-- A typed city (`components/CityPicker.tsx`, `/api/shows/cities`; Upcoming and Wrapped) is resolved from the catalogue itself (no geocoder), then filtered the same way.
+- A typed city (`components/CityPicker.tsx`, `/api/shows/cities`; picked on Upcoming, and artist and venue pages use the remembered city too) is resolved from the catalogue itself (no geocoder), then filtered the same way.
 - The search routes also return matches outside the radius as `elsewhere` (at most 8 from the catalogue, plus setlist.fm's from pages already read). **No screen shows them now**, so with Near me on, the Log screen hides an out-of-town show.
 
 ## Genre and ticket links
@@ -237,8 +239,8 @@ Rows are unique by id only. Nothing stops the same show existing under two ids.
 Both are columns on `shows` added by hand (SQL in `supabase-schema.sql`). Rows fill in as syncs next see them.
 
 - `genre`: one of seven ids (`electronic`, `hip-hop`, `rock`, `indie-alt`, `pop`, `latin`, `rnb-soul`; `lib/shows/genre.ts`), from Ticketmaster's genre and sub-genre only. `lib/shows/genreColumn.ts` checks the column exists before naming it. Other sources and unmatched genres (country, jazz, classical) drop out while a genre filter is on. Until the column exists, a genre filter returns nothing.
-- The genre SQL also backfills the three genres an existing row's emoji identifies. Crons run on production only, so to fill the rest before a merge, call `sync-shows` by hand.
-- `ticket_url`: Ticketmaster's event page, or the venue listing's own link. Every read and upsert of `shows` asks `hasTicketColumn()` first. Taps (`/api/tickets/click`, shown on `/admin`) are counted as `site_events` of kind `ticket`, which needs the constraint change in the same SQL.
+- The genre SQL also backfills the three genres an existing row's emoji identifies. Crons run on production only; to fill the rest without waiting for the nightly run, call `sync-shows` by hand.
+- `ticket_url`: Ticketmaster's event page, or the venue listing's own link. Catalogue reads and upserts (`lib/shows/repository.ts`) and the show page ask `hasTicketColumn()` first; `lib/ticketLinks.ts` names the column directly and treats an error as no links. Taps (`/api/tickets/click`, shown on `/admin`) are counted as `site_events` of kind `ticket`, which needs the constraint change in the same SQL.
 
 ## Artists and photos
 
@@ -263,7 +265,7 @@ It is a list in code (no SQL), plus `ADDED_BY_HAND`. Artist search adds names th
 
 - Catalogue shows on that exact date within 3 miles, nearest first, five per night. The phone has already moved pre-5am photos to the night before; matching the previous day as well crowded out the right show.
 - Festival acts share one point, so ties are kept, up to 12.
-- The catalogue only reaches back a year, so with nothing within 1 mile it asks setlist.fm by city and date (`showsOnDateInCity`): at most 5 nights a request, and 15 per address per 10 minutes, because it spends the shared quota. The cities are the nearest ones the catalogue knows.
+- The catalogue only reaches back a year, so with nothing within 1 mile it asks setlist.fm by city and date (`showsOnDateInCity`): at most 5 nights a request, and 15 per address per 10 minutes, because it spends the shared quota. The cities are the nearest three the catalogue knows within 8 miles.
 - A setlist.fm result is kept when its venue (located from any catalogue row for that room) is within 2 miles of the photos, or, for an unknown room, when its city is within 5. Those rows carry `viaSetlistFm` and the screen credits setlist.fm.
 - Rows carrying a city's point instead of a venue's make distances only that good.
 
@@ -275,6 +277,6 @@ It is a list in code (no SQL), plus `ADDED_BY_HAND`. Artist search adds names th
 ## Traps when changing show code
 
 - **Local dev and preview deployments use the production database.** A sync or import run from one writes real rows.
-- **Next 14 caches `fetch` indefinitely, supabase-js included.** A GET route or server page reading Supabase needs `export const fetchCache = 'default-no-store'`. `dynamic = 'force-dynamic'` alone did not prevent stale reads.
+- **Next 14 caches `fetch` indefinitely, supabase-js included.** A GET route or server page reading Supabase needs `export const fetchCache = 'default-no-store'`. `dynamic = 'force-dynamic'` alone did not prevent stale reads. The `sync-shows`, `sync-unclassified` and `sync-sweep` routes set only `dynamic`; whether their reads are cached hasn't been checked.
 - **Naming a missing column fails the whole request.** That would empty search and make the syncs store nothing. A hand-added `shows` column needs a check like `lib/shows/ticketColumn.ts`.
 - **Supabase returns at most 1,000 rows a request.** An unpaged read silently samples. This once made the uncategorised sync drop real venues.
