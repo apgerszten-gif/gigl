@@ -83,7 +83,8 @@ export default function FindFriendsPage() {
     if (!user || target.following) return
     setMatches(list => list?.map(m => m.id === target.id ? { ...m, following: true } : m) ?? null)
     const { error } = await supabase.from('follows').insert({ follower_id: user.id, following_id: target.id })
-    if (error) {
+    // 23505: already following (a retried insert, say), which is what was asked.
+    if (error && error.code !== '23505') {
       setMatches(list => list?.map(m => m.id === target.id ? { ...m, following: false } : m) ?? null)
     }
   }
