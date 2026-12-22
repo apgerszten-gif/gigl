@@ -131,17 +131,62 @@ const squash = (text: string) =>
 // ("(Chris Stapleton Tribute)", "(as Olivia Rodrigo)", "(Las Vegas)"), as does
 // any act that is a tribute, an "experience", a "music of" night or a
 // celebration, because those name the artist they imitate without being them;
-// a bill ending "... Tributes" is all tribute. Acts are separated by commas,
-// "&", "+", "/", "w/", "with", "feat.", ":" and spaced dashes. The acts come
-// back squashed and apart, each starting after a space, so a typed phrase can
-// start at a word but never run across two acts.
+// a bill ending "... Tributes" is all tribute. Acts are parted by billing
+// words ("with", "w/", "feat.", ":", "/", spaced dashes) and by commas, "&"
+// and "+".
 const NOT_THE_ARTIST = /\b(tributes?|experience|music of|songs? of|celebration of|anniversary of|plays|performed by|hommage|salute to|covers?)\b/i
-const SEPARATORS = /,|&|\+|\s\/\s|\||:|\s[-\u2013\u2014]\s|\sw\/|\swith\s|\sfeat\.?\s|\sft\.?\s|\sfeaturing\s|\spresents\s/i
+const BILLING = /\s\/\s|\||:|\s[-\u2013\u2014]\s|\sw\/|\swith\s|\sfeat\.?\s|\sft\.?\s|\sfeaturing\s|\spresents\s/i
+const JOINERS = /,|&|\+/
+
+// The acts, squashed, in runs: the acts of one run have only commas, "&" or
+// "+" between them, so together they may be one name.
+function billRuns(artist: string): string[][] {
+  if (/\btributes\b/i.test(artist) || /[:,-]\s*an?\s+tribute(\s+(band|night|show))?\s*$/i.test(artist)) return []
+  const runs: string[][] = []
+  for (const part of artist.replace(/\([^)]*(\)|$)/g, ', ').split(BILLING)) {
+    let run: string[] = []
+    for (const act of part.split(JOINERS)) {
+      if (NOT_THE_ARTIST.test(act)) { runs.push(run); run = [] }
+      else if (squash(act)) run.push(squash(act))
+    }
+    runs.push(run)
+  }
+  return runs.filter(run => run.length > 0)
+}
+
+// The acts apart, each starting after a space, so a typed phrase can start at
+// a word but never run across two acts.
 export function billActs(artist: string): string {
-  if (/\btributes\b/i.test(artist) || /[:,-]\s*an?\s+tribute(\s+(band|night|show))?\s*$/i.test(artist)) return ''
-  const bare = artist.replace(/\([^)]*(\)|$)/g, ', ')
-  const acts = bare.split(SEPARATORS).filter(act => act && !NOT_THE_ARTIST.test(act)).map(squash).filter(Boolean)
-  return acts.map(act => ` ${act} `).join('\u0001')
+  return billRuns(artist).flat().map(act => ` ${act} `).join('\u0001')
+}
+
+// "Tyler, The Creator" and "Mumford & Sons" are one act each, and are written
+// exactly like a list of two. So a phrase may also run on past a comma, "&" or
+// "+", as long as it starts where an act starts (with or without its "the"):
+// these are the names it can be the beginning of. Not on a listing that
+// mentions a tribute or the like anywhere: those name the artists they imitate.
+function billNames(artist: string): string[] {
+  if (NOT_THE_ARTIST.test(artist)) return []
+  return billRuns(artist).flatMap(run => run.slice(0, -1).flatMap((_, i) => {
+    const name = run.slice(i).join(' ')
+    return name.startsWith('the ') ? [name, name.slice(4)] : [name]
+  }))
+}
+
+// ILIKE with the gaps between words left open, so the database also hands back
+// "Earth, Wind & Fire" for "earth wind fire"; holdsPhrase must then check what
+// comes back. Null when there's no gap, or when every word is so short that
+// the open read would be slow and match nearly anything.
+export function gapPattern(typed: string): string | null {
+  const words = typed.trim().split(/\s+/)
+  return words.length > 1 && words.some(word => squash(word).length >= 3) ? `%${words.join('%')}%` : null
+}
+
+// Whether what was typed is in the name, from the start of a word, whatever
+// punctuation either of them has.
+export function holdsPhrase(name: string, typed: string): boolean {
+  const phrase = squash(typed)
+  return phrase !== '' && ` ${squash(name)}`.includes(` ${phrase}`)
 }
 
 export interface NameColumns {
@@ -166,6 +211,7 @@ export interface NameColumns {
 // and are skipped; they also end a run.
 export function nameTermsMatch(row: NameColumns, terms: SearchTerm[]): boolean {
   const columns = [billActs(row.artist ?? ''), ` ${squash(row.venue ?? '')}`, ` ${squash(row.city ?? '')}`]
+  const wholeNames = billNames(row.artist ?? '')
   const state = (row.state ?? '').toUpperCase()
   const STATE = 3
 
@@ -185,7 +231,8 @@ export function nameTermsMatch(row: NameColumns, terms: SearchTerm[]): boolean {
       for (let j = i; j < words.length; j++) {
         const phrase = words.slice(i, j + 1).join(' ')
         for (let column = 0; column < 3; column++) {
-          if (column !== previous && columns[column].includes(` ${phrase}`) && matchFrom(j + 1, column)) return true
+          const found = columns[column].includes(` ${phrase}`) || (column === 0 && wholeNames.some(name => name.startsWith(phrase)))
+          if (column !== previous && found && matchFrom(j + 1, column)) return true
         }
         if (j === i && previous !== STATE && state) {
           const code = words[i].length === 2 ? words[i].toUpperCase() : STATE_NAMES[words[i]]
