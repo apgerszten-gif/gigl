@@ -171,6 +171,8 @@ function LogShowInner() {
   const [known, setKnown]         = useState<Record<string, TaggedPerson>>({})
   const [tagsReady, setTagsReady] = useState(true)
   const lookedUp = useRef(new Set<string>())
+  // Files taken off the log while still on their way up, by their url here.
+  const removedMedia = useRef(new Set<string>())
 
   function remember(people: TaggedPerson[]) {
     if (people.length === 0) return
@@ -406,6 +408,7 @@ function LogShowInner() {
     if (!item.file || item.upload) return item
     const upload = uploadShowMedia(supabase, userId, artistId, item.file, item.isVideo,
       stage => setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage } : m))),
+      () => !removedMedia.current.has(item.url),
     ).then(result => {
       setMedia(prev => prev.map(m => (m.url === item.url ? { ...m, stage: 'url' in result ? 'done' : 'failed' } : m)))
       return result
@@ -419,8 +422,9 @@ function LogShowInner() {
   const framed = (url: string, item: MediaItem) => (item.framing ? withFraming(url, item.framing) : url)
 
   function removeMedia(index: number) {
-    // A file already on its way up that nobody wants any more: remove it
-    // from storage when it lands, so it isn't left behind.
+    // A file already on its way up that nobody wants any more: don't try it
+    // again, and remove it from storage if it lands, so it isn't left behind.
+    if (media[index]) removedMedia.current.add(media[index].url)
     void media[index]?.upload?.then(result => {
       if ('path' in result) void supabase.storage.from('show-photos').remove([result.path])
     })
@@ -455,6 +459,15 @@ function LogShowInner() {
   const mediaWait = media.some(m => m.isVideo && m.stage === 'preparing') ? 'Preparing video…'
     : media.some(m => m.isVideo && m.stage === 'uploading') ? 'Uploading video…'
     : media.filter(m => m.stage === 'uploading').length > 1 ? 'Uploading photos…' : 'Uploading photo…'
+  // A weak signal can keep an upload going for minutes (lib/mediaUpload.ts),
+  // so after a while say how to get past it.
+  const uploading = media.some(m => m.stage === 'uploading')
+  const [slowUpload, setSlowUpload] = useState(false)
+  useEffect(() => {
+    if (!uploading) { setSlowUpload(false); return }
+    const timer = setTimeout(() => setSlowUpload(true), 30_000)
+    return () => clearTimeout(timer)
+  }, [uploading])
   // Signed out, uploads can only start once there's an account, so the save
   // that follows the sign-up sheet waits for them here.
   const [saveWhenReady, setSaveWhenReady] = useState<string | null>(null)
@@ -807,7 +820,9 @@ function LogShowInner() {
         </button>
         {mediaBusy && (
           <p className="-mt-2 text-center text-[11px] text-ink-faint">
-            {saveWhenReady ? 'Your log posts as soon as it’s ready.' : 'Save works as soon as it’s ready.'}
+            {slowUpload
+              ? `Slow connection. To ${saveWhenReady ? 'post' : 'save'} now, remove what’s still uploading and add it later.`
+              : saveWhenReady ? 'Your log posts as soon as it’s ready.' : 'Save works as soon as it’s ready.'}
           </p>
         )}
         {!user && (
