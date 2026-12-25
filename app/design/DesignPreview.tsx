@@ -232,7 +232,7 @@ function LeadersScreen({ onProfile }: { onProfile: () => void }) {
       </DemoHeader>
       <div className="px-5">
         <Segmented
-          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'artists', label: 'Artists' }]}
+          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'artists', label: 'Top rated' }]}
           value={view}
           onChange={setView}
         />
@@ -242,7 +242,7 @@ function LeadersScreen({ onProfile }: { onProfile: () => void }) {
           ? TOP_ARTISTS.slice(0, 3).map((a, i) => ({ key: a.name, rank: i + 1, name: a.name, initial: a.name.charAt(0), image: null, detail: `${a.score.toFixed(1)} · ${a.count} ratings`, href: '#' }))
           : TOP_REVIEWERS.slice(0, 3).map(r => ({ key: r.handle, rank: r.rank, name: `@${r.handle}`, initial: r.handle.charAt(0).toUpperCase(), image: null, detail: `${r.count} reviews`, href: '#' }))}
       >
-        <PickerPill label="Sample" onClick={() => {}}>{artists ? 'Performance' : 'Everywhere'}</PickerPill>
+        <PickerPill label="Sample" onClick={() => {}}>{artists ? 'Artist' : 'Everywhere'}</PickerPill>
       </Stage>
       <ol className="px-5 relative -mt-2.5">
         {artists
