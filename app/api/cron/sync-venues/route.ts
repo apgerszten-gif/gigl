@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { refuseUnlessAdmin } from '@/lib/adminAuth'
 import { syncVenues } from '@/lib/venues/sync'
-import { fillBlankGenres } from '@/lib/shows/repository'
+import { fillBlankGenres, removeListedNonMusic } from '@/lib/shows/repository'
 import { readVenueSyncMode, saveVenueSyncReport } from '@/lib/venues/settings'
 
 // Nightly read of independent venues' own websites (lib/venues/list.ts),
@@ -43,17 +43,30 @@ export async function GET(req: NextRequest) {
   await saveVenueSyncReport(report)
   console.log('[sync-venues] complete', { mode: report.mode, durationMs: report.durationMs, deadlineHit: report.deadlineHit, ...report.totals })
 
-  // Any show still without a genre, from any source. Here because this run
-  // has time to spare; it shares the switch, so a dry run writes nothing.
+  // Then two passes over the whole catalogue, here because this run has time
+  // to spare. They share the switch, so a dry run changes nothing.
+  // First, rows listed as not music are deleted (lib/shows/nonMusic.ts).
+  const afterSync = Date.now()
+  let removed: number | null = null
+  if (mode === 'live') {
+    try {
+      removed = await removeListedNonMusic()
+      console.log('[sync-venues] non-music removed', removed)
+    } catch (err) {
+      console.error('[sync-venues] removing non-music failed:', err instanceof Error ? err.message : err)
+    }
+  }
+
+  // Then any show still without a genre, from any source.
   let genres: { filled: number; failed: number } | null = null
   if (mode === 'live') {
     try {
-      genres = await fillBlankGenres(Math.max(0, FILL_BY_MS - report.durationMs))
+      genres = await fillBlankGenres(Math.max(0, FILL_BY_MS - report.durationMs - (Date.now() - afterSync)))
       console.log('[sync-venues] genres filled', genres)
     } catch (err) {
       console.error('[sync-venues] filling genres failed:', err instanceof Error ? err.message : err)
     }
   }
 
-  return NextResponse.json({ ranAt: report.ranAt, mode: report.mode, durationMs: report.durationMs, totals: report.totals, genres })
+  return NextResponse.json({ ranAt: report.ranAt, mode: report.mode, durationMs: report.durationMs, totals: report.totals, removed, genres })
 }
