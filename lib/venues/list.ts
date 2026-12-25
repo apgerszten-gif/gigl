@@ -19,6 +19,7 @@
 // run; one that never does is worth replacing.
 
 import { SYNC_CITIES } from '../shows/cities'
+import type { GenreId } from '../shows/genre'
 
 export interface VenueSeed {
   name: string
@@ -30,6 +31,10 @@ export interface VenueSeed {
   // which Ticketmaster lists with no events), so the room has no feed of
   // its own and the promoter is the only source.
   promoter?: boolean
+  // Set only where the room or promoter books one kind of music. Its shows
+  // carry it so the Upcoming tab's genre filter keeps them: a venue site
+  // seldom says what a night sounds like.
+  genre?: GenreId
 }
 
 interface VenueCity {
@@ -55,6 +60,7 @@ export interface Venue {
   lat:   number | null
   lng:   number | null
   promoter: boolean
+  genre: GenreId | null
 }
 
 const VENUE_CITIES: VenueCity[] = [
@@ -65,7 +71,7 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Union Pool', url: 'https://union-pool.com', city: 'Brooklyn' },
       { name: 'Elsewhere', url: 'https://www.elsewhere.club', city: 'Brooklyn' },
       { name: 'Market Hotel', url: 'https://www.markethotel.org', city: 'Brooklyn' },
-      { name: 'Saint Vitus', url: 'https://saintvitusbar.com', city: 'Brooklyn' },
+      { name: 'Saint Vitus', url: 'https://saintvitusbar.com', city: 'Brooklyn', genre: 'rock' },
       { name: 'Pianos', url: 'https://www.pianosnyc.com' },
       { name: 'Le Poisson Rouge', url: 'https://lpr.com' },
       { name: 'Public Records', url: 'https://publicrecords.nyc', city: 'Brooklyn' },
@@ -79,17 +85,17 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Brooklyn Storehouse', url: 'https://www.brooklynstorehouse.com', city: 'Brooklyn' },
       { name: 'Webster Hall', url: 'https://www.websterhall.com' },
       { name: 'Stage48', url: 'https://www.stage48.com' },
-      { name: 'Good Room', url: 'https://goodroombk.com', city: 'Brooklyn' },
-      { name: 'Nowadays', url: 'https://nowadays.nyc', city: 'Ridgewood' },
+      { name: 'Good Room', url: 'https://goodroombk.com', city: 'Brooklyn', genre: 'electronic' },
+      { name: 'Nowadays', url: 'https://nowadays.nyc', city: 'Ridgewood', genre: 'electronic' },
       { name: 'Schimanski', url: 'https://www.schimanskinyc.com', city: 'Brooklyn' },
-      { name: 'Basement', url: 'https://www.basementny.net', city: 'Queens' },
-      { name: 'Le Bain', url: 'https://www.lebainnewyork.com' },
+      { name: 'Basement', url: 'https://www.basementny.net', city: 'Queens', genre: 'electronic' },
+      { name: 'Le Bain', url: 'https://www.lebainnewyork.com', genre: 'electronic' },
     ],
   },
   {
     city: 'Los Angeles', state: 'CA', tz: 'America/Los_Angeles',
     venues: [
-      { name: 'Brownies & Lemonade', url: 'https://www.browniesandlemonade.com', promoter: true },
+      { name: 'Brownies & Lemonade', url: 'https://www.browniesandlemonade.com', promoter: true, genre: 'electronic' },
       { name: 'The Echo', url: 'https://www.theecho.com' },
       { name: 'Zebulon', url: 'https://zebulon.la' },
       { name: 'The Smell', url: 'https://www.thesmell.org' },
@@ -102,12 +108,12 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'The Mint', url: 'https://www.themintla.com' },
       // Promoters. Framework books Reframe Studios (several thousand, DICE
       // only) and other rooms; its site runs The Events Calendar.
-      { name: 'Framework', url: 'https://thisisframework.com', promoter: true },
+      { name: 'Framework', url: 'https://thisisframework.com', promoter: true, genre: 'electronic' },
       // Dance clubs, largest rooms first (by capacity).
       { name: 'Exchange LA', url: 'https://www.exchangela.com' },
-      { name: 'Academy LA', url: 'https://academyla.com' },
+      { name: 'Academy LA', url: 'https://academyla.com', genre: 'electronic' },
       { name: 'Avalon Hollywood', url: 'https://www.avalonhollywood.com' },
-      { name: 'Sound Nightclub', url: 'https://www.soundnightclub.com' },
+      { name: 'Sound Nightclub', url: 'https://www.soundnightclub.com', genre: 'electronic' },
       { name: 'The Belasco', url: 'https://thebelasco.com' },
       { name: 'Create Nightclub', url: 'https://www.createnightclub.com' },
       { name: 'Union', url: 'https://www.unionla.com' },
@@ -132,10 +138,10 @@ const VENUE_CITIES: VenueCity[] = [
       // Dance clubs, largest rooms first (by capacity).
       { name: 'Radius', url: 'https://www.radiuschicago.com' },
       { name: 'Sound-Bar', url: 'https://www.soundbarchicago.com' },
-      { name: 'Prysm', url: 'https://www.prysmchicago.com' },
+      { name: 'Prysm', url: 'https://www.prysmchicago.com', genre: 'electronic' },
       { name: 'Studio Paris', url: 'https://www.studioparischicago.com' },
-      { name: 'Spybar', url: 'https://www.spybarchicago.com' },
-      { name: 'Smartbar', url: 'https://smartbarchicago.com' },
+      { name: 'Spybar', url: 'https://www.spybarchicago.com', genre: 'electronic' },
+      { name: 'Smartbar', url: 'https://smartbarchicago.com', genre: 'electronic' },
       { name: 'Joy District', url: 'https://www.joydistrictchicago.com' },
       { name: 'Bottled Blonde', url: 'https://www.bottledblondechicago.com' },
     ],
@@ -177,7 +183,7 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Char\'s Has the Blues', url: 'https://www.charshastheblues.com' },
       // Dance clubs, largest rooms first (by capacity).
       { name: 'Monarch Theatre', url: 'https://www.monarchtheatre.com' },
-      { name: 'Walter Where?House', url: 'https://walterwherehouse.com' },
+      { name: 'Walter Where?House', url: 'https://walterwherehouse.com', genre: 'electronic' },
       { name: 'Shady Park', url: 'https://www.shadyparkaz.com', city: 'Tempe' },
       { name: 'Sky Lounge', url: 'https://www.skyloungeaz.com', city: 'Tempe' },
     ],
@@ -447,6 +453,7 @@ export const VENUES: Venue[] = VENUE_CITIES.flatMap(group =>
       lat:   point?.lat ?? null,
       lng:   point?.lng ?? null,
       promoter: !!seed.promoter,
+      genre:    seed.genre ?? null,
     }
   }),
 )
