@@ -27,7 +27,7 @@ A show reaches Gigl only if (1) a source lists it, (2) the nightly job asks the 
 | 13 | Festivals are in neither Ticketmaster pass | 1 | 🟡 |
 | 14 | Venue sync: small list, unreadable calendars, no reconciliation | 1, 3 | 📋 |
 | 15 | Search can't fold accents, or read "and" as "&" | 4 | 🟡 |
-| 16 | Silent 1,000-row truncation in log reads | 4 | 📋 |
+| 16 | Silent 1,000-row truncation in log reads | 4 | 🟡 |
 | 17 | Rooms and genres with no source at all | 1 | 📋 |
 | 18 | Near me on `/log` hides matches outside the radius | 4 | 📋 |
 
@@ -152,9 +152,9 @@ At least ten rooms in each of the 20 most populous cities, ranked by population 
 
 **Fix (partly done).** A name with a comma, `&` or `+` is found typed in full, with or without those marks (`billNames` and `gapPattern` in `lib/shows/searchTerms.ts`); a listing that mentions a tribute is still matched act by act. **Not done:** accents need a trigger-maintained `artist_key` column with a trigram index (SQL). Measure: `select count(*) from shows where artist ~ '[^ -~]';`.
 
-## 16. Silent 1,000-row truncation in log reads 📋
+## 16. Silent 1,000-row truncation in log reads 🟡
 
-Supabase answers at most 1,000 rows. `readLogs` (`lib/rankings.ts`) has no limit or order, so global rankings go wrong past ~1,000 logs; `ratingsForShows`, `artistHistory`, `searchArtists` and `reviewedShows` have the same shape at various sizes. Fix: `.range()` paging, or a SQL view. The app is early, so rankings is the one that bites first. Measure: `select count(*) from logged_shows;`.
+Supabase answers at most 1,000 rows. The global read in `readLogs` (`lib/rankings.ts`) is paged since Dec 2026. Still open: its by-user branch, `ratingsForShows`, `artistHistory`, `venueHistory`, `searchArtists` and `reviewedShows`. Fix: `.range()` paging, or a SQL view. Measure: `select count(*) from logged_shows;`.
 
 ## 17. Rooms and genres with no source at all 📋
 
