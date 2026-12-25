@@ -34,7 +34,7 @@ import { useShowSharing } from '@/lib/useShowSharing'
 //     with three parts, all kept in this page's state:
 //       when:  Tonight, This weekend, Next 7 days, Next 30 days, worked out on
 //              this device, so "tonight" is the phone's tonight
-//       genre: any of seven (lib/shows/genre.ts), read from shows.genre
+//       genre: any of those in lib/shows/genre.ts, read from shows.genre
 //       place: 10, 50 or 100 miles of you (or of a typed city), or anywhere
 //   - whose: Everything, or only the artists and venues you follow
 //     (lib/followedNames.ts), which you follow from their pages
