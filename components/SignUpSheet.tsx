@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { X } from 'lucide-react'
+import { Mail, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { normalizeUsername, isValidUsername, normalizeFullName, FULL_NAME_MAX, USERNAME_RULES_TEXT } from '@/lib/username'
-import { PhoneCodeForm } from '@/components/PhoneCodeForm'
+import { signupMetadata } from '@/lib/visitor'
+import { GoogleSignInButton } from '@/components/GoogleSignInButton'
+import { OrDivider } from '@/components/OrDivider'
+import { PhoneCodeForm, type PhoneStep } from '@/components/PhoneCodeForm'
 import { EmailSignUpSheet } from '@/components/EmailSignUpSheet'
 import { useSignupMethod } from '@/lib/signupMethod'
-import { ErrorNote, Field, Label, btnPrimary, fieldInput } from '@/components/ui'
+import { ErrorNote, Field, Label, Segmented, btnPrimary, btnSecondary, fieldInput } from '@/components/ui'
 
 type Step = 'phone' | 'email' | 'username'
 
@@ -40,8 +43,9 @@ export function SignUpSheet(props: SheetProps) {
 
 // The same phone number and code as /auth, which makes a new account or
 // signs a returning one in (components/PhoneCodeForm.tsx). A new account
-// then picks its username here. Email and password is sign-in only, for
-// accounts made before phone sign-up.
+// then picks its username here. Under the phone step, Google and email (a
+// Sign up / Sign in toggle) are the other ways in, as on /auth. Google leaves
+// the page for Google's sign-in and comes back through /auth/callback.
 function PhoneSignUpSheet({
   title, blurb, signInLabel = 'Sign in', finishLabel = 'Done',
   onClose, onSignedIn,
@@ -57,6 +61,11 @@ function PhoneSignUpSheet({
   }, [])
 
   const [step, setStep]         = useState<Step>('phone')
+  // Which part of the phone step is showing: Google and email are offered
+  // only while the number is being asked for, not once a code is on its way.
+  const [phoneStep, setPhoneStep] = useState<PhoneStep>('phone')
+  const [emailMode, setEmailMode] = useState<'signup' | 'signin'>('signup')
+  const [notice, setNotice]     = useState<string | null>(null)
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
   const [email, setEmail]       = useState('')
@@ -69,6 +78,7 @@ function PhoneSignUpSheet({
   function switchStep(next: Step) {
     setStep(next)
     setError(null)
+    setNotice(null)
   }
 
   // A new account, from either door, has no username yet: ask for one before
@@ -91,7 +101,33 @@ function PhoneSignUpSheet({
     onSignedIn(id)
   }
 
-  async function signInWithEmail() {
+  async function submitEmail() {
+    if (emailMode === 'signup') {
+      const cleaned = normalizeUsername(username)
+      if (!isValidUsername(cleaned)) { setError(USERNAME_RULES_TEXT); return }
+      setLoading(true)
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email, password,
+        options: { data: signupMetadata(), emailRedirectTo: `${window.location.origin}/auth/callback` },
+      })
+      if (signUpError || !data.user) {
+        setError(signUpError?.message ?? 'Could not sign up. Try again.')
+        setLoading(false)
+        return
+      }
+      // With email confirmation on there's no session yet: the link we sent
+      // finishes the sign-up (in a new page, so this log's photos don't survive).
+      if (!data.session) {
+        setNotice(`We sent a link to ${email}. Open it to finish signing up.`)
+        setLoading(false)
+        return
+      }
+      await supabase.from('profiles').upsert({ id: data.user.id, username: cleaned, username_set: true })
+      await finishSignIn(data.user.id)
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password })
     if (signInError || !data.user) {
@@ -134,8 +170,9 @@ function PhoneSignUpSheet({
     e.preventDefault()
     if (loading) return
     setError(null)
+    setNotice(null)
     if (step === 'username') finishUsername()
-    else signInWithEmail()
+    else submitEmail()
   }
 
   return (
@@ -168,10 +205,20 @@ function PhoneSignUpSheet({
 
         {step === 'phone' ? (
           <div className="mt-4 flex flex-col">
-            <PhoneCodeForm onVerified={finishSignIn} />
-            <button type="button" onClick={() => switchStep('email')} className="mt-3 self-center text-[12px] text-ink-muted">
-              Made your account with email? <span className="font-semibold text-accent">Sign in with email</span>
-            </button>
+            <PhoneCodeForm onStepChange={setPhoneStep} onVerified={finishSignIn} />
+            {phoneStep === 'phone' && (
+              <>
+                <OrDivider />
+                <div className="flex flex-col gap-2.5">
+                  <GoogleSignInButton onError={setError} />
+                  <button type="button" onClick={() => switchStep('email')} className={`${btnSecondary} w-full py-3.5 text-sm`}>
+                    <Mail size={18} strokeWidth={1.75} aria-hidden />
+                    Continue with email
+                  </button>
+                </div>
+                {error && <div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
+              </>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-2.5">
@@ -202,6 +249,24 @@ function PhoneSignUpSheet({
               </>
             ) : (
               <>
+                <Segmented
+                  options={[{ value: 'signup', label: 'Sign up' }, { value: 'signin', label: 'Sign in' }]}
+                  value={emailMode}
+                  onChange={m => { setEmailMode(m); setError(null); setNotice(null) }}
+                />
+                {emailMode === 'signup' && (
+                  <Field label="Username">
+                    <input
+                      value={username}
+                      onChange={e => setUsername(e.target.value)}
+                      placeholder="how you'll appear in the feed"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      className={fieldInput}
+                    />
+                  </Field>
+                )}
                 <Field label="Email">
                   <input
                     type="email"
@@ -212,13 +277,13 @@ function PhoneSignUpSheet({
                     className={fieldInput}
                   />
                 </Field>
-                <Field label="Password">
+                <Field label="Password" hint={emailMode === 'signup' ? '(6 character min)' : undefined}>
                   <input
                     type="password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    autoComplete="current-password"
+                    autoComplete={emailMode === 'signup' ? 'new-password' : 'current-password'}
                     className={fieldInput}
                   />
                 </Field>
@@ -226,18 +291,25 @@ function PhoneSignUpSheet({
             )}
 
             {error && <ErrorNote>{error}</ErrorNote>}
+            {notice && (
+              <p className="rounded-card border border-ink bg-paper px-3.5 py-2.5 text-xs leading-normal text-ink-muted">{notice}</p>
+            )}
 
             <button
               type="submit"
               disabled={loading}
               className={`${btnPrimary} w-full mt-1 py-4 text-xs ${loading ? 'opacity-70' : ''}`}
             >
-              {loading ? 'Please wait…' : step === 'username' ? finishLabel : signInLabel}
+              {loading ? 'Please wait…' : step === 'username' ? finishLabel : emailMode === 'signup' ? 'Create account' : signInLabel}
             </button>
             {step === 'email' && (
-              <button type="button" onClick={() => switchStep('phone')} className="mt-1 self-center text-[12px] font-semibold text-accent">
-                Use your phone number instead
-              </button>
+              <>
+                <OrDivider />
+                <GoogleSignInButton onError={setError} />
+                <button type="button" onClick={() => switchStep('phone')} className="mt-2 self-center text-[12px] font-semibold text-accent">
+                  Use your phone number instead
+                </button>
+              </>
             )}
           </form>
         )}
