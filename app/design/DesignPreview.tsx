@@ -5,7 +5,8 @@ import { ChevronRight, ImagePlus, MapPin, Pencil, Plus, Search, Share2 } from 'l
 import { BattleModeCard } from '@/components/BattleModeCard'
 import { useBattleMode } from '@/lib/battleMode'
 import { DockBar } from '@/components/BottomNav'
-import { LeaderRow, PickerPill } from '@/components/LeadersParts'
+import { Dropdown } from '@/components/Dropdown'
+import { LeaderRow } from '@/components/LeadersParts'
 import { Stage } from '@/components/Stage'
 import { NotificationsView } from '@/components/NotificationsSection'
 import type { Notification } from '@/lib/notifications'
@@ -221,10 +222,18 @@ const TOP_ARTISTS = [
   { name: 'Turnstile',    count: 12, score: 4.6 },
   { name: 'Wet Leg',      count: 9,  score: 4.5 },
 ]
+const TOP_VENUES = [
+  { name: 'The Fillmore',    count: 44, score: 4.9 },
+  { name: 'Red Rocks',       count: 31, score: 4.8 },
+  { name: 'Hollywood Bowl',  count: 26, score: 4.7 },
+  { name: 'Lodge Room',      count: 14, score: 4.6 },
+  { name: 'Bowery Ballroom', count: 11, score: 4.5 },
+]
 
 function LeadersScreen({ onProfile }: { onProfile: () => void }) {
-  const [view, setView] = useState<'reviewers' | 'artists'>('reviewers')
-  const artists = view === 'artists'
+  const [view, setView] = useState<'reviewers' | 'rated'>('reviewers')
+  const [list, setList] = useState<'Artist' | 'Venue'>('Artist')
+  const rated = view === 'rated' ? (list === 'Artist' ? TOP_ARTISTS : TOP_VENUES) : null
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
@@ -232,21 +241,28 @@ function LeadersScreen({ onProfile }: { onProfile: () => void }) {
       </DemoHeader>
       <div className="px-5">
         <Segmented
-          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'artists', label: 'Top rated' }]}
+          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'rated', label: 'Top rated' }]}
           value={view}
           onChange={setView}
         />
       </div>
       <Stage
-        acts={artists
-          ? TOP_ARTISTS.slice(0, 3).map((a, i) => ({ key: a.name, rank: i + 1, name: a.name, initial: a.name.charAt(0), image: null, detail: `${a.score.toFixed(1)} · ${a.count} ratings`, href: '#' }))
+        acts={rated
+          ? rated.slice(0, 3).map((a, i) => ({ key: a.name, rank: i + 1, name: a.name, initial: a.name.charAt(0), image: null, detail: `${a.score.toFixed(1)} · ${a.count} ratings`, href: '#' }))
           : TOP_REVIEWERS.slice(0, 3).map(r => ({ key: r.handle, rank: r.rank, name: `@${r.handle}`, initial: r.handle.charAt(0).toUpperCase(), image: null, detail: `${r.count} reviews`, href: '#' }))}
       >
-        <PickerPill label="Sample" onClick={() => {}}>{artists ? 'Artist' : 'Everywhere'}</PickerPill>
+        <Dropdown
+          key={view}
+          value={rated ? list : 'Everywhere'}
+          label="Sample"
+          groups={[{ options: rated
+            ? (['Artist', 'Venue'] as const).map(l => ({ key: l, label: l, on: l === list, onPick: () => setList(l) }))
+            : [{ key: 'everywhere', label: 'Everywhere', on: true, onPick: () => {} }] }]}
+        />
       </Stage>
       <ol className="px-5 relative -mt-2.5">
-        {artists
-          ? TOP_ARTISTS.slice(3).map((a, i) => (
+        {rated
+          ? rated.slice(3).map((a, i) => (
             <LeaderRow key={a.name} rank={i + 4} href="#" name={a.name} note={`${a.count} ratings`} score={a.score.toFixed(1)}
               photo={<ArtistPhoto name={a.name} className="w-10 h-10" iconSize={16} />} />
           ))
