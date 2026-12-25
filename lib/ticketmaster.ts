@@ -200,7 +200,7 @@ export interface SyncShow extends Show {
   // surrounding towns. Stored so a city's rows can be re-synced or purged as
   // a unit without guessing at venue city spellings.
   metro: string
-  // One of Gigl's seven genre buckets (lib/shows/genre.ts), read off
+  // One of Gigl's genre buckets (lib/shows/genre.ts), read off
   // Ticketmaster's classification, or null when it fits none. Stored in
   // shows.genre for the Upcoming tab's genre filter.
   genre: GenreId | null
