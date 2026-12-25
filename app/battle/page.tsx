@@ -159,7 +159,7 @@ function BattleInner() {
           Which set hit<br />harder<span className="text-accent">?</span>
         </h1>
         <p className="mb-6 text-[13px] leading-snug text-ink-muted">
-          Two shows you&apos;ve logged. Each pick adds a win and a loss to their records on Rankings and your
+          Two shows you&apos;ve logged. Each pick adds a win and a loss to their records on Leaders and your
           profile. Your star ratings don&apos;t change.
         </p>
 
