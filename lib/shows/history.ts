@@ -7,6 +7,8 @@
 import { supabase } from '../supabase'
 import { windowEndIso } from '../dates'
 import { getArtistImages } from '../artistImages'
+import { boardCity } from '../boardCity'
+import { distanceInMiles } from '../geo'
 import { nameKey } from '../nameKey'
 import { ratingsForShows, tallyRatings, overallRating, type ShowRating } from '../showRatings'
 import { festivalNameOf } from '../festivals'
@@ -128,21 +130,92 @@ export async function artistHistory(name: string): Promise<ShowHistory & { name:
   return { name: display, photo, ...split(shows), ratings, overall: overallRating(ratings) }
 }
 
-// A venue's page. Only catalogue rows: a log carries a venue's name but not
-// its city, and nine cities have a Fillmore.
-export async function venueHistory(name: string, city: string | null, state: string | null): Promise<ShowHistory & { name: string; city: string; state: string }> {
-  const catalogue = await showsAtVenue(name, city, state)
+interface VenueLog extends ArtistLog { city: string | null; lat: number | null; lng: number | null }
 
-  const unphotographed = catalogue.filter(s => !s.imageUrl).map(s => s.artist)
-  const [photoOf, ratings] = await Promise.all([
+// A log keeps no city when its place couldn't be looked up as it was saved.
+// The catalogue row it came from still knows.
+async function placed(logs: VenueLog[]): Promise<VenueLog[]> {
+  const ids = Array.from(new Set(logs.filter(l => !l.city).map(l => l.artist_id)))
+  if (ids.length === 0) return logs
+  const { data, error } = await supabase.from('shows').select('id, city, lat, lng').in('id', ids.slice(0, 100))
+  if (error) console.error('venue log places lookup failed:', error.message)
+  const place = new Map((data ?? []).map(row => [row.id as string, row]))
+  return logs.map(l => {
+    const row = l.city ? null : place.get(l.artist_id)
+    return row ? { ...l, city: row.city, lat: row.lat, lng: row.lng } : l
+  })
+}
+
+const SAME_TOWN_MILES = 60
+
+// The logs of a room that belong to the one asked for, since nine cities have
+// a Fillmore. A log fits when it's in the same town, or the same big city
+// (lib/boardCity.ts): Ticketmaster has the Hollywood Bowl in Hollywood and
+// setlist.fm has it in Los Angeles. One whose city nobody knows fits when
+// every other log of a room with that name is here.
+function logsHere(logs: VenueLog[], catalogue: Show[], city: string | null): VenueLog[] {
+  if (!city) return logs
+  const spots = catalogue.flatMap(s => (s.lat != null && s.lng != null ? [{ lat: s.lat, lng: s.lng }] : []))
+  // The same town's name isn't enough (Birmingham) when both places are known.
+  const sameTown = (log: VenueLog) => nameKey(log.city ?? '') === nameKey(city)
+    && (log.lat == null || log.lng == null || spots.length === 0
+      || spots.some(spot => distanceInMiles(spot, { lat: log.lat!, lng: log.lng! }) <= SAME_TOWN_MILES))
+  const boards = [
+    ...catalogue.map(s => boardCity({ city: s.city, lat: s.lat ?? null, lng: s.lng ?? null })),
+    ...logs.filter(sameTown).map(boardCity),
+  ]
+  const here = new Set(boards.flatMap(board => (board ? [nameKey(board)] : [])))
+  const fits = (log: VenueLog) => sameTown(log) || here.has(nameKey(boardCity(log) ?? ''))
+  const known = logs.filter(log => log.city)
+  const onlyHere = known.length > 0 && known.every(fits)
+  return logs.filter(log => (log.city ? fits(log) : onlyHere))
+}
+
+// A venue's page. As on an artist's, shows people have logged count too: the
+// catalogue only keeps a year, and never has setlist.fm's.
+export async function venueHistory(name: string, city: string | null, state: string | null): Promise<ShowHistory & { name: string; city: string; state: string }> {
+  const exact = name.trim().replace(/[\\%_]/g, ch => `\\${ch}`)
+  const [catalogue, allLogs] = await Promise.all([
+    showsAtVenue(name, city, state),
+    supabase
+      .from('logged_shows')
+      .select('artist_id, artist_name, venue, stage, day, show_date, performance_rating, venue_rating, city, lat, lng')
+      .ilike('venue', exact)
+      .is('stage', null)
+      .limit(1000)
+      .then(({ data, error }) => {
+        if (error) console.error('venue logs lookup failed:', error.message)
+        return (data ?? []) as VenueLog[]
+      }),
+  ])
+  const logs = city ? logsHere(await placed(allLogs), catalogue, city) : allLogs
+
+  // One row per logged show the catalogue doesn't have. A night it has under
+  // another id is already listed; that log's rating still counts.
+  const catalogueIds = new Set(catalogue.map(s => s.id))
+  const night = (artist: string, date: string | null) => `${nameKey(artist)}|${date ?? ''}`
+  const listedNights = new Set(catalogue.map(s => night(s.artist, s.isoDate)))
+  const loggedOnly = new Map<string, ListedShow>()
+  for (const log of logs) {
+    if (catalogueIds.has(log.artist_id) || loggedOnly.has(log.artist_id)) continue
+    if (log.show_date && listedNights.has(night(log.artist_name, log.show_date))) continue
+    loggedOnly.set(log.artist_id, { ...listedFromLog(log), city: log.city ?? '', lat: log.lat, lng: log.lng })
+  }
+
+  const unphotographed = [...catalogue.filter(s => !s.imageUrl).map(s => s.artist), ...Array.from(loggedOnly.values()).map(s => s.artist)]
+  const [photoOf, catalogueRatings] = await Promise.all([
     unphotographed.length > 0 ? getArtistImages(supabase, unphotographed) : Promise.resolve(() => null),
     ratingsForShows(supabase, catalogue.map(s => s.id)),
   ])
-  const shows = catalogue.map(s => listed(s.imageUrl ? s : { ...s, imageUrl: photoOf(s.artist) }))
+  const ratings = { ...tallyRatings(logs), ...catalogueRatings }
+  const shows = [
+    ...catalogue.map(s => listed(s.imageUrl ? s : { ...s, imageUrl: photoOf(s.artist) })),
+    ...Array.from(loggedOnly.values()).map(s => ({ ...s, imageUrl: photoOf(s.artist) })),
+  ]
 
   const first = catalogue[0]
   return {
-    name:  first?.venue ?? name.trim(),
+    name:  first?.venue ?? logs[0]?.venue ?? name.trim(),
     city:  first?.city ?? city ?? '',
     state: first?.state ?? state ?? '',
     ...split(shows),
