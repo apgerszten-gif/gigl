@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { nameKey } from './nameKey'
 
-// Everyone's ratings read as leaderboards (/rankings): artists as a whole,
+// Everyone's ratings read as leaderboards (/leaders, Artists): artists as a whole,
 // and venues, rather than one row per show. An artist's place comes from
 // every show of theirs anyone has rated, and a venue's from every show there.
 //
@@ -114,6 +114,11 @@ export function sortRankings<T extends Ranked>(rows: T[], metric: RankMetric): T
     b.scores[metric] - a.scores[metric] || b.count - a.count || a.name.localeCompare(b.name))
 }
 
+// The Artists board leaves out anyone with a single rating: one person's five
+// stars says little, and a third of the list used to be exactly that, in A to
+// Z order (Dec 2026).
+export const MIN_ARTIST_RATINGS = 2
+
 // One row per artist, however many shows of theirs were rated. Names are
 // matched loosely (nameKey), so "Charli XCX" and "Charli xcx" are one artist.
 export function rankArtists(logs: LoggedShowForRanking[]): ArtistRanking[] {
@@ -181,14 +186,23 @@ export function rankVenues(logs: LoggedShowForRanking[], places: Record<string, 
 // PostgREST puts `in` filters in the URL, so ids go up in chunks.
 const ID_CHUNK = 100
 
+// Supabase answers at most 1,000 rows a request, so logs come a page at a time.
+const PAGE = 1000
+
 // Everyone's logs, or only those by `userIds` (the Following view: you and
 // the people you follow), read a chunk of people at a time.
 async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<LoggedShowForRanking[]> {
   if (!userIds) {
-    const { data, error } = await client.from('logged_shows').select(RANKINGS_SELECT)
-    // A failed read must not look like "no ratings yet" with nothing logged.
-    if (error) console.error('[rankings] logged_shows query failed:', error.message)
-    return (data ?? []) as LoggedShowForRanking[]
+    const all: LoggedShowForRanking[] = []
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await client
+        .from('logged_shows').select(RANKINGS_SELECT).order('id').range(from, from + PAGE - 1)
+      // A failed read must not look like "no ratings yet" with nothing logged.
+      if (error) { console.error('[rankings] logged_shows query failed:', error.message); break }
+      all.push(...((data ?? []) as LoggedShowForRanking[]))
+      if ((data ?? []).length < PAGE) break
+    }
+    return all
   }
   const logs: LoggedShowForRanking[] = []
   for (let i = 0; i < userIds.length; i += ID_CHUNK) {
@@ -201,7 +215,7 @@ async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<Log
 }
 
 // Everything the page needs, read the same way by the server render
-// (app/rankings/page.tsx) and the live refresh (RankingsClient). `userIds`
+// (app/leaders/page.tsx) and the live refresh (LeadersClient). `userIds`
 // narrows it to those people's ratings.
 export async function loadRankings(
   client: SupabaseClient, userIds?: string[],
