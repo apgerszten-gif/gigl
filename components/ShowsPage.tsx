@@ -163,7 +163,8 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         // A night the page already lists is the same show: setlist.fm files
         // each act's set separately, so the openers of a show the catalogue
         // has under its headliner would otherwise turn up again here.
-        const listedNights = new Set(past.map(s => s.isoDate))
+        // One act's set that someone logged at a venue isn't the whole night.
+        const listedNights = new Set(past.filter(s => kind === 'artist' || !s.id.startsWith('setlistfm-')).map(s => s.isoDate))
         // The artist search can bring back a second act with a similar name,
         // and the venue search other cities' rooms of the same name.
         const fits = (s: ListedShow) => kind === 'artist'
@@ -208,6 +209,9 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const older = allPast.filter(s => !onTop.some(g => g.shows.includes(s)))
   const pastVisible = older.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
+  // A show someone logged can be from any year.
+  const yearAgo = new Date((today ? Date.parse(`${today}T00:00:00Z`) : Date.now()) - 366 * 86400000).toISOString().slice(0, 10)
+  const pastYear = past.filter(s => s.isoDate == null || s.isoDate >= yearAgo).length
 
   // A night with a question of its own (lib/eventPrompts.ts): the page is
   // the question and that night's acts to rate, and nothing below them.
@@ -281,7 +285,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <Card className="flex py-3">
               <Stat value={upcoming.length} label="Coming up" />
               <div className="flex-1 flex border-l border-ink/10">
-                <Stat value={kind === 'artist' ? pastTotal : past.length} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
+                <Stat value={kind === 'artist' ? pastTotal : pastYear} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
               </div>
               <div className="flex-1 flex border-l border-ink/10">
                 {ratingCount > 0 ? (
@@ -350,7 +354,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <section hidden={allOnTop}>
               <div className="flex items-baseline justify-between gap-3 pb-2">
                 <Label>Past shows</Label>
-                {earlier.length > 0 && (
+                {allPast.some(s => s.id.startsWith('setlistfm-')) && (
                   <a
                     href="https://www.setlist.fm"
                     target="_blank"

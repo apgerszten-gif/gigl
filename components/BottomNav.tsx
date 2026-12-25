@@ -21,7 +21,8 @@ export type DockTab = 'feed' | 'upcoming' | 'log' | 'leaders' | 'profile'
 // next. Upcoming (/upcoming) is that, a destination of its own rather than a
 // spacer, and with it in the dock Rankings came back as a tab too, so Log
 // keeps the middle and Feed is only the stream. Leaders took Rankings' place
-// (Dec 2026): the top reviewers, with the artist list one tap inside it.
+// (Dec 2026): the top reviewers, with the artists and
+// venues one tap inside it.
 const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?: string }[] = [
   { id: 'feed',     label: 'Feed',     href: '/feed',            Icon: Newspaper },
   { id: 'upcoming', label: 'Upcoming', href: '/upcoming',        Icon: CalendarDays },

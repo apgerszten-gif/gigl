@@ -102,8 +102,10 @@ export function ReviewerBoard({ data, board, onBoardChange }: {
         )}
       </div>
 
-      {/* Lets the end of the list scroll clear of the bar. */}
-      {showBar && <div aria-hidden="true" className="h-20" />}
+      {/* Lets the end of the list scroll clear of the bar. There whether or not
+          the bar is: a page that got shorter as your row came into view would
+          push it straight back under. */}
+      {user && me && <div aria-hidden="true" className="h-20" />}
       {showBar && me && (
         <div className="fixed inset-x-0 bottom-[var(--dock-h,64px)] z-30 pointer-events-none">
           {/* Paper behind it, so half a row doesn't show under the bar. */}

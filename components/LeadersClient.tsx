@@ -1,31 +1,32 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { AppHeader } from '@/components/AppHeader'
-import { ArtistBoard } from '@/components/ArtistBoard'
 import { useAuth } from '@/components/AuthProvider'
 import BottomNav from '@/components/BottomNav'
 import { Logo } from '@/components/Logo'
+import { RatedBoard, type RatedList } from '@/components/RatedBoard'
 import { ReviewerBoard } from '@/components/ReviewerBoard'
 import { ErrorNote, LoadingLabel, Segmented } from '@/components/ui'
-import { loadReviewers, type Board, type ReviewerData } from '@/lib/leaders'
-import { defaultRankMetric, loadRankings, type ArtistRanking, type RankMetric } from '@/lib/rankings'
+import { boardFromParams, loadReviewers, type Board, type ReviewerData } from '@/lib/leaders'
+import { loadRankings, type Rankings } from '@/lib/rankings'
 import { createClient } from '@/lib/supabase/client'
 
-export type LeadersView = 'reviewers' | 'artists'
+export type LeadersView = 'reviewers' | 'rated'
 
 const VIEWS: { value: LeadersView; label: string }[] = [
   { value: 'reviewers', label: 'Reviewers' },
-  { value: 'artists',   label: 'Artists' },
+  { value: 'rated',     label: 'Top rated' },
 ]
 
-// Which list is open is kept in the address, so it can be shared or reloaded.
-// app/leaders/page.tsx reads it back.
-function leadersUrl(view: LeadersView, board: Board, metric: RankMetric): string {
+// Which list is open lives in the address and nowhere else, so it can be
+// shared or reloaded, and Back from someone's page lands on it again. (Kept in
+// state, Back reopened Reviewers: Next replays the page's first props.)
+function leadersUrl(view: LeadersView, board: Board, list: RatedList): string {
   const params = new URLSearchParams()
-  if (view === 'artists') {
-    params.set('view', 'artists')
-    if (metric !== defaultRankMetric('artists')) params.set('by', metric)
+  if (view === 'rated') {
+    params.set('view', list)
   } else if (board.kind !== 'everywhere') {
     if (board.kind === 'venue') params.set('venue', board.venue)
     if (board.city) params.set('city', board.city)
@@ -34,28 +35,34 @@ function leadersUrl(view: LeadersView, board: Board, metric: RankMetric): string
   return query ? `/leaders?${query}` : '/leaders'
 }
 
-// The Leaders tab: the people who review most, and the artists they rate
-// highest. Both arrive with the page, so the switch between them is instant.
-export function LeadersClient({ initialView, initialBoard, initialMetric, initialReviewers, initialRankings, artistImages }: {
-  initialView:      LeadersView
-  initialBoard:     Board
-  initialMetric:    RankMetric
+// The Leaders tab: the people who review most, and the artists and venues
+// they rate highest. Both arrive with the page, so the switch between them is instant.
+export function LeadersClient({ initialReviewers, initialRankings, artistImages }: {
   // Null when the server couldn't read them.
   initialReviewers: ReviewerData | null
-  initialRankings:  ArtistRanking[]
+  initialRankings:  Rankings
   artistImages:     Record<string, string>
 }) {
   const { user } = useAuth()
-  const [view, setView]           = useState(initialView)
-  const [board, setBoard]         = useState(initialBoard)
-  const [metric, setMetric]       = useState(initialMetric)
+  const params = useSearchParams()
+  const asked = params.get('view')
+  const view: LeadersView = asked === 'artists' || asked === 'venues' ? 'rated' : 'reviewers'
+  // The other side's choice isn't in the address, so it's remembered here for
+  // switching back.
+  const lastBoard = useRef<Board>({ kind: 'everywhere' })
+  const lastList = useRef<RatedList>('artists')
+  const board = useMemo(() => boardFromParams(key => params.get(key)), [params])
+  const list: RatedList = asked === 'venues' ? 'venues' : 'artists'
+  useEffect(() => {
+    if (view === 'rated') lastList.current = list
+    else lastBoard.current = board
+  }, [view, list, board])
+  const open = (next: LeadersView, nextBoard: Board, nextList: RatedList) =>
+    window.history.replaceState(null, '', leadersUrl(next, nextBoard, nextList))
+
   const [reviewers, setReviewers] = useState(initialReviewers)
   const [rankings, setRankings]   = useState(initialRankings)
   const [failed, setFailed]       = useState(false)
-
-  useEffect(() => {
-    window.history.replaceState(null, '', leadersUrl(view, board, metric))
-  }, [view, board, metric])
 
   const refreshReviewers = useCallback(async () => {
     const next = await loadReviewers(createClient())
@@ -78,7 +85,7 @@ export function LeadersClient({ initialView, initialBoard, initialMetric, initia
       .channel('leaders-logged_shows')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'logged_shows' }, async () => {
         void refreshReviewers()
-        setRankings((await loadRankings(supabase)).artists)
+        setRankings(await loadRankings(supabase))
       })
       .subscribe()
     return () => { void supabase.removeChannel(channel) }
@@ -89,17 +96,17 @@ export function LeadersClient({ initialView, initialBoard, initialMetric, initia
       <AppHeader>
         <Logo href="/feed" />
       </AppHeader>
-      <h1 className="sr-only">{view === 'artists' ? 'Top artists' : 'Top reviewers'}</h1>
+      <h1 className="sr-only">{view === 'reviewers' ? 'Top reviewers' : `Top rated ${list}`}</h1>
 
       <div className="px-5">
-        <Segmented options={VIEWS} value={view} onChange={setView} />
+        <Segmented options={VIEWS} value={view} onChange={next => open(next, lastBoard.current, lastList.current)} />
       </div>
 
       <main>
-        {view === 'artists' ? (
-          <ArtistBoard rankings={rankings} metric={metric} onMetricChange={setMetric} images={artistImages} />
+        {view === 'rated' ? (
+          <RatedBoard rankings={rankings} list={list} onListChange={next => open('rated', board, next)} images={artistImages} />
         ) : reviewers ? (
-          <ReviewerBoard data={reviewers} board={board} onBoardChange={setBoard} />
+          <ReviewerBoard data={reviewers} board={board} onBoardChange={next => open('reviewers', next, list)} />
         ) : failed ? (
           <div className="px-5 pt-4"><ErrorNote>Couldn&apos;t load the board. Pull down to try again.</ErrorNote></div>
         ) : (
