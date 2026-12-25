@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { distanceInMiles } from './geo'
+import { boardCities } from './boardCity'
 import { nameKey } from './nameKey'
-import { SYNC_CITIES, type SyncCity } from './shows/cities'
 
 // Top reviewers (/leaders): who has reviewed the most shows in words, ever.
 // A log with stars and no words doesn't count. The same reviews make every
@@ -37,47 +36,14 @@ export interface RankedReviewer extends Person {
   count:  number
 }
 
-// ── Places ───────────────────────────────────────────────────────────────────
-
-// The cities that take in the places around them: Inglewood and Pasadena are
-// Los Angeles, Brooklyn is New York. Anywhere farther out keeps its own name
-// (Indio).
-const METRO_MILES = 30
-const METRO_NAMES = new Set([
-  'New York, NY', 'Los Angeles, CA', 'San Francisco, CA', 'San Diego, CA', 'Sacramento, CA', 'Chicago, IL',
-  'Houston, TX', 'Austin, TX', 'Dallas, TX', 'San Antonio, TX', 'Phoenix, AZ', 'Philadelphia, PA', 'Pittsburgh, PA',
-  'Seattle, WA', 'Portland, OR', 'Denver, CO', 'Boston, MA', 'Washington, DC', 'Baltimore, MD', 'Atlanta, GA',
-  'Miami, FL', 'Orlando, FL', 'Tampa, FL', 'Nashville, TN', 'New Orleans, LA', 'Detroit, MI', 'Minneapolis, MN',
-  'Milwaukee, WI', 'St. Louis, MO', 'Kansas City, MO', 'Indianapolis, IN', 'Columbus, OH', 'Cleveland, OH',
-  'Cincinnati, OH', 'Charlotte, NC', 'Raleigh, NC', 'Las Vegas, NV', 'Salt Lake City, UT',
-  'Toronto, ON', 'Montreal, QC', 'Vancouver, BC',
-])
-const METROS = SYNC_CITIES.filter(c => METRO_NAMES.has(`${c.city}, ${c.stateCode}`))
-
-function nearest(cities: SyncCity[], at: { lat: number; lng: number }): SyncCity | null {
-  let best: { city: SyncCity; miles: number } | null = null
-  for (const city of cities) {
-    const miles = distanceInMiles(at, city)
-    if (miles <= METRO_MILES && (!best || miles < best.miles)) best = { city, miles }
-  }
-  return best?.city ?? null
-}
-
-// The board a log's place belongs to.
-export function boardCity(place: { city: string | null; lat: number | null; lng: number | null }): string | null {
-  const city = place.city?.trim() || null
-  const at = place.lat != null && place.lng != null ? { lat: place.lat, lng: place.lng } : null
-  const metro = at ? nearest(METROS, at) : null
-  if (metro) return metro.city
-  if (!city || !at) return city
-  // Portland, Maine isn't Portland: a log keeps no state, so take it from
-  // the list when the name is one of the big cities'.
-  const clash = METROS.some(m => nameKey(m.city) === nameKey(city))
-  const own = clash ? nearest(SYNC_CITIES.filter(c => nameKey(c.city) === nameKey(city)), at) : null
-  return own ? `${own.city}, ${own.stateCode}` : city
-}
-
 // ── Boards ───────────────────────────────────────────────────────────────────
+
+// Which board the address asks for, and back again (/leaders?venue=…&city=…).
+export function boardFromParams(get: (key: string) => string | null): Board {
+  const city = get('city')?.trim() || null
+  const venue = get('venue')?.trim() || null
+  return venue ? { kind: 'venue', venue, city } : city ? { kind: 'city', city } : { kind: 'everywhere' }
+}
 
 function onBoard(review: Review, board: Board): boolean {
   if (board.kind === 'everywhere') return true
@@ -209,9 +175,10 @@ export async function loadReviewers(client: SupabaseClient): Promise<ReviewerDat
   }
 
   // Not a venue: a festival set's `stage`.
+  const cityOf = boardCities()
   const reviews: Review[] = logs.map(l => ({
     userId: l.user_id, showId: l.artist_id, hearts: hearts.get(l.id) ?? 0, at: l.created_at,
-    city: boardCity(l), venue: l.stage ? null : l.venue?.trim() || null,
+    city: cityOf(l), venue: l.stage ? null : l.venue?.trim() || null,
   }))
 
   // A log with no city joins the one city its venue is known in, or keeps a
@@ -223,8 +190,9 @@ export async function loadReviewers(client: SupabaseClient): Promise<ReviewerDat
     known.set(nameKey(city), city)
     citiesOf.set(nameKey(venue), known)
   }
-  for (const review of reviews) {
-    if (!review.venue || review.city) continue
+  for (const [i, review] of Array.from(reviews.entries())) {
+    // One with a town but no board is known to be somewhere else.
+    if (!review.venue || review.city || logs[i].city?.trim()) continue
     const known = Array.from(citiesOf.get(nameKey(review.venue))?.values() ?? [])
     if (known.length === 1) review.city = known[0]
   }
