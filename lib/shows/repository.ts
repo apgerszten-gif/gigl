@@ -790,28 +790,36 @@ export interface VenueShowRow {
   metro:     string
   image_url: string | null
   ticket_url: string | null
+  // Left out, not null, when the run couldn't find out: the stored value stays.
+  genre?:    GenreId | null
 }
 
 export async function upsertVenueShows(rows: VenueShowRow[]): Promise<UpsertResult> {
   const now = new Date().toISOString()
-  const withTickets = await hasTicketColumn()
+  const [withTickets, withGenre] = await Promise.all([hasTicketColumn(), hasGenreColumn()])
   let upserted = 0
   let failed   = 0
 
-  for (let i = 0; i < rows.length; i += UPSERT_BATCH_SIZE) {
-    const batch = rows.slice(i, i + UPSERT_BATCH_SIZE).map(({ ticket_url, ...row }) => ({
-      ...row,
-      ...(withTickets ? { ticket_url } : {}),
-      source:       'venue',
-      emoji:        '🎵',
-      last_seen_at: now,
-    }))
-    const { error } = await supabaseAdmin().from('shows').upsert(batch, { onConflict: 'id' })
-    if (error) {
-      console.error(`[sync-venues] upsert batch ${i / UPSERT_BATCH_SIZE} failed:`, error.message)
-      failed += batch.length
-    } else {
-      upserted += batch.length
+  // Rows with and without a genre go in separate requests: a bulk upsert
+  // writes null for any column that only some of its rows name.
+  const groups = [rows.filter(r => r.genre !== undefined), rows.filter(r => r.genre === undefined)]
+  for (const group of groups) {
+    for (let i = 0; i < group.length; i += UPSERT_BATCH_SIZE) {
+      const batch = group.slice(i, i + UPSERT_BATCH_SIZE).map(({ ticket_url, genre, ...row }) => ({
+        ...row,
+        ...(withTickets ? { ticket_url } : {}),
+        ...(withGenre && genre !== undefined ? { genre } : {}),
+        source:       'venue',
+        emoji:        '🎵',
+        last_seen_at: now,
+      }))
+      const { error } = await supabaseAdmin().from('shows').upsert(batch, { onConflict: 'id' })
+      if (error) {
+        console.error(`[sync-venues] upsert batch ${i / UPSERT_BATCH_SIZE} failed:`, error.message)
+        failed += batch.length
+      } else {
+        upserted += batch.length
+      }
     }
   }
   return { upserted, failed }
@@ -840,6 +848,45 @@ export async function catalogueShowsAtVenue(
     .limit(1000)
   if (error) throw new Error(`catalogue lookup failed: ${error.message}`)
   return (data ?? []) as { artist: string; show_date: string }[]
+}
+
+// What Ticketmaster calls each of these acts, for the venue sync, whose
+// sources don't say. Exact names only, and nothing for a name it has filed
+// under two genres, which may be two different acts.
+// Listing titles that Ticketmaster also has as an artist ("Thursday" is a
+// band, and a day label on a bar's calendar).
+const NOT_AN_ACT = /^(mon|tues|wednes|thurs|fri|satur|sun)day$|^(live music|jazz|nye)$/i
+
+export async function ticketmasterGenres(artists: string[]): Promise<Map<string, GenreId>> {
+  const found = new Map<string, GenreId>()
+  if (!(await hasGenreColumn())) return found
+  // A quote or backslash would break the `in` filter for its whole chunk.
+  const names = Array.from(new Set(artists)).filter(n => !/["\\]/.test(n) && !NOT_AN_ACT.test(n))
+  const mixed = new Set<string>()
+  // Chunked and paged for the same reasons as knownMusicVenues below.
+  const PAGE = 1000
+  for (let i = 0; i < names.length; i += 25) {
+    const chunk = names.slice(i, i + 25)
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('shows')
+        .select('artist, genre')
+        .eq('source', 'ticketmaster')
+        .not('genre', 'is', null)
+        .in('artist', chunk)
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (error) throw new Error(`genre lookup failed: ${error.message}`)
+      for (const row of (data ?? []) as { artist: string; genre: GenreId }[]) {
+        const earlier = found.get(row.artist)
+        if (earlier && earlier !== row.genre) mixed.add(row.artist)
+        found.set(row.artist, row.genre)
+      }
+      if ((data ?? []).length < PAGE) break
+    }
+  }
+  mixed.forEach(name => found.delete(name))
+  return found
 }
 
 // Which of these venues already have music-category Ticketmaster shows in

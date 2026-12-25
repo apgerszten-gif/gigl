@@ -6,8 +6,10 @@
 // and a little different: Indie / Alt is its own bucket, and Latin wins over
 // Pop for a "Latin Pop" night. Anything that fits none of them (country, jazz,
 // classical, folk, reggae, world, ...) stays null: those shows still list,
-// they just drop out while a genre chip is on. Rows from venue websites,
-// festival lineups and hand-added shows carry no classification at all.
+// they just drop out while a genre chip is on. Festival lineups and
+// hand-added shows carry no classification at all. A venue-website show takes
+// the room's genre when lib/venues/list.ts gives it one, else the genre
+// Ticketmaster has for the same act (lib/venues/sync.ts).
 //
 // Stored in `shows.genre` by the nightly syncs (lib/shows/repository.ts).
 
