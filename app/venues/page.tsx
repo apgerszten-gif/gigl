@@ -4,8 +4,8 @@ import { venueHistory } from '@/lib/shows/history'
 import { ShowsPage } from '@/components/ShowsPage'
 
 // /venues?name=The%20Fillmore&city=San%20Francisco&state=CA - every show the
-// catalogue has at one venue, coming up and in the past year, opened from the
-// Feed's search. City and state pick out one room when the name is shared.
+// catalogue has at one venue, coming up and in the past year, and any people
+// have logged there. Opened from the Feed's search and from Leaders. City and state pick out one room when the name is shared.
 
 // See app/artists/page.tsx.
 export const dynamic = 'force-dynamic'
