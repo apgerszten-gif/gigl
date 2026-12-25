@@ -19,6 +19,7 @@ import type { Show, SyncShow } from '../ticketmaster'
 import { hasTicketColumn } from './ticketColumn'
 import { hasGenreColumn } from './genreColumn'
 import type { GenreId } from './genre'
+import { emojiGenre, actGuess, guessGenre } from './guessGenre'
 
 // Matches the `shows` table's columns; the API layer maps this to the `Show`
 // shape the client already consumes, so switching search from Ticketmaster to
@@ -746,7 +747,8 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
     image_url:    s.imageUrl,
     last_seen_at: now,
     ...(withTickets ? { ticket_url: s.ticketUrl ?? null } : {}),
-    ...(withGenre ? { genre: s.genre ?? null } : {}),
+    // Never null: the same guess every night, so it isn't undone either.
+    ...(withGenre ? { genre: s.genre ?? guessGenre(s) } : {}),
   }))
 
   let upserted = 0
@@ -873,6 +875,11 @@ export async function ticketmasterGenres(artists: string[]): Promise<Map<string,
         .select('artist, genre')
         .eq('source', 'ticketmaster')
         .not('genre', 'is', null)
+        // Our own guesses are in this column too and mustn't count as
+        // Ticketmaster's word. It gave them the plain note emoji, which it also
+        // gives to some electronic and Latin it did classify.
+        .neq('genre', 'other')
+        .or('emoji.neq.🎵,genre.in.(electronic,latin)')
         .in('artist', chunk)
         .order('id')
         .range(from, from + PAGE - 1)
@@ -887,6 +894,62 @@ export async function ticketmasterGenres(artists: string[]): Promise<Map<string,
   }
   mixed.forEach(name => found.delete(name))
   return found
+}
+
+// Gives a genre to every row still without one: rows from before the syncs
+// guessed, past shows no sync will see again, and imported lineups. Stops at
+// the deadline and carries on the next night.
+export async function fillBlankGenres(deadlineMs: number): Promise<{ filled: number; failed: number }> {
+  let filled = 0
+  let failed = 0
+  if (!(await hasGenreColumn())) return { filled, failed }
+  const startedAt = Date.now()
+  const admin = supabaseAdmin()
+  let after = ''
+
+  while (Date.now() - startedAt < deadlineMs) {
+    const { data, error } = await admin
+      .from('shows')
+      .select('id, source, artist, venue, city, emoji')
+      .is('genre', null)
+      .gt('id', after)
+      .order('id')
+      .limit(1000)
+    if (error) throw new Error(`blank genre read failed: ${error.message}`)
+    const rows = (data ?? []) as { id: string; source: string; artist: string; venue: string; city: string; emoji: string | null }[]
+    if (rows.length === 0) break
+    after = rows[rows.length - 1].id
+
+    const fromEmoji = (row: (typeof rows)[number]) => (row.source === 'ticketmaster' ? emojiGenre(row.emoji) : null)
+    // Only the names nothing else settles are worth asking the catalogue about.
+    const unknown = rows.filter(r => !fromEmoji(r) && !actGuess(r.artist)).map(r => r.artist)
+    const elsewhere = unknown.length ? await ticketmasterGenres(unknown) : new Map<string, GenreId>()
+
+    const byGenre = new Map<GenreId, string[]>()
+    for (const row of rows) {
+      const genre = fromEmoji(row) ?? elsewhere.get(row.artist) ?? guessGenre(row)
+      const ids = byGenre.get(genre)
+      if (ids) ids.push(row.id)
+      else byGenre.set(genre, [row.id])
+    }
+
+    for (const [genre, ids] of Array.from(byGenre.entries())) {
+      // 100 at a time: venue ids are long and the list travels in the URL.
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100)
+        // Still blank: a sync running alongside keeps what it wrote.
+        const { error: updateError } = await admin
+          .from('shows').update({ genre }).in('id', chunk).is('genre', null)
+        if (updateError) {
+          console.error('[fill-genres] update failed:', updateError.message)
+          failed += chunk.length
+        } else {
+          filled += chunk.length
+        }
+      }
+    }
+  }
+  return { filled, failed }
 }
 
 // Which of these venues already have music-category Ticketmaster shows in
@@ -1158,6 +1221,7 @@ export async function insertUserShow(input: UserShowInput): Promise<Show> {
     image_url:    null,
     submitted_by: input.userId,
     last_seen_at: new Date().toISOString(),
+    ...((await hasGenreColumn()) ? { genre: guessGenre(input) } : {}),
   }
 
   const { data, error } = await supabaseAdmin()

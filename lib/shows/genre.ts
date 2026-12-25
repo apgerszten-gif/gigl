@@ -1,17 +1,16 @@
-// The seven genres the Upcoming tab's Filters sheet offers, and the mapping
-// from Ticketmaster's own classification into them.
+// The genres the Upcoming tab's Filters sheet offers, and the mapping from
+// Ticketmaster's own classification into them.
 //
 // Ticketmaster names a genre and a sub-genre per event ("Rock" / "Indie Rock",
 // "Dance/Electronic" / "House", "R&B" / "Soul"). Gigl's buckets are coarser
 // and a little different: Indie / Alt is its own bucket, and Latin wins over
-// Pop for a "Latin Pop" night. Anything that fits none of them (country, jazz,
-// classical, folk, reggae, world, ...) stays null: those shows still list,
-// they just drop out while a genre chip is on. Festival lineups and
-// hand-added shows carry no classification at all. A venue-website show takes
-// the room's genre when lib/venues/list.ts gives it one, else the genre
-// Ticketmaster has for the same act (lib/venues/sync.ts).
+// Pop for a "Latin Pop" night.
 //
-// Stored in `shows.genre` by the nightly syncs (lib/shows/repository.ts).
+// Every show has one, so a genre chip never hides a show for want of a label.
+// Where the classification says nothing, the syncs take a best guess
+// (guessGenre.ts, and lib/venues/sync.ts for venue-website shows).
+//
+// Stored in `shows.genre` (lib/shows/repository.ts).
 
 export const GENRES = [
   { id: 'electronic', label: 'Electronic' },
@@ -21,6 +20,10 @@ export const GENRES = [
   { id: 'pop',        label: 'Pop' },
   { id: 'latin',      label: 'Latin' },
   { id: 'rnb-soul',   label: 'R&B / Soul' },
+  { id: 'country-folk', label: 'Country / Folk' },
+  { id: 'jazz-blues', label: 'Jazz / Blues' },
+  { id: 'classical',  label: 'Classical' },
+  { id: 'other',      label: 'Other' },
 ] as const
 
 export type GenreId = (typeof GENRES)[number]['id']
@@ -44,12 +47,22 @@ export function genreFromClassification(genre?: string | null, subGenre?: string
   const either = (re: RegExp) => re.test(g) || re.test(s)
 
   if (either(/latin|reggaeton|salsa|cumbia|bachata|banda|norte[nñ]o/)) return 'latin'
+  // Named outright as the genre, ahead of a sub-genre like "Country Pop".
+  if (/^(country|folk)$/.test(g)) return 'country-folk'
+  if (/^(jazz|blues)$/.test(g)) return 'jazz-blues'
+  if (g === 'classical') return 'classical'
   if (either(/indie|alternative|shoegaze|dream pop|post-punk/)) return 'indie-alt'
   if (either(/electronic|dance|edm|house|techno|trance|dubstep|drum ?(and|&|n) ?bass|electro/)) return 'electronic'
   if (either(/hip[- ]?hop|\brap\b|trap/)) return 'hip-hop'
-  if (either(/r&b|rnb|\bsoul\b|neo-soul|funk/)) return 'rnb-soul'
+  if (either(/r&b|rnb|rhythm (and|&) blues|\bsoul\b|neo-soul|funk/)) return 'rnb-soul'
+  // "Pop" / "Pop Rock" is pop.
+  if (g === 'pop') return 'pop'
   if (/rock|metal|punk|hard ?core/.test(g) || /rock|metal|punk|hard ?core/.test(s)) return 'rock'
   if (/\bpop\b/.test(g) || /\bpop\b/.test(s)) return 'pop'
+  if (either(/jazz|blues|swing|big band/)) return 'jazz-blues'
+  if (either(/country|folk|bluegrass|americana/)) return 'country-folk'
+  if (either(/classical|opera|orchestra|symphon|choral|chamber/)) return 'classical'
+  if (either(/reggae|world|comedy|children|spoken word|magic|variety/)) return 'other'
   return null
 }
 
