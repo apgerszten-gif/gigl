@@ -1,5 +1,5 @@
-// The genres the Upcoming tab's Filters sheet offers, and the mapping from
-// Ticketmaster's own classification into them.
+// The genres a show can have, the chips the Upcoming tab's Filters sheet
+// offers for them, and the mapping from Ticketmaster's own classification.
 //
 // Ticketmaster names a genre and a sub-genre per event ("Rock" / "Indie Rock",
 // "Dance/Electronic" / "House", "R&B" / "Soul"). Gigl's buckets are coarser
@@ -28,14 +28,29 @@ export const GENRES = [
 
 export type GenreId = (typeof GENRES)[number]['id']
 
+// What the Filters sheet shows: fewer chips than genres, so they fit two lines
+// on a small phone. Shows keep their own genre, so these can be regrouped
+// without touching the data. `other` has no chip.
+export const GENRE_CHIPS: { label: string; ids: GenreId[] }[] = [
+  { label: 'Rock / Indie',     ids: ['rock', 'indie-alt'] },
+  { label: 'Pop',              ids: ['pop'] },
+  { label: 'Hip-Hop / R&B',    ids: ['hip-hop', 'rnb-soul'] },
+  { label: 'Electronic',       ids: ['electronic'] },
+  { label: 'Country',          ids: ['country-folk'] },
+  { label: 'Jazz / Classical', ids: ['jazz-blues', 'classical'] },
+  { label: 'Latin',            ids: ['latin'] },
+]
+
+// The chips a set of picked genres has switched on, for the line that says
+// what's applied.
+export function chipLabels(picked: GenreId[]): string[] {
+  return GENRE_CHIPS.filter(c => c.ids.every(id => picked.includes(id))).map(c => c.label)
+}
+
 const GENRE_IDS = new Set<string>(GENRES.map(g => g.id))
 
 export function isGenreId(value: string): value is GenreId {
   return GENRE_IDS.has(value)
-}
-
-export function genreLabel(id: string): string {
-  return GENRES.find(g => g.id === id)?.label ?? id
 }
 
 // The order matters: a more specific bucket is tried before the broad ones,

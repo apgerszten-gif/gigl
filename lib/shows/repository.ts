@@ -20,6 +20,7 @@ import { hasTicketColumn } from './ticketColumn'
 import { hasGenreColumn } from './genreColumn'
 import type { GenreId } from './genre'
 import { emojiGenre, actGuess, guessGenre } from './guessGenre'
+import { isListedNonMusic, isNotMusic, looksNonMusic } from './nonMusic'
 
 // Matches the `shows` table's columns; the API layer maps this to the `Show`
 // shape the client already consumes, so switching search from Ticketmaster to
@@ -726,7 +727,26 @@ export interface UpsertResult {
   failed:   number
 }
 
-export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
+// Which of these ids the catalogue already has. A failed read counts them all
+// as stored: better a stray listing than a row left to go stale.
+async function storedIds(ids: string[]): Promise<Set<string>> {
+  const stored = new Set<string>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100)
+    const { data, error } = await supabaseAdmin().from('shows').select('id').in('id', chunk)
+    for (const id of error ? chunk : (data ?? []).map(row => row.id)) stored.add(id)
+  }
+  return stored
+}
+
+export async function upsertShows(found: SyncShow[]): Promise<UpsertResult> {
+  // Listed titles are never written. Ticketmaster's classification and the
+  // title rule only stop new rows: a stored one keeps being refreshed, since
+  // saved shows read a row that stops updating as cancelled.
+  const listed = found.filter(s => !isListedNonMusic(s))
+  const doubtful = new Set(listed.filter(s => s.notMusic || looksNonMusic(s)).map(s => s.id))
+  const stored = await storedIds(Array.from(doubtful))
+  const shows = listed.filter(s => !doubtful.has(s.id) || stored.has(s.id))
   if (shows.length === 0) return { upserted: 0, failed: 0 }
 
   const now = new Date().toISOString()
@@ -796,7 +816,8 @@ export interface VenueShowRow {
   genre?:    GenreId | null
 }
 
-export async function upsertVenueShows(rows: VenueShowRow[]): Promise<UpsertResult> {
+export async function upsertVenueShows(found: VenueShowRow[]): Promise<UpsertResult> {
+  const rows = found.filter(r => !isNotMusic(r))
   const now = new Date().toISOString()
   const [withTickets, withGenre] = await Promise.all([hasTicketColumn(), hasGenreColumn()])
   let upserted = 0
@@ -998,6 +1019,40 @@ export async function deleteShowsById(ids: string[], source: 'ticketmaster'): Pr
       .eq('source', source)
       .in('id', ids.slice(i, i + 100))
     if (error) throw new Error(`removing cancelled shows failed: ${error.message}`)
+    removed += count ?? 0
+  }
+  return removed
+}
+
+// Deletes catalogue rows that are on the not-music list. Only the list, never
+// the keyword rules, and never a row a person added by hand. Logged and saved
+// shows carry their own artist, venue and date, so theirs are unaffected.
+export async function removeListedNonMusic(): Promise<number> {
+  const admin = supabaseAdmin()
+  const doomed: string[] = []
+  let last = ''
+  for (;;) {
+    const { data, error } = await admin
+      .from('shows')
+      .select('id, artist, support, venue, city')
+      .neq('source', 'user')
+      .gt('id', last)
+      .order('id')
+      .limit(1000)
+    if (error) throw new Error(`reading shows failed: ${error.message}`)
+    if (!data?.length) break
+    for (const row of data) if (isListedNonMusic(row)) doomed.push(row.id)
+    last = data[data.length - 1].id
+  }
+
+  let removed = 0
+  for (let i = 0; i < doomed.length; i += 100) {
+    const { count, error } = await admin
+      .from('shows')
+      .delete({ count: 'exact' })
+      .neq('source', 'user')
+      .in('id', doomed.slice(i, i + 100))
+    if (error) throw new Error(`removing non-music shows failed: ${error.message}`)
     removed += count ?? 0
   }
   return removed
