@@ -186,8 +186,8 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
     // Once, on arrival; later loads are the button's.
   }, [])
 
-  // "N Ratings" opens every rating behind it, reviews included, in the same
-  // sheet Rankings uses; each one taps through to that show's page.
+  // "N Ratings" opens every rating behind it, reviews included, in a sheet
+  // (RankingDetailSheet); each one taps through to that show's page.
   const [ratingsOpen, setRatingsOpen] = useState(false)
   const closeRatings = useCallback(() => setRatingsOpen(false), [])
   const ratedShowIds = useMemo(() => Object.keys(ratings), [ratings])

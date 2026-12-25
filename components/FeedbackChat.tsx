@@ -15,8 +15,8 @@ import {
 } from '@/lib/feedback'
 import { markFeedbackSeen, newestTeamReplyAt, useFeedbackUnread } from '@/lib/feedbackUnread'
 
-// "Talk to Gigl.": a small chat bubble above the dock on Feed, Upcoming,
-// Rankings and You (mounted by components/BottomNav.tsx) that opens a
+// "Talk to Gigl.": a small chat bubble above the dock on Feed, Upcoming
+// and You (mounted by components/BottomNav.tsx) that opens a
 // scripted chat, not an AI one. People pick a bug, an idea or some love,
 // write it with an optional screenshot, and can star Gigl afterwards. The
 // team answers from /admin/feedback, the answer shows up in this same chat,
@@ -544,7 +544,7 @@ function plainError(error: unknown, fallback: string): string {
 
 // The message being written and a send on its way. Kept on globalThis, not
 // in FeedbackBubble's state: each tab renders its own BottomNav, so moving
-// between Feed, Upcoming, Rankings and You unmounts the chat, and Next gives
+// between Feed, Upcoming and You unmounts the chat, and Next gives
 // each route its own copy of this module. So a draft, its screenshot and its
 // pick come back on the next tab, and a send started on one tab is waited
 // for on the next, its failure shown there with the draft still in the box.

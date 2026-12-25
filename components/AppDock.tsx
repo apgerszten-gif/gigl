@@ -9,7 +9,7 @@ import { useEventDock } from '@/lib/eventDock'
 // gets it without asking.
 
 // These pages render <BottomNav> themselves (the feed hangs its Log tip on it).
-const OWN_DOCK = ['/feed', '/log', '/profile', '/rank', '/rankings', '/upcoming']
+const OWN_DOCK = ['/feed', '/log', '/profile', '/rank', '/leaders', '/upcoming']
 
 // Left without: the QR landing page and the sign-up steps, where five ways out
 // would cost the sign-up, the log screen (and the hop to it), where the form and
