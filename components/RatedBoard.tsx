@@ -1,15 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Search, Star, Trophy, X } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { BattleModeCard } from '@/components/BattleModeCard'
 import { BattleRecordBadge } from '@/components/BattleRecordBadge'
-import { LeaderRow, PickerPill } from '@/components/LeadersParts'
-import { Sheet } from '@/components/Sheet'
+import { Dropdown } from '@/components/Dropdown'
+import { LeaderRow } from '@/components/LeadersParts'
 import { Stage } from '@/components/Stage'
-import { ArtistPhoto, Chip, EmptyState, iconBtn, inputBox } from '@/components/ui'
+import { ArtistPhoto, EmptyState, iconBtn, inputBox } from '@/components/ui'
 import { useBattleMode } from '@/lib/battleMode'
 import { nameKey } from '@/lib/nameKey'
 import { timeQuery } from '@/lib/queryTiming'
@@ -50,9 +50,7 @@ export function RatedBoard({ rankings, list, onListChange, images }: {
   // Artists' photos the server already found, so the screens don't open blank.
   images: Record<string, string>
 }) {
-  const [picking, setPicking] = useState(false)
   const [query, setQuery] = useState<string | null>(null)
-  const closePicker = useCallback(() => setPicking(false), [])
 
   const { one, label, metric } = LISTS[list]
   const artists = useMemo(() => sortRankings(rankings.artists.filter(r => r.count >= MIN_RATINGS), LISTS.artists.metric), [rankings])
@@ -116,7 +114,13 @@ export function RatedBoard({ rankings, list, onListChange, images }: {
             ),
           }))}
         >
-          <PickerPill label="Choose artists or venues" onClick={() => setPicking(true)}>{label}</PickerPill>
+          <Dropdown
+            value={label}
+            label="Choose artists or venues"
+            groups={[{ options: (Object.keys(LISTS) as RatedList[]).map(option => ({
+              key: option, label: LISTS[option].label, on: list === option, onPick: () => onListChange(option),
+            })) }]}
+          />
           <button type="button" onClick={() => setQuery('')} aria-label={`Search ${list}`} className={`${iconBtn} w-[42px] h-[42px] flex-shrink-0 inline-flex items-center justify-center text-ink`}>
             <Search className="w-[18px] h-[18px]" strokeWidth={2} />
           </button>
@@ -151,22 +155,6 @@ export function RatedBoard({ rankings, list, onListChange, images }: {
           </ol>
         )}
       </div>
-
-      {picking && (
-        <Sheet
-          title="Top rated"
-          blurb={`Artists are ranked on performance, venues on the venue itself. It takes ${MIN_RATINGS} ratings to make the list.`}
-          onClose={closePicker}
-        >
-          <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(LISTS) as RatedList[]).map(option => (
-              <button key={option} type="button" aria-pressed={list === option} onClick={() => { onListChange(option); setPicking(false) }}>
-                <Chip active={list === option}>{LISTS[option].label}</Chip>
-              </button>
-            ))}
-          </div>
-        </Sheet>
-      )}
     </>
   )
 }

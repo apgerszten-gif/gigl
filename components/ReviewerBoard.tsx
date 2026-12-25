@@ -1,13 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Building2, ChevronRight, MapPin, Search } from 'lucide-react'
+import { Building2, ChevronRight, Globe, MapPin, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
-import { LeaderRow, PickerPill, RankNumber } from '@/components/LeadersParts'
-import { Sheet } from '@/components/Sheet'
+import { Dropdown } from '@/components/Dropdown'
+import { LeaderRow, RankNumber } from '@/components/LeadersParts'
 import { Stage } from '@/components/Stage'
-import { Chip, EmptyState, Label, PersonPhoto, btnPrimary, btnSecondary, inputBox } from '@/components/ui'
+import { EmptyState, PersonPhoto, btnPrimary, btnSecondary } from '@/components/ui'
 import { boardName, boardOptions, nextStep, rankReviewers, type Board, type BoardOption, type ReviewerData } from '@/lib/leaders'
 import { nameKey } from '@/lib/nameKey'
 import { useMyProfile } from '@/lib/useMyProfile'
@@ -26,9 +26,7 @@ export function ReviewerBoard({ data, board, onBoardChange }: {
 }) {
   const { user } = useAuth()
   const me = useMyProfile()
-  const [picking, setPicking] = useState(false)
   const [shown, setShown] = useState(PAGE_ROWS)
-  const closePicker = useCallback(() => setPicking(false), [])
 
   const ranked = useMemo(() => rankReviewers(data, board), [data, board])
   const rest = ranked.slice(3)
@@ -67,7 +65,7 @@ export function ReviewerBoard({ data, board, onBoardChange }: {
           href: r.userId === user?.id ? '/profile' : `/u/${r.username}`,
         }))}
       >
-        <PickerPill label="Pick a board" onClick={() => setPicking(true)}>{boardName(board)}</PickerPill>
+        <BoardPicker data={data} board={board} onPick={next => { onBoardChange(next); setShown(PAGE_ROWS) }} />
       </Stage>
 
       <div className="px-5 relative -mt-2.5">
@@ -120,15 +118,6 @@ export function ReviewerBoard({ data, board, onBoardChange }: {
           </div>
         </div>
       )}
-
-      {picking && (
-        <BoardPicker
-          data={data}
-          board={board}
-          onPick={next => { onBoardChange(next); setShown(PAGE_ROWS); setPicking(false) }}
-          onClose={closePicker}
-        />
-      )}
     </>
   )
 }
@@ -157,7 +146,8 @@ function YouBar({ rank, count, note, photo, onJump }: {
 
 // ── Picking a board ──────────────────────────────────────────────────────────
 
-const CHIPS = 6
+// Of each, before anything's typed.
+const SHOWN = 6
 const MATCHES = 12
 
 function sameBoard(a: Board, b: Board): boolean {
@@ -166,60 +156,30 @@ function sameBoard(a: Board, b: Board): boolean {
   return a.kind === b.kind && a.kind === 'everywhere'
 }
 
-function BoardPicker({ data, board, onPick, onClose }: {
-  data: ReviewerData; board: Board; onPick: (board: Board) => void; onClose: () => void
+function BoardPicker({ data, board, onPick }: {
+  data: ReviewerData; board: Board; onPick: (board: Board) => void
 }) {
   const [query, setQuery] = useState('')
   const { cities, venues } = useMemo(() => boardOptions(data.reviews), [data])
   const typed = nameKey(query)
+  const option = (to: Board, icon: LucideIcon) => ({
+    key: `${boardName(to)}|${to.kind === 'everywhere' ? '' : to.city}`,
+    label: boardName(to), icon, on: sameBoard(to, board), onPick: () => onPick(to),
+  })
   const matching = (options: BoardOption[]) => typed
     ? options.filter(o => nameKey(boardName(o.board)).includes(typed)).slice(0, MATCHES)
-    : options.slice(0, CHIPS)
-  const groups = [
-    { label: 'City',  options: matching(cities), icon: MapPin },
-    { label: 'Venue', options: matching(venues), icon: Building2 },
-  ].filter(g => g.options.length > 0)
+    : options.slice(0, SHOWN)
 
   return (
-    <Sheet title="Pick a board" blurb="Ranked by how many shows you've reviewed in words." onClose={onClose}>
-      <div className="space-y-4">
-        <label className={`${inputBox} flex items-center gap-2 px-3 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
-          <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
-          <input
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Search cities and venues"
-            aria-label="Search cities and venues"
-            enterKeyHint="search"
-            autoComplete="off"
-            className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none"
-          />
-        </label>
-        {!typed && (
-          <button type="button" aria-pressed={board.kind === 'everywhere'} onClick={() => onPick({ kind: 'everywhere' })}>
-            <Chip active={board.kind === 'everywhere'}>Everywhere</Chip>
-          </button>
-        )}
-        {groups.map(({ label, options, icon: Icon }) => (
-          <div key={label}>
-            <Label className="mb-2">{label}</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {options.map(({ board: option }) => {
-                const on = sameBoard(option, board)
-                return (
-                  <button key={`${boardName(option)}|${option.city}`} type="button" aria-pressed={on} onClick={() => onPick(option)} className="max-w-full">
-                    <Chip active={on}>
-                      <Icon className="w-3 h-3 flex-shrink-0" strokeWidth={2.25} />
-                      <span className="truncate max-w-[270px]">{boardName(option)}</span>
-                    </Chip>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        ))}
-        {typed && groups.length === 0 && <EmptyState>No reviews there yet.</EmptyState>}
-      </div>
-    </Sheet>
+    <Dropdown
+      value={boardName(board)}
+      label="Pick a board"
+      search={{ query, onChange: setQuery, placeholder: 'Search cities and venues', empty: 'No reviews there yet.' }}
+      groups={[
+        { options: typed ? [] : [option({ kind: 'everywhere' }, Globe)] },
+        { label: 'City',  options: matching(cities).map(o => option(o.board, MapPin)) },
+        { label: 'Venue', options: matching(venues).map(o => option(o.board, Building2)) },
+      ].filter(g => g.options.length > 0)}
+    />
   )
 }

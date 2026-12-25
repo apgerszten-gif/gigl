@@ -1,23 +1,6 @@
 import Link from 'next/link'
-import { ChevronDown } from 'lucide-react'
 
 // Pieces both sides of Leaders share.
-
-// The pill over the stage that says which list this is and opens the others.
-export function PickerPill({ children, label, onClick }: { children: string; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={`${children}. ${label}`}
-      onClick={onClick}
-      className="min-w-0 inline-flex items-center gap-2 rounded-full border border-ink/30 bg-cream text-ink px-4 h-[42px]"
-    >
-      <span className="truncate font-display text-2xl font-bold tracking-tight leading-tight">{children}</span>
-      <ChevronDown className="w-5 h-5 flex-shrink-0 text-accent" strokeWidth={2.25} />
-    </button>
-  )
-}
 
 // One place below the top three. No card and no rule: a plain list.
 export function LeaderRow({ rank, href, photo, name, note, score, you = false, extra, rowRef }: {

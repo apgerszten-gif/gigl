@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
-import { venuePhoto } from '@/lib/venuePhotos'
+import { venuePhoto, venuePhotoCredit } from '@/lib/venuePhotos'
 import { eventPrompt, inLineupOrder } from '@/lib/eventPrompts'
 import { EventMark, EventRating } from '@/components/EventRating'
 import { distanceInMiles } from '@/lib/geo'
@@ -241,6 +241,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const nearVisible = nearUpcoming.slice(0, upcomingShown)
   const farVisible = farUpcoming.slice(0, Math.max(0, upcomingShown - nearUpcoming.length))
   const place = [city, state].filter(Boolean).join(', ')
+  const photoCredit = kind === 'venue' ? venuePhotoCredit(name, city ?? '') : null
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -386,6 +387,20 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
               )}
             </section>
           </>
+        )}
+
+        {/* A Creative Commons photo's licence asks for this. */}
+        {photoCredit && (
+          <p className="text-center">
+            <a
+              href={photoCredit.href}
+              target="_blank"
+              rel="noopener"
+              className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
+            >
+              Photo: {photoCredit.text}
+            </a>
+          </p>
         )}
       </div>
 

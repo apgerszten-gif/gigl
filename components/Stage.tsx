@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Photo } from '@/components/Photo'
 
 // The top three of a Leaders board, up on a festival's screens: a real crowd
 // (public/leaders/stage.jpg, from Unsplash) with the screens standing between
@@ -38,11 +39,12 @@ export function Stage({ acts, youRef, children }: {
   acts: StageAct[]
   // Goes on the viewer's own screen, so the page knows it's in view.
   youRef?: React.Ref<HTMLElement>
-  // The controls across the top of the photo.
+  // The controls across the top of the photo. A dropdown among them can hang
+  // down past it, so nothing here is clipped.
   children: React.ReactNode
 }) {
   return (
-    <section className="stage relative h-[372px] overflow-hidden">
+    <section className="stage relative h-[372px]">
       <div className="stage-photo absolute inset-0" />
       <div className="stage-sky absolute inset-x-0 top-0 h-[90px]" />
 
@@ -64,11 +66,10 @@ export function Stage({ acts, youRef, children }: {
                 {/* The picture stops above the caption, so a face low in the
                     frame isn't under the name. */}
                 <span className="absolute inset-x-0 top-0 bottom-[30px] block">
-                  {act.image ? (
-                    <img src={act.image} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <span className={`w-full h-full flex items-center justify-center font-display font-bold ${spot.letter}`}>{act.initial}</span>
-                  )}
+                  <Photo
+                    src={act.image}
+                    fallback={<span className={`w-full h-full flex items-center justify-center font-display font-bold ${spot.letter}`}>{act.initial}</span>}
+                  />
                 </span>
                 <span className="stage-pixels absolute inset-0" />
                 <span className="stage-caption absolute inset-x-0 bottom-0 pt-9 pb-[7px] px-1.5 text-center">
