@@ -191,7 +191,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   // (RankingDetailSheet); each one taps through to that show's page.
   const [ratingsOpen, setRatingsOpen] = useState(false)
   const closeRatings = useCallback(() => setRatingsOpen(false), [])
-  const ratedShowIds = useMemo(() => Object.keys(ratings), [ratings])
+  const ratedShowIds = useMemo(() => Object.keys(ratings).filter(id => !ratings[id].headliners), [ratings])
 
   // One list, newest first. A stable sort, so the catalogue's copy stays
   // ahead of anything stamped the same day. Earlier shows that have loaded
@@ -269,7 +269,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             {!prompt && <Label>{kind === 'artist' ? 'Artist' : 'Venue'}</Label>}
             <h1 className="font-display text-[28px] font-bold tracking-tight leading-none break-words">{name}</h1>
             {kind === 'venue' && place && <Place>{place}</Place>}
-            {kind === 'artist' && overall && <Stars score={overall.score} size={20} />}
+            {kind === 'artist' && overall && <Stars score={overall.performance} size={20} />}
             {/* Following puts their upcoming shows under Following on the
                 Upcoming tab. Not on an event's night: the stars are the one
                 thing asked for. */}
@@ -410,7 +410,8 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
           mode="ratings"
           name={name}
           showIds={ratedShowIds}
-          metric="both"
+          // An artist is judged on Performance and a room on Venue, as on Leaders.
+          metric={kind === 'venue' ? 'venue' : 'performance'}
           onClose={closeRatings}
         />
       )}
