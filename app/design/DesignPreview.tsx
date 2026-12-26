@@ -241,7 +241,7 @@ function LeadersScreen({ onProfile }: { onProfile: () => void }) {
       </DemoHeader>
       <div className="px-5">
         <Segmented
-          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'rated', label: 'Top rated' }]}
+          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'rated', label: 'Artists & venues' }]}
           value={view}
           onChange={setView}
         />
