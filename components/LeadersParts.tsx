@@ -17,7 +17,7 @@ export function LeaderRow({ rank, href, photo, name, note, score, you = false, e
 }) {
   return (
     <li ref={rowRef as React.Ref<HTMLLIElement>} className={`flex items-center rounded-card ${you ? 'bg-accent/10' : ''}`}>
-      <Link href={href} className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5">
+      <Link href={href} className="flex-1 min-w-0 flex items-center gap-3 px-3 py-1.5">
         <RankNumber>{rank}</RankNumber>
         {photo}
         <span className="flex-1 min-w-0">

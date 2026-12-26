@@ -5,7 +5,7 @@ import { Segmented } from '@/components/ui'
 // The bar under the Feed's header: whose logs count, everyone's ("All
 // activity") or yours and the people you follow ("Following").
 //
-// Leaders' Top rated lists rank on everyone's ratings, with no such choice
+// Leaders' Artists & venues lists rank on everyone's ratings, with no such choice
 // (components/RatedBoard.tsx).
 export type FeedFilter = 'all' | 'following'
 

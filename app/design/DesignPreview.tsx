@@ -241,7 +241,7 @@ function LeadersScreen({ onProfile }: { onProfile: () => void }) {
       </DemoHeader>
       <div className="px-5">
         <Segmented
-          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'rated', label: 'Top rated' }]}
+          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'rated', label: 'Artists & venues' }]}
           value={view}
           onChange={setView}
         />
@@ -261,7 +261,7 @@ function LeadersScreen({ onProfile }: { onProfile: () => void }) {
             : [{ key: 'everywhere', label: 'Everywhere', on: true, onPick: () => {} }] }]}
         />
       </Stage>
-      <ol className="px-5 relative -mt-2.5">
+      <ol className="px-5 stage-list">
         {rated
           ? rated.slice(3).map((a, i) => (
             <LeaderRow key={a.name} rank={i + 4} href="#" name={a.name} note={`${a.count} ratings`} score={a.score.toFixed(1)}

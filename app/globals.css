@@ -219,14 +219,19 @@ body::after {
 }
 .stage { background: rgb(var(--stage-dark)); color: rgb(var(--stage-ink)); }
 .stage-photo {
-  background: linear-gradient(rgb(27 16 8 / 0.2), rgb(27 16 8 / 0.2)), url('/leaders/stage.jpg') center top / 600px 372px no-repeat;
+  background: linear-gradient(rgb(27 16 8 / 0.2), rgb(27 16 8 / 0.2)), url('/leaders/stage.jpg') center -64px / 600px 372px no-repeat;
 }
 .stage-crowd {
-  -webkit-mask-image: linear-gradient(transparent 278px, #000 300px);
-  mask-image: linear-gradient(transparent 278px, #000 300px);
+  -webkit-mask-image: linear-gradient(transparent 214px, #000 236px);
+  mask-image: linear-gradient(transparent 214px, #000 236px);
 }
 .stage-sky    { background: linear-gradient(rgb(var(--c-paper)), rgb(var(--c-paper) / 0)); }
-.stage-ground { background: linear-gradient(rgb(var(--c-paper) / 0), rgb(var(--c-paper) / 0.45) 52%, rgb(var(--c-paper)) 94%); }
+.stage-ground { background: linear-gradient(rgb(var(--c-paper) / 0), rgb(var(--c-paper) / 0.55) 30%, rgb(var(--c-paper) / 0.82) 60%, rgb(var(--c-paper)) 92%); }
+/* Dark type can't sit on the dark crowd, so the light look fades out sooner. */
+[data-theme='light'] .stage-ground { background: linear-gradient(rgb(var(--c-paper) / 0), rgb(var(--c-paper) / 0.88) 24%, rgb(var(--c-paper)) 52%); }
+/* The top of the list under a stage stands in the crowd: a halo of the page's
+   colour keeps names readable over it. */
+.stage-list { position: relative; margin-top: -84px; text-shadow: 0 0 6px rgb(var(--c-paper)), 0 1px 3px rgb(var(--c-paper)); }
 .stage-post   { background: rgb(var(--stage-dark)); }
 .stage-screen {
   background: linear-gradient(160deg, #6B3B20, #2A1A10);

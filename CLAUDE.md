@@ -244,7 +244,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 ### Leaders (`/leaders`)
 
-- Took Rankings' place in the dock. **Reviewers** (`components/ReviewerBoard.tsx`, `lib/leaders.ts`) ranks people by shows reviewed in words, all-time, everywhere, in a city or at a venue. **Top rated** (`components/RatedBoard.tsx`, `lib/rankings.ts`) is artists ranked on performance stars, or venues on venue stars, with 2 or more ratings. `/rankings` redirects to it.
+- Took Rankings' place in the dock. **Reviewers** (`components/ReviewerBoard.tsx`, `lib/leaders.ts`) ranks people by shows reviewed in words, all-time, everywhere, in a city or at a venue. **Artists & venues** (`components/RatedBoard.tsx`, `lib/rankings.ts`) is artists ranked on performance stars, or venues on venue stars, with 2 or more ratings. `/rankings` redirects to it.
 - Reviewer ties share a rank; hearts from other people, then who got there first, only set the order.
 - Cities are grouped to a big city within 30 miles (`lib/boardCity.ts`), so Inglewood counts as Los Angeles. Venue pages use the same grouping to pick up shows people logged there that the catalogue doesn't have (setlist.fm).
 - The page is rendered without a viewer, then read again with their session, which is what hides blocked people.
@@ -297,7 +297,7 @@ Shapes are the same in both: Fraunces headlines, Instrument Sans body, Alfa Slab
 - Also `font-display` / `font-sans` / `font-slab` / `font-mono`, `rounded-card`, `shadow-riso` / `shadow-riso-lg`. Tint with opacity modifiers (`bg-accent/10`), not new hex values.
 - **Don't pass a conflicting class to a component that already sets it** (a text colour to `Label`, a size to `Logo`). Tailwind doesn't let the later class win reliably. Use the prop (`tone`, `size`), or add one.
 - Icons come from `lucide-react`.
-- **A rating is only ever shown as stars.** Use `Stars`. No numeric scores or tier words. Two exceptions: Leaders' Top rated shows one star and a number (★ 4.7), since averages a tenth apart decide the order; and while someone taps stars, a tape sticker names that star (`RATING_WORDS`, `StarRatingRow`), never next to a saved rating. The unlinked legacy `/rank` page still shows Elo numbers.
+- **A rating is only ever shown as stars.** Use `Stars`. No numeric scores or tier words. Two exceptions: Leaders' Artists & venues lists show one star and a number (★ 4.7), since averages a tenth apart decide the order; and while someone taps stars, a tape sticker names that star (`RATING_WORDS`, `StarRatingRow`), never next to a saved rating. The unlinked legacy `/rank` page still shows Elo numbers.
 - **Photos:** artist photos go to `ArtistPhoto` from `useArtistImages` (client) or `getArtistImages` (server), profile photos to `PersonPhoto` from `profiles.avatar_url`. Anything without one shows the placeholder. "Where the photos come from" in `DESIGN.md` explains the sources.
 - Features marked *(mockup)* in `DESIGN.md` (some filter chips, the gig map, streaks, goals, milestone callouts) exist only in the style guide. Don't build them without asking.
 - Highlight tags are off the log screen, but a log keeps the ones it has: they show on Feed cards and can be edited from the pencil in You's Ranked view.
