@@ -17,7 +17,7 @@ export type LeadersView = 'reviewers' | 'rated'
 
 const VIEWS: { value: LeadersView; label: string }[] = [
   { value: 'reviewers', label: 'Reviewers' },
-  { value: 'rated',     label: 'Top rated' },
+  { value: 'rated',     label: 'Artists & venues' },
 ]
 
 // Which list is open lives in the address and nowhere else, so it can be

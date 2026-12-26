@@ -41,7 +41,7 @@ interface Row {
   artist?: ArtistRanking
 }
 
-// Leaders, Top rated: artists or venues, ranked on everyone's stars, from
+// Leaders, Artists & venues: one list of each, ranked on everyone's stars, from
 // MIN_RATINGS up.
 export function RatedBoard({ rankings, list, onListChange, images }: {
   rankings: Rankings
