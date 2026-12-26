@@ -7,7 +7,6 @@ import { useAuth } from '@/components/AuthProvider'
 import { Sheet } from '@/components/Sheet'
 import { StarRatingRow } from '@/components/StarRatingRow'
 import { createClient } from '@/lib/supabase/client'
-import { useMyProfile } from '@/lib/useMyProfile'
 import { RATING_WORDS } from '@/lib/rating'
 import {
   FEEDBACK_MAX_LENGTH, feedbackShotUrl, isFeedbackNotSetUp, loadMyFeedback, rateFeedback, sendFeedback,
@@ -63,6 +62,8 @@ const KIND_PLACEHOLDERS: Record<FeedbackKind, string> = {
 export const FEEDBACK_COPY = {
   title:         'Talk to Gigl',
   blurb:         'Bugs, ideas, love. It all goes to the team.',
+  // From Alex, whoever is reading.
+  greeting:      'Hi, Alex here. Found a bug, got an idea, or just want to say something?',
   welcomeBack:   'Welcome back. Anything else?',
   sent:          "Got it, thanks. We'll reply right here.",
   askRating:     "How's Gigl so far?",
@@ -72,10 +73,6 @@ export const FEEDBACK_COPY = {
   idle:          'Pick one above',
   reply:         'Your reply…',
 } as const
-
-export function feedbackGreeting(firstName: string | null): string {
-  return `Hi${firstName ? `, ${firstName}` : ''}. Found a bug, got an idea, or just want to say something?`
-}
 
 // ── What the view draws ──────────────────────────────────────────────────
 
@@ -610,15 +607,10 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
   const { user, loading: authLoading } = useAuth()
   const userId = user?.id ?? null
   const unread = useFeedbackUnread(userId)
-  const profile = useMyProfile()
   const pathname = usePathname()
   const held = useSyncExternalStore(subscribeChat, readChat, serverChat)
   const { mode, draft, preview, error } = held
   const sending = !!held.sending
-
-  const firstName = profile?.display_name?.trim().split(/\s+/)[0] || null
-  const firstNameRef = useRef(firstName)
-  firstNameRef.current = firstName
 
   const [open, setOpen]               = useState(false)
   const [threads, setThreads]         = useState<FeedbackThread[]>([])
@@ -691,7 +683,7 @@ export function FeedbackBubble({ hidden = false }: { hidden?: boolean }) {
   // `list` is everything they've sent, `visible` what this opening draws of
   // it (threadsSince): "Reply to …" is only offered for a reply on screen.
   function greet(list: FeedbackThread[], visible: FeedbackThread[] = list) {
-    const hello = bot(list.length ? FEEDBACK_COPY.welcomeBack : feedbackGreeting(firstNameRef.current))
+    const hello = bot(list.length ? FEEDBACK_COPY.welcomeBack : FEEDBACK_COPY.greeting)
     const kept = readChat().mode
     if (kept?.type === 'kind') {
       setSession(lines => [...lines, hello, mine(KIND_LABELS[kept.kind]), bot(KIND_PROMPTS[kept.kind])])
