@@ -69,7 +69,7 @@ export function ReviewerBoard({ data, board, onBoardChange }: {
         <BoardPicker data={data} board={board} onPick={next => { onBoardChange(next); setShown(PAGE_ROWS) }} />
       </Stage>
 
-      <div className="px-5 relative -mt-2.5">
+      <div className={`px-5 relative ${ranked.length === 0 ? '-mt-2.5' : 'stage-list'}`}>
         {ranked.length === 0 ? (
           <div className="pt-1 space-y-4 text-center">
             <EmptyState>No reviews here yet. 1st is open.</EmptyState>
@@ -108,7 +108,7 @@ export function ReviewerBoard({ data, board, onBoardChange }: {
       {showBar && me && (
         <div className="fixed inset-x-0 bottom-[var(--dock-h,64px)] z-30 pointer-events-none">
           {/* Paper behind it, so half a row doesn't show under the bar. */}
-          <div className="max-w-md mx-auto px-5 pt-5 pb-3 bg-gradient-to-t from-paper from-75% to-paper/0">
+          <div className="max-w-md mx-auto px-5 pt-4 pb-2 bg-gradient-to-t from-paper from-75% to-paper/0">
             <YouBar
               rank={mine?.rank ?? null}
               count={mine?.count ?? 0}
@@ -128,7 +128,7 @@ function YouBar({ rank, count, note, photo, onJump }: {
 }) {
   const box = 'pointer-events-auto w-full rounded-card bg-paper text-ink text-left shadow-riso-lg'
   const inside = (
-    <span className="flex items-center gap-3 px-3 py-2.5 rounded-card border-1.5 border-accent/30 bg-accent/10">
+    <span className="flex items-center gap-3 px-3 py-1.5 rounded-card border-1.5 border-accent/30 bg-accent/10">
       <RankNumber>{rank ?? '–'}</RankNumber>
       {photo}
       <span className="flex-1 min-w-0">

@@ -121,13 +121,14 @@ export function RatedBoard({ rankings, list, onListChange, images }: {
               key: option, label: LISTS[option].label, on: list === option, onPick: () => onListChange(option),
             })) }]}
           />
-          <button type="button" onClick={() => setQuery('')} aria-label={`Search ${list}`} className={`${iconBtn} w-[42px] h-[42px] flex-shrink-0 inline-flex items-center justify-center text-ink`}>
-            <Search className="w-[18px] h-[18px]" strokeWidth={2} />
+          <button type="button" onClick={() => setQuery('')} aria-label={`Search ${list}`} className={`${iconBtn} relative w-[30px] h-[30px] flex-shrink-0 inline-flex items-center justify-center text-ink after:absolute after:-inset-[7px]`}>
+            <Search className="w-[13px] h-[13px]" strokeWidth={2} />
           </button>
         </Stage>
       )}
 
-      <div className={`px-5 relative ${searching ? '' : '-mt-2.5'}`}>
+      {/* The Battle Mode card is solid, so it stays below the crowd rather than over it. */}
+      <div className={`px-5 ${searching ? 'relative' : rows.length === 0 || (list === 'artists' && battle.card) ? 'relative -mt-2.5' : 'stage-list'}`}>
         {list === 'artists' && battle.card}
         {rows.length === 0 ? (
           <EmptyState>No {one} has {MIN_RATINGS} ratings yet.</EmptyState>

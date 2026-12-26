@@ -92,10 +92,11 @@ export function Dropdown({ value, label, groups, search }: {
         aria-expanded={open}
         aria-label={`${value}. ${label}`}
         onClick={() => (open ? close() : setOpen(true))}
-        className={`relative max-w-full inline-flex items-center gap-2 rounded-full border border-ink/30 bg-cream text-ink px-4 h-[42px] ${open ? 'z-[61]' : ''}`}
+        // Small to look at; the invisible ring round it keeps it easy to tap.
+        className={`relative max-w-full inline-flex items-center gap-1.5 rounded-full border border-ink/30 bg-cream text-ink px-[11px] h-[30px] after:absolute after:-inset-[7px] ${open ? 'z-[61]' : ''}`}
       >
-        <span className="truncate font-display text-2xl font-bold tracking-tight leading-tight">{value}</span>
-        <ChevronDown className={`w-5 h-5 flex-shrink-0 text-accent transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.25} />
+        <span className="truncate font-display text-[17px] font-bold tracking-tight leading-tight">{value}</span>
+        <ChevronDown className={`w-3.5 h-3.5 flex-shrink-0 text-accent transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.25} />
       </button>
 
       {open && (
