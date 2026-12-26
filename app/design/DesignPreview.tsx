@@ -247,6 +247,7 @@ function LeadersScreen({ onProfile }: { onProfile: () => void }) {
         />
       </div>
       <Stage
+        paired={!rated}
         acts={rated
           ? rated.slice(0, 3).map((a, i) => ({ key: a.name, rank: i + 1, name: a.name, initial: a.name.charAt(0), image: null, detail: `${a.score.toFixed(1)} · ${a.count} ratings`, href: '#' }))
           : TOP_REVIEWERS.slice(0, 3).map(r => ({ key: r.handle, rank: r.rank, name: `@${r.handle}`, initial: r.handle.charAt(0).toUpperCase(), image: null, detail: `${r.count} reviews`, href: '#' }))}
