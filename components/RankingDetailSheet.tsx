@@ -147,9 +147,14 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
 
   const artistImage = useArtistImages((logs ?? []).map(l => l.artist_name ?? ''))
   const count = mode === 'shows' ? shows.length : ratings.length
+  // A list of one kind of star says which ("venue ratings"); "ranked by
+  // Venue" reads as if the venues were being ranked.
+  const single = mode === 'ratings' && metric !== 'both'
+  const noun = mode === 'shows' ? 'show' : single ? `${metric} rating` : 'rating'
+  const order = single ? 'highest first' : `ranked by ${METRIC_NAMES[metric]}`
   const blurb = logs == null
-    ? `Ranked by ${METRIC_NAMES[metric]}`
-    : `${count} ${mode === 'shows' ? (count === 1 ? 'show' : 'shows') : (count === 1 ? 'rating' : 'ratings')}${onlyUsers ? ' from you and people you follow' : ''}, ranked by ${METRIC_NAMES[metric]}`
+    ? (single ? `${METRIC_NAMES[metric]} ratings` : `Ranked by ${METRIC_NAMES[metric]}`)
+    : `${count} ${count === 1 ? noun : `${noun}s`}${onlyUsers ? ' from you and people you follow' : ''}, ${order}`
 
   // On an artist's card every show is theirs, so a show is named by where it
   // was; on a venue's card, by who played.

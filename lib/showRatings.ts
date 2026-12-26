@@ -2,10 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { computeShowScore, isRated } from './rating'
 
 // What Gigl's own logs say about a show: the average of everyone's star
-// rating (out of 5) and how many people gave one.
+// rating (out of 5) and how many people gave one. `performance` is the
+// Performance stars alone, for an artist's own average.
 export interface ShowRating {
-  score: number
-  count: number
+  score:       number
+  performance: number
+  count:       number
+  // Set on an artist's page for a night they opened: the logs rate the
+  // headliner's set, so they stay on the row and out of the artist's totals.
+  headliners?: boolean
 }
 
 export interface RatedLog {
@@ -17,15 +22,18 @@ export interface RatedLog {
 // Show id (logged_shows.artist_id) -> its rating. Logs missing Performance
 // or Venue are left out, the same as everywhere a score is shown.
 export function tallyRatings(logs: RatedLog[]): Record<string, ShowRating> {
-  const sums: Record<string, { total: number; count: number }> = {}
+  const sums: Record<string, { total: number; performance: number; count: number }> = {}
   for (const log of logs) {
     if (!isRated(log)) continue
-    const entry = (sums[log.artist_id] ??= { total: 0, count: 0 })
+    const entry = (sums[log.artist_id] ??= { total: 0, performance: 0, count: 0 })
     entry.total += computeShowScore(log.performance_rating!, log.venue_rating!)
+    entry.performance += log.performance_rating!
     entry.count += 1
   }
   const ratings: Record<string, ShowRating> = {}
-  for (const [id, { total, count }] of Object.entries(sums)) ratings[id] = { score: total / count, count }
+  for (const [id, { total, performance, count }] of Object.entries(sums)) {
+    ratings[id] = { score: total / count, performance: performance / count, count }
+  }
   return ratings
 }
 
@@ -33,12 +41,15 @@ export function tallyRatings(logs: RatedLog[]): Record<string, ShowRating> {
 // one that a single person did.
 export function overallRating(ratings: Record<string, ShowRating>): ShowRating | null {
   let total = 0
+  let performance = 0
   let count = 0
   for (const rating of Object.values(ratings)) {
+    if (rating.headliners) continue
     total += rating.score * rating.count
+    performance += rating.performance * rating.count
     count += rating.count
   }
-  return count > 0 ? { score: total / count, count } : null
+  return count > 0 ? { score: total / count, performance: performance / count, count } : null
 }
 
 // PostgREST puts `in` filters in the URL, so ids go up in chunks.
