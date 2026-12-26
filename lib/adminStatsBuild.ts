@@ -4,8 +4,6 @@ import { QR_SOURCES, isQrSource } from '@/lib/visitor'
 import type { AdminLog, AdminSignup, AdminStats, QrCounts, QrCountsByCode, WrappedSummary } from '@/lib/adminStats'
 import { parseWrappedPopup, popupEndsAt } from '@/lib/wrapped/popup'
 import { readVenueSyncMode, readVenueSyncReport } from '@/lib/venues/settings'
-import { readReviewTextsMode, readReviewTextsReport } from '@/lib/reviewTexts'
-import { preludeConfigured } from '@/lib/prelude'
 
 // Everything the admin page (app/admin) shows: one day's QR funnel, sign-ups,
 // texting and logs, plus the latest logs and sign-ups. Server only (service
@@ -310,7 +308,7 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
   const until = startOfDay(dayAfter(day)).toISOString()
   let usersError: string | null = null
 
-  const [users, events, qrEvents, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped, theme, battle, textsMode, textsReport] = await Promise.all([
+  const [users, events, qrEvents, logsToday, logsTotal, logs, method, venueMode, venueReport, wrapped, theme, battle] = await Promise.all([
     // The account list is the heaviest read here. If it fails the rest of
     // the page still loads, and says so.
     step('allUsers', allUsers()).catch((err: Error) => { usersError = err.message; return [] as User[] }),
@@ -330,8 +328,6 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
     step('wrappedSummary', wrappedSummary()),
     step('themeSetting', themeSetting()),
     step('battleMode', battleMode()),
-    step('readReviewTextsMode', readReviewTextsMode()),
-    step('readReviewTextsReport', readReviewTextsReport()),
   ])
 
   // A phone account exists from the moment its code is requested; it only
@@ -440,7 +436,6 @@ export async function buildAdminStats(day: string = dayOf(new Date())): Promise<
     },
     wrapped,
     battleMode: battle,
-    reviewTexts: { mode: textsMode, configured: preludeConfigured(), lastRun: textsReport },
     qrCodes: {
       day: qrCounts(events, qrSignups(createdToday)),
       allTime: qrEvents && qrCounts(qrEvents, qrSignups(users)),

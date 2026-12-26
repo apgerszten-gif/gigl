@@ -77,14 +77,6 @@ export interface AdminStats {
   wrapped: WrappedSummary
   // The Battle Mode switch (lib/battleMode.ts); off when never set.
   battleMode: boolean
-  // The morning-after review texts (lib/reviewTexts.ts). Missing from
-  // /admin/history copies saved before they existed.
-  reviewTexts?: {
-    mode:       'off' | 'live'
-    // Whether PRELUDE_API_KEY and PRELUDE_REVIEW_TEMPLATE_ID are set.
-    configured: boolean
-    lastRun:    import('./reviewTexts').ReviewTextsReport | null
-  }
   // Each printed QR code on its own. Missing from /admin/history copies
   // saved before it existed.
   qrCodes?: AdminQrBreakdown

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
-// The link preview for /nimino, which the nimino show's review text links to
-// (lib/reviewTexts.ts): the same card other review texts get from /t/<code>
+// The link preview for /nimino, which the nimino show's review text was to link
+// to: the same card other review texts get from /t/<code>
 // (lib/reviewPreview.ts). The page itself is a client component, so its tags
 // live here.
 

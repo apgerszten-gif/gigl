@@ -14,8 +14,9 @@ import {
   btnPrimary, btnQuiet, btnSecondary, fieldInput, placeOf,
 } from '@/components/ui'
 
-// The owner's control room: reports waiting on a decision, the way into the
-// feedback inbox (/admin/feedback), today's numbers, each QR code's scans and
+// The owner's control room: reports waiting on a decision, the ways into the
+// review texts to send (/admin/texts) and the feedback inbox
+// (/admin/feedback), today's numbers, each QR code's scans and
 // sign-ups, whether texts are getting through, the switches, the
 // venue-website sync, and the latest logs with a way to take one down. The /api/admin routes decide who gets in (lib/adminAuth.ts); this
 // page only shows what they return.
@@ -38,34 +39,41 @@ function ago(iso: string, now: number): string {
 const euro = (n: number) => `€${n.toFixed(2)}`
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-// The way into /admin/feedback, under Reports because both are people waiting
-// on the team: what's come in from the "Talk to Gigl" bubble, with how many
-// are still waiting on a reply. Reloads with the page's own numbers.
-function FeedbackLink({ call, refreshKey }: {
+// The ways into /admin/texts and /admin/feedback, under Reports because all of
+// them are people waiting on the team, each with how many. Reloads with the
+// page's own numbers.
+function WaitingLink({ href, label, countPath, readCount, call, refreshKey }: {
+  href: string
+  label: string
+  countPath: string
+  readCount: (data: any) => string | null
   call: (path: string, init?: RequestInit) => Promise<Response>
   refreshKey: string
 }) {
-  const [waiting, setWaiting] = useState(0)
+  const [waiting, setWaiting] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    call('/api/admin/feedback?counts=1')
+    call(countPath)
       .then(res => (res.ok ? res.json() : null))
-      .then(data => { if (!cancelled && data) setWaiting(data.counts?.new ?? 0) })
+      .then(data => { if (!cancelled && data) setWaiting(readCount(data)) })
       .catch(() => { /* the link still works without its count */ })
     return () => { cancelled = true }
-  }, [call, refreshKey])
+  }, [call, countPath, readCount, refreshKey])
 
   return (
-    <Link href="/admin/feedback" className="flex items-center justify-between px-1 text-[12px] font-semibold text-accent">
+    <Link href={href} className="flex items-center justify-between px-1 text-[12px] font-semibold text-accent">
       <span className="flex items-center gap-2">
-        Feedback
-        {waiting > 0 && <Chip compact active>{waiting} new</Chip>}
+        {label}
+        {waiting && <Chip compact active>{waiting}</Chip>}
       </span>
       <span>&rarr;</span>
     </Link>
   )
 }
+
+const textsWaiting = (data: { due?: number }) => (data.due ? `${data.due} to text` : null)
+const feedbackWaiting = (data: { counts?: { new: number } | null }) => (data.counts?.new ? `${data.counts.new} new` : null)
 
 // A switch card's name, with "Saving…" beside it while a change is being saved.
 function SwitchLabel({ children, saving }: { children: React.ReactNode; saving: boolean }) {
@@ -92,8 +100,6 @@ export default function AdminPage() {
   const [venueRunning, setVenueRunning] = useState(false)
   const [wrappedSaving, setWrappedSaving] = useState(false)
   const [battleSaving, setBattleSaving] = useState(false)
-  const [textsSaving, setTextsSaving]   = useState(false)
-  const [textsChecking, setTextsChecking] = useState(false)
 
   const call = useCallback(async (path: string, init?: RequestInit) => {
     const { data: { session } } = await supabase.auth.getSession()
@@ -265,36 +271,6 @@ export default function AdminPage() {
     }
   }
 
-  async function switchReviewTexts(next: 'off' | 'live') {
-    if (!stats?.reviewTexts || textsSaving || next === stats.reviewTexts.mode) return
-    const question = next === 'live'
-      ? 'Start texting people the morning after a saved show? The next run is at 20:00 UTC (noon Pacific).'
-      : 'Stop the review texts? Nothing else changes.'
-    if (!window.confirm(question)) return
-
-    setTextsSaving(true)
-    const res = await call('/api/admin/settings', { method: 'POST', body: JSON.stringify({ reviewTextsMode: next }) })
-    const data = await res.json().catch(() => ({}))
-    setTextsSaving(false)
-    if (!res.ok) { setError(data.error ?? "Couldn't save the switch."); return }
-    setError(null)
-    setStats(s => s?.reviewTexts ? { ...s, reviewTexts: { ...s.reviewTexts, mode: data.reviewTextsMode } } : s)
-  }
-
-  // Works out who would get a text today without sending any.
-  async function checkReviewTexts() {
-    if (!stats || textsChecking) return
-    setTextsChecking(true)
-    try {
-      const res = await call('/api/cron/review-texts?dry=1')
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) setError(data.error ?? "Couldn't check the review texts.")
-      else load()
-    } finally {
-      setTextsChecking(false)
-    }
-  }
-
   async function removeLog(log: AdminLog) {
     const whose = log.username ? `@${log.username}'s` : 'this'
     if (!window.confirm(`Remove ${whose} log of ${log.artistName}? This can't be undone.`)) return
@@ -377,7 +353,14 @@ export default function AdminPage() {
         )}
 
         <AdminReports call={call} now={now} refreshKey={stats.generatedAt} />
-        <FeedbackLink call={call} refreshKey={stats.generatedAt} />
+        <WaitingLink
+          href="/admin/texts" label="Texts to send" countPath="/api/admin/review-texts?count=1" readCount={textsWaiting}
+          call={call} refreshKey={stats.generatedAt}
+        />
+        <WaitingLink
+          href="/admin/feedback" label="Feedback" countPath="/api/admin/feedback?counts=1" readCount={feedbackWaiting}
+          call={call} refreshKey={stats.generatedAt}
+        />
 
         <Card className="p-4 space-y-3">
           <Label>Today, Pacific time</Label>
@@ -518,46 +501,6 @@ export default function AdminPage() {
             </Link>
           </div>
         </Card>
-
-        {stats.reviewTexts && (
-        <Card className="p-4 space-y-3">
-          <Label>Review texts</Label>
-          <Segmented<'off' | 'live'>
-            options={[{ value: 'off', label: 'Off' }, { value: 'live', label: 'Live' }]}
-            value={stats.reviewTexts.mode}
-            onChange={switchReviewTexts}
-          />
-          <p className="text-[12px] leading-snug text-ink-muted">
-            {textsSaving ? 'Saving…' : stats.reviewTexts.mode === 'off'
-              ? 'Nobody is texted. Each day at 20:00 UTC (noon Pacific) the job still works out who would be: anyone whose saved show was yesterday and who hasn’t logged it.'
-              : 'Each day at 20:00 UTC (noon Pacific), everyone whose saved show was yesterday, and who hasn’t logged it, gets one text through Prelude asking how it was.'}
-          </p>
-          {!stats.reviewTexts.configured && (
-            <ErrorNote>Prelude isn&apos;t set up for these yet. Add PRELUDE_API_KEY and PRELUDE_REVIEW_TEMPLATE_ID in Vercel; until then nothing sends, even on Live.</ErrorNote>
-          )}
-          {stats.reviewTexts.lastRun ? (
-            <>
-              <div className="flex">
-                <Stat value={stats.reviewTexts.lastRun.people} label="Due" />
-                <Stat value={stats.reviewTexts.lastRun.sent} label="Sent" />
-                <Stat value={stats.reviewTexts.lastRun.failed} label="Failed" />
-              </div>
-              <p className="text-[12px] leading-snug text-ink-muted">
-                Last run {ago(stats.reviewTexts.lastRun.ranAt, now)}{stats.reviewTexts.lastRun.mode === 'off' ? ', nothing sent' : ''}:{' '}
-                {plural(stats.reviewTexts.lastRun.people, 'person', 'people')} with {plural(stats.reviewTexts.lastRun.shows, 'show')} to review
-                {stats.reviewTexts.lastRun.turnedOff > 0 && `, ${stats.reviewTexts.lastRun.turnedOff} had replied STOP`}
-                {stats.reviewTexts.lastRun.noPhone > 0 && `, ${stats.reviewTexts.lastRun.noPhone} with no number`}.
-                {stats.reviewTexts.lastRun.errors.length > 0 && ` First error: ${stats.reviewTexts.lastRun.errors[0]}`}
-              </p>
-            </>
-          ) : (
-            <p className="text-[12px] leading-snug text-ink-muted">No run yet.</p>
-          )}
-          <button type="button" onClick={checkReviewTexts} disabled={textsChecking} className={`${btnSecondary} px-3 py-2 text-[11px]`}>
-            {textsChecking ? 'Checking…' : 'Check now (sends nothing)'}
-          </button>
-        </Card>
-        )}
 
         <Link href="/admin/history" className="flex items-center justify-between px-1 text-[12px] font-semibold text-accent">
           <span>Earlier days, as this page looked at the end of each</span>

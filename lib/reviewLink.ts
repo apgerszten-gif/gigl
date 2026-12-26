@@ -1,6 +1,6 @@
 // The link in a review text (lib/reviewTexts.ts) opens the rating screen for
-// the one show the text is about. It has to be short: the template is one SMS
-// segment, and a log-show link carrying the artist, venue and date doesn't fit.
+// the one show the text is about. It's kept short because it's read in a text:
+// a log-show link carrying the artist, venue and date is most of a screen.
 // So the text carries /t/<code>, where the code is the saved show's row id
 // (a uuid) packed into 22 characters, and app/t/[code]/route.ts looks the
 // show up, writes the link's preview card and forwards to the screen.

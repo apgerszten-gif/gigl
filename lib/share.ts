@@ -27,11 +27,10 @@ export function reviewPath(username: string, showId: string, hideStars = false):
   return `/r/${encodeURIComponent(username)}/${encodeURIComponent(showId)}${hideStars ? '?b=1' : ''}`
 }
 
-// Opens the phone's Messages with this text and no recipient filled in, so
-// the person picks who gets it. "sms:?&body=" is the form both iOS and
-// Android accept.
-export function openMessages(body: string): void {
-  window.location.href = `sms:?&body=${encodeURIComponent(body)}`
+// Opens the phone's Messages with this text. With no number, the person picks
+// who gets it. "sms:<number>?&body=" is the form both iOS and Android accept.
+export function openMessages(body: string, to = ''): void {
+  window.location.href = `sms:${to}?&body=${encodeURIComponent(body)}`
 }
 
 // Opens the phone's Messages with a link to a show's page of reviews

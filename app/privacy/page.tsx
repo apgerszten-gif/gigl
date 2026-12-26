@@ -13,14 +13,14 @@ const Email = () => <a href={SUPPORT_MAILTO} className={linkClass}>{SUPPORT_EMAI
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="Privacy Policy" updated="Last updated: December 20, 2026">
+    <LegalPageShell title="Privacy Policy" updated="Last updated: December 25, 2026">
       <P>This Privacy Policy explains what Gigl (&quot;Gigl,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects when you use the Gigl website and app (the &quot;Service&quot;), how we use it, who we share it with, and the choices you have.</P>
 
       <H2>1. Information You Give Us</H2>
       <Ul>
         <li><strong>Your account.</strong> How you sign in: your phone number, with a code we text you; your Google account; or an email address and password. Also your username, display name, and profile photo if you add one. With email or Google, the part of your address before the @ starts out as your username and display name, which are public until you change them.</li>
         <li><strong>What you post.</strong> The shows you log; your performance, venue, and crowd ratings; reviews and highlight tags; photos and videos; your Battle Mode picks; comments, likes, and reactions; the people and the artists and venues you follow; the people you tag as having gone with you; and the artists you keep from Gigl Wrapped.</li>
-        <li><strong>Shows you save.</strong> Upcoming shows you save, so we can remind you to review them. Saving a show with a phone account also records that you agreed to a text asking you to review it the morning after.</li>
+        <li><strong>Shows you save.</strong> Upcoming shows you save, so we can remind you to review them. Saving a show with a phone account also records that you agreed to a text asking you to review it afterwards.</li>
         <li><strong>Shows you add.</strong> Details of shows you submit to Gigl&apos;s search.</li>
         <li><strong>Reports and blocks.</strong> Reports you file about content, and the accounts you block.</li>
         <li><strong>Messages to us.</strong> Anything you send to our support email.</li>
@@ -43,7 +43,7 @@ export default function PrivacyPage() {
       <H2>4. How We Use Information</H2>
       <Ul>
         <li>To run the Service: signing you in; showing your logs, ratings, and profile; building rankings and the feed; and features like search, reminders, and tagging.</li>
-        <li>To send texts: sign-in codes, and, the morning after a show you saved, one text asking you to review it. You can stop them any time by replying STOP.</li>
+        <li>To send texts: sign-in codes, and, in the days after a show you saved, one text asking you to review it. You can stop them any time by replying STOP.</li>
         <li>To keep Gigl safe: reviewing reports, removing content that breaks our <Link href="/terms" className={linkClass}>Terms of Service</Link>, and preventing abuse.</li>
         <li>To understand and improve Gigl, for example by counting visits and sign-ups.</li>
         <li>To contact you about your account when we need to.</li>
@@ -61,15 +61,16 @@ export default function PrivacyPage() {
       <Ul>
         <li><strong>Supabase</strong>: stores accounts, posts, photos, and videos, and handles sign-in.</li>
         <li><strong>Vercel</strong>: hosts the Service.</li>
-        <li><strong>Prelude</strong>: sends sign-in codes and review texts by text message, and so receives your phone number and the name of the show it&apos;s texting you about.</li>
+        <li><strong>Prelude</strong>: sends sign-in codes by text message, and so receives your phone number.</li>
         <li><strong>Anthropic</strong>: reads the artist and song names off the Spotify Wrapped or Apple Music Replay screenshots you add in Gigl Wrapped, and so receives those screenshots. We don&apos;t store them.</li>
       </Ul>
+      <P>Review texts are sent by someone on the Gigl team from their own phone, so your number, the message, and any reply also pass through their phone, its messaging app, and their carrier.</P>
       <P>If you choose Continue with Google, Google signs you in and shares your name, email address, and a link to your profile picture with us, under Google&apos;s own privacy policy.</P>
       <P>Show listings come from Ticketmaster, setlist.fm, and venues&apos; own websites, and Gigl Wrapped looks up song credits with MusicBrainz and Deezer. Our servers send them search terms such as artist, venue, and song names, cities, and dates, never your personal information. Artist photos load directly from Ticketmaster&apos;s image servers, which, like any site you load an image from, see your device&apos;s IP address.</P>
       <P>We may also disclose information when the law requires it, to protect someone&apos;s safety, or as part of a merger, acquisition, or sale of Gigl.</P>
 
       <H2>7. Data Retention &amp; Deletion</H2>
-      <P>We keep your account information and content for as long as your account is open. You can delete your account at any time from inside Gigl: tap <strong>Delete account</strong> at the bottom of your profile, or go to <Link href="/delete-account" className={linkClass}>gigl.space/delete-account</Link>. This immediately deletes your profile, phone number or email address, profile photo, logged shows, ratings, reviews, photos and videos, comments, reactions, follows, tags, and saved shows. Shows you added to Gigl&apos;s search stay listed, without your name attached. Reports you made about other people&apos;s content are kept, without your name, as a record of what we reviewed.</P>
+      <P>We keep your account information and content for as long as your account is open. You can delete your account at any time from inside Gigl: tap <strong>Delete account</strong> at the bottom of your profile, or go to <Link href="/delete-account" className={linkClass}>gigl.space/delete-account</Link>. This immediately deletes your profile, phone number or email address, profile photo, logged shows, ratings, reviews, photos and videos, comments, reactions, follows, tags, and saved shows. Shows you added to Gigl&apos;s search stay listed, without your name attached. Reports you made about other people&apos;s content are kept, without your name, as a record of what we reviewed. If we texted you about a show, that conversation may still be on the phone of the person who sent it; email us and we&apos;ll delete it.</P>
       <P>If you can&apos;t sign in, you can ask us to delete your account at <Email />. Copies in our providers&apos; backups and logs expire on their own schedules, and some information may be kept where the law requires it or to prevent fraud and abuse.</P>
 
       <H2>8. Your Choices &amp; Rights</H2>

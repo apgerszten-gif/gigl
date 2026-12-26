@@ -27,7 +27,7 @@ Times are UTC, set in `vercel.json`. Vercel Cron sends `Authorization: Bearer $C
 | 10:00 | `sync-venues` | Venues' own websites |
 | 10:30 | `sync-sweep` | Extra cities, and whole states and provinces |
 
-The other two crons there (admin snapshot, review texts) aren't about show data.
+The other cron there (admin snapshot) isn't about show data.
 
 Variables: `CRON_SECRET`, `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 
