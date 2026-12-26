@@ -1261,12 +1261,13 @@ alter table public.admin_snapshots enable row level security;
 revoke all on public.admin_snapshots from anon, authenticated;
 
 -- ── Review texts ─────────────────────────────────────────────────────────────
--- The morning after a saved show, /api/cron/review-texts texts its owner to
--- review it, through Prelude Notify (lib/reviewTexts.ts). Saving a show with a
--- phone account records consent in saved_shows.text_opt_in_at (the line under
--- Save says so); review_texted_at stops a second text; and
--- profiles.review_texts_off_at, set from You or by a STOP reply that Prelude
--- reports, stops them all. Nothing sends until /admin says Live.
+-- After a saved show, one of the team texts its owner to review it, by hand
+-- from /admin/texts (lib/reviewTexts.ts). Saving a show with a phone account
+-- records consent in saved_shows.text_opt_in_at (the line under Save says so).
+-- review_texted_at stops a second text; 1970-01-01 in it means skipped, not
+-- texted. profiles.review_texts_off_at stops them all: an admin sets it with
+-- "Don't text again" when someone replies STOP. review_texts_mode is unused
+-- now: it switched the automatic texts this replaced.
 alter table public.saved_shows add column if not exists review_texted_at timestamp with time zone;
 alter table public.profiles add column if not exists review_texts_off_at timestamp with time zone;
 insert into public.app_settings (key, value) values ('review_texts_mode', '"off"')

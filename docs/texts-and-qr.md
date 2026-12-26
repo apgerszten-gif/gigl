@@ -2,36 +2,28 @@
 
 ## Review texts
 
-The day after a saved show, its owner can get one text asking them to rate it. It goes through Prelude Notify (`lib/prelude.ts`), the same provider as sign-up codes. The logic is in `lib/reviewTexts.ts`, run by `/api/cron/review-texts`.
+The day after a saved show, its owner can get one text asking them to rate it. **A person sends it, from their own phone:** Gigl works out who is due and writes the message, and an admin goes down the list on `/admin/texts` tapping Text, which opens Messages filled in. Nothing in the code sends one. The logic is in `lib/reviewTexts.ts`, served by `/api/admin/review-texts`.
 
-### When
+Prelude Notify used to send these from a daily job (removed Dec 2026, in the git history before then). It never went live: a template needs registering with carriers, which wasn't worth it for a few texts a week.
 
-`vercel.json` runs the job at `0 20 * * *`: 20:00 UTC, which is 12:00 Pacific in standard time and 13:00 in daylight time. Vercel Cron runs on UTC only. The consent line says "the morning after", but the send is around midday.
-
-The route sends when `/admin` says Live and the call has no `?dry=1`, whether Vercel Cron (`CRON_SECRET`) or a signed-in admin makes it.
-
-### Who gets one
+### Who is on the list
 
 A saved show (`saved_shows`) qualifies when all of these hold:
 
-- its date is yesterday or the day before (UTC dates), so one missed run still catches up
+- its date is one of the last three nights, in Pacific time, so a missed day still catches up
 - it was saved with consent (`text_opt_in_at`)
-- it has not been texted, dismissed or logged
-- its owner has no `profiles.review_texts_off_at`
-- it was not probably cancelled: a Ticketmaster row last seen more than 3 days before its date
+- it has not been texted, skipped, dismissed or logged
+- its owner has a phone number and no `profiles.review_texts_off_at`
+- the catalogue has the same date for it. A rescheduled show isn't asked about until its owner opens the app, which is what moves the saved row (`loadSavedShows`) and the date its link logs
+- it was not cancelled: a Ticketmaster show whose catalogue row is gone (the syncs delete ones marked cancelled), or was last seen more than 3 days before its date
 
-The account also needs a phone number. Email and Google accounts without one are counted as "no number", but only on a sending run. Someone with several due shows gets one text, naming the most recent and "+N more".
+Numbers come from `admin_users()`, since auth is the only place they are kept. If any of these lookups fails the page shows an error, never a list with a check missing.
 
-One exception: the nimino show of Dec 18 2026 is texted even if already logged, because its landing page takes a rating before sign-up, and that rating is a log. It links to `/nimino`. This only affects runs on Dec 19 and 20.
-
-Two gaps to know about:
-
-- The job goes by the date on the saved row, not the catalogue's. A rescheduled show's row only moves when its owner's saved shows load (`loadSavedShows`), so someone who hasn't opened them can be asked about the old date.
-- The logged-show, catalogue and profile lookups don't check for errors. If one fails, its filter is silently skipped.
+Someone with several due shows is on the list once. Their text is about the most recent, and sending it settles them all.
 
 ### Consent
 
-`saveShow(userId, show, textOptIn)` in `lib/savedShows.ts` records consent per save. The line that tells people is `components/TextReminderNote.tsx`: a save means a text, rates may apply, reply STOP to opt out. It is hidden for signed-in accounts with no phone. It is shown:
+`saveShow(userId, show, textOptIn)` in `lib/savedShows.ts` records consent per save. The line that tells people is `components/TextReminderNote.tsx`: a save means a text after the show, rates may apply, reply STOP to opt out. It is hidden for signed-in accounts with no phone. It is shown:
 
 - on the Upcoming tab, under the list and under search results
 - under "Coming up" in the Feed's search
@@ -44,47 +36,31 @@ Saves made in the Wrapped flow pass `false`, show no line and aren't texted. Bec
 
 ### The message
 
-The wording is a template in Prelude's dashboard, not in code. It takes exactly two variables, no more and no fewer:
+"Hey Sam, it's Alex from Gigl. How was Geese last night? Rate it here: <link>"
 
-- `artist`: the artist, or "Artist (+N more)"
-- `link`: the `/t/<code>` link (`/nimino` for that show; `/feed` if no code can be made)
+- The link is the show's `/t/<code>`.
+- The sender is the first name on the signed-in admin's profile.
+- The greeting drops the name when the profile doesn't give one (none set, the same as the username, or not letters).
+- An older night is named by its day: "on Thursday".
 
-The template is meant to fit one SMS segment, which is why the link is short.
+### Marking them texted
 
-### The /admin switch
-
-"Review texts" on `/admin` sets `review_texts_mode` in `app_settings`:
-
-- **Off** (also when the row is missing): nothing sends. The job still works out who is due and saves a report.
-- **Live**: sends, but only if `PRELUDE_API_KEY` and `PRELUDE_REVIEW_TEMPLATE_ID` are both set.
-
-"Check now (sends nothing)" does a dry run. It overwrites the saved report (`review_texts_report`), including the numbers from the last real send.
-
-The switch and report are in the database that local dev and previews share with production, so changing them there changes the real ones.
-
-### What stops a second text
-
-- `review_texted_at` is stamped on every show the text covered, and stamped shows are skipped.
-- A person gets at most one text per run.
-- A send Prelude refuses is not stamped, so the next run retries while the show is still in the two-day window.
-- A network error from the Prelude call isn't caught: the run stops there, the rest aren't texted that run and no report is saved.
-- The stamp is written after the send and its error is not checked. If it fails, the next run can send again. Don't rely on the `correlation_id` sent to Prelude to prevent that; the code only uses `review_texted_at`.
+- The page can't see whether the message was sent, so tapping Text is what stamps `review_texted_at`, on every show the text covers. Undo clears it.
+- Who was texted is also kept in the phone's localStorage until it's saved, so a page iOS reloads doesn't offer them again.
+- A list over ten minutes old is hidden until it reloads, so nobody is sent yesterday's "last night".
+- The save goes out inside the tap, with `keepalive`, because Messages then takes over and the page sleeps. Don't put an `await` in front of it.
+- **Skip this show** sets `review_texted_at` to 1970-01-01, which means settled without a text. Only that show is settled.
+- Texted lists the last seven days, so a late STOP can be acted on.
 
 ### Stopping them
 
-A STOP reply is learned on the next send: Prelude answers `unsubscribed`, and the job sets `review_texts_off_at`.
+A STOP reply lands on the phone of whoever sent the text. They tap ••• beside the person, then **Don't text again**, which sets `review_texts_off_at`. Nothing does this automatically.
 
-There is no in-app switch, so turning texts back on means clearing that column by hand (and checking Prelude's own opt-out list). The comment in `TextReminderNote.tsx` and the schema comment still mention a switch on You; it was removed.
+There is no in-app switch, so turning texts back on means clearing that column by hand.
 
-### Switching texts on
+### The database is shared
 
-1. In the Supabase SQL editor, run the "Review texts" block of `supabase-schema.sql`. The `saved_shows`, `app_settings` and `profiles` tables must already exist.
-2. In Prelude, set up the template with the variables `artist` and `link`, and get it registered with carriers.
-3. In Vercel, set `PRELUDE_API_KEY` and `PRELUDE_REVIEW_TEMPLATE_ID`, and check `CRON_SECRET` (without it the cron call is refused) and `SUPABASE_SERVICE_ROLE_KEY` are set. Redeploy so the running site has them.
-4. On `/admin`, press "Check now" and read the Due count and any error. It never calls Prelude, and Due (people, not shows) still includes anyone with no number or an unrecorded STOP.
-5. Switch to Live. The next 20:00 UTC run sends.
-
-The switch saves even if step 1 was skipped; the run then reports a `saved_shows` error.
+Local dev and previews use the production database, so marking someone there takes them off the real list.
 
 ## The /t/ short link
 
@@ -121,13 +97,13 @@ A visit (`/api/visits`, once per tab) takes its source from `?src=`, otherwise `
 
 ## The /nimino page
 
-The landing page for the nimino show (Dec 18 2026). The show has passed: the page still works and still shows the consent line, but no text will follow, since the job only picks shows dated yesterday or the day before.
+The landing page for the nimino show (Dec 18 2026). The show has passed: the page still works and still shows the consent line, but no text will follow, since the list only has the last three nights.
 
 The visitor gives Performance and Venue stars, both required, then goes to `/auth`. The rating is kept as a guest draft that becomes a log once there is an account. The show is also stashed and saved with text consent if the account has a phone (`lib/pendingLogs.ts`). The feed cards on the page are samples.
 
 On the Feed, your own nimino log that is still only the two stars carries a "Finish rating nimino" prompt (`components/FinishNiminoPrompt.tsx`).
 
-**It can overwrite a log.** The draft is upserted on user and show, with no review or media. Someone who already logged the show and then rates it here, signed in or after signing in, loses that review and those photos or videos. Its review text (due Dec 19 or 20) links here even if they've logged it.
+**It can overwrite a log.** The draft is upserted on user and show, with no review or media. Someone who already logged the show and then rates it here, signed in or after signing in, loses that review and those photos or videos.
 
 **Show night:** when the visitor's own date is Dec 18 2026, the consent line under each button is replaced by a "Click here if the show is still going on..." link offering a reminder text tomorrow. It saves the show with no rating and goes to sign-up.
 

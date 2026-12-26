@@ -7,7 +7,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 - Next.js 14.2 (App Router), React 18, TypeScript, Tailwind CSS 3.4
 - Supabase (Postgres, auth, storage). `supabase-schema.sql` is append-only: new DDL goes at the end and is run by hand in the Supabase SQL editor.
 - Show data: Ticketmaster Discovery, independent venues' own websites, festival lineup files, hand-added shows, and setlist.fm (older shows, live)
-- Texting: Prelude (sign-in codes, review texts)
+- Texting: Prelude for sign-in codes; review texts are sent by hand from an admin's phone
 
 ## Other docs
 
@@ -60,7 +60,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 
 ## Admin
 
-- `/admin` is the owner's control room, for the accounts listed in `lib/adminAuth.ts`: QR scans today and by day, whether texted codes are being entered, latest logs with Remove, open reports, feedback, and the app's switches.
+- `/admin` is the owner's control room, for the accounts listed in `lib/adminAuth.ts`: QR scans today and by day, whether texted codes are being entered, latest logs with Remove, open reports, review texts to send, feedback, and the app's switches.
 - `/admin/history` keeps a copy for every Pacific day. `/api/cron/admin-snapshot` (08:10 UTC: just after midnight Pacific in winter, just after 1am in summer) runs the live page's `buildAdminStats()` (`lib/adminStatsBuild.ts`) for the day just ended and saves it to `admin_snapshots` (its own block in `supabase-schema.sql`, run by hand).
 - That table is service role only (RLS, no policies), since it holds usernames and reviews.
 - A day's numbers cover the whole day; totals and latest lists are as of the save. An admin can save or redo a day by calling `/api/cron/admin-snapshot?day=YYYY-MM-DD` with their access token (`/admin/history?day=` only views it), but its lists are then as of the redo, and returning phone sign-ins undercount.
@@ -80,8 +80,8 @@ Read [docs/show-data.md](docs/show-data.md) before touching search, the sync job
 Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, saves, `/t/`, `/qr*` or `/nimino`.
 
 - **Every Save button either shows `TextReminderNote` or passes `textOptIn` as `false`.** `false` also clears consent already recorded for that show.
-- The text goes the day after a saved show, at 20:00 UTC (`vercel.json`): midday Pacific, though the consent line says "the morning after". STOP is the only way to turn texts off. There is no in-app switch.
-- Its wording lives in Prelude's dashboard and takes exactly two variables, `artist` and `link`.
+- **Review texts are sent by hand.** `/admin/texts` lists who is due and opens Messages filled in (`lib/reviewTexts.ts`); no code sends one. The tap on Text is what marks someone texted.
+- A STOP reply reaches the sender's phone, not Gigl: they tap "Don't text again". There is no in-app switch for the person.
 - `/t/<code>` answers with a page, not a redirect, or the text loses its preview card.
 - QR forwards stay temporary (307), and the old host stays in `COUNTED_HOSTS` (`lib/visitor.ts`).
 - **`/nimino` was the QR landing page for one show (Dec 18 2026).** Its override in `lib/qrScan.ts` and its review texts are over (codes now go to `/feed`), but the page is still reachable. It asks for two star ratings, then sign-up, and saves the show for a text that won't be sent. Its draft can overwrite an existing log. Your own stars-only log of that show still gets a "Finish rating" prompt on the Feed (`FinishNiminoPrompt`).
