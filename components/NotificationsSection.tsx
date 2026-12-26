@@ -14,9 +14,10 @@ import { reviewPath } from '@/lib/share'
 import { artistHref } from '@/lib/showLinks'
 
 // Notifications on You (lib/notifications.ts works out the list). They live
-// behind a bell on the corner of your profile card: the badge counts what is
-// new, tapping it opens the list in a popover under the bell, and opening it
-// marks everything seen, which clears the count on the dock's You tab too.
+// behind a bubble on the corner of your profile card: the faces of who it's
+// from, a count of what is new, and a bell. Tapping it opens the list in a
+// popover under it, and opening it marks everything seen, which clears the
+// count on the dock's You tab too.
 
 // Rows shown before "Show all". Everything else stays collapsed.
 const PREVIEW = 3
@@ -48,7 +49,28 @@ function Handle({ person }: { person: NotificationPerson }) {
   return <b className="font-semibold text-ink">@{person.username}</b>
 }
 
-// The bell on the corner of your profile card, and the popover it opens: the
+// A photo in the bubble: a person, or the artist of a show you're going to.
+interface Face { id: string; name: string; src: string | null; show: boolean }
+
+function faceOf(item: Notification): Face {
+  // By artist, so two nights of one run show their photo once.
+  if (item.kind === 'show') return { id: 'show:' + item.show.artist.toLowerCase(), name: item.show.artist, src: item.show.image_url, show: true }
+  const person = 'actors' in item ? item.actors[0] : item.actor
+  return { id: person.id, name: person.display_name || person.username, src: person.avatar_url, show: false }
+}
+
+// The first `limit` different faces down the list, so one person with three
+// things to say shows once.
+function facesOf(items: Notification[], limit: number): Face[] {
+  const found = new Map<string, Face>()
+  for (const item of items) {
+    const face = faceOf(item)
+    if (!found.has(face.id)) found.set(face.id, face)
+  }
+  return Array.from(found.values()).slice(0, limit)
+}
+
+// The bubble on the corner of your profile card, and the popover it opens: the
 // latest few, "Show all", and the older ones (NotificationsView draws the
 // list). Render it last inside a card that is position: relative.
 export function NotificationsBell({ username }: { username: string | null }) {
@@ -56,7 +78,7 @@ export function NotificationsBell({ username }: { username: string | null }) {
   const [items, setItems]       = useState<Notification[] | null>(null)
   const [failed, setFailed]     = useState(false)
   const [open, setOpen]         = useState(false)
-  // Opened at least once this visit: the badge goes.
+  // Opened at least once this visit: the count goes.
   const [seen, setSeen]         = useState(false)
   // The log whose comments are open, from a comment row.
   const [comments, setComments] = useState<string | null>(null)
@@ -107,26 +129,71 @@ export function NotificationsBell({ username }: { username: string | null }) {
   // doesn't depend on it.
   if (!user || failed || items == null) return null
 
-  const badge = seen ? 0 : items.filter(item => item.unseen).length
+  // With something new, up to three of the people (or shows) behind it. With
+  // nothing new, the last two people, faded. Nobody yet: the bell alone.
+  const fresh = seen ? [] : items.filter(item => item.unseen)
+  const count = fresh.length
+  const faces = count > 0 ? facesOf(fresh, 3) : facesOf(items.filter(item => item.kind !== 'show'), 2)
+
+  // Borders are spelled out as colours here: border-ink/35 and the like don't
+  // come out faint with this app's soft `border-ink`.
+  const look = open
+    ? 'bg-accent text-cream border-accent'
+    : 'bg-cream text-ink ' + (
+      count > 0 ? 'border-accent'
+      : faces.length > 0 ? 'border-[rgb(var(--c-ink)/0.35)]'
+      : 'border-[rgb(var(--c-ink)/0.7)]'
+    )
 
   return (
     <div className="contents">
+      {/* Flush with the card's right edge (-1px is the card's own border).
+          Only above the sticky header while its list is open. */}
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        aria-label={badge > 0 ? 'Notifications, ' + badge + ' new' : 'Notifications'}
+        aria-label={count > 0 ? 'Notifications, ' + count + ' new' : 'Notifications'}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={'absolute -top-[18px] right-3 z-[61] w-[34px] h-[34px] rounded-full border-1.5 flex items-center justify-center transition-colors ' + (
-          open ? 'bg-accent text-cream border-accent' : 'bg-cream text-ink border-ink/50'
-        )}
+        className={
+          'absolute -top-[18px] -right-px h-[34px] rounded-full border-1.5 flex items-center justify-center transition-colors ' +
+          (open ? 'z-[61] ' : 'z-10 ') +
+          (faces.length > 0 ? 'gap-2 pl-[3px] pr-[9px] ' : 'w-[34px] ') +
+          look
+        }
       >
-        <Bell className="w-4 h-4" strokeWidth={2} />
-        {badge > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-cream border-2 border-paper text-[10px] font-bold leading-[14px] text-center">
-            {badge > 9 ? '9+' : badge}
+        {faces.length > 0 && (
+          <span aria-hidden className={'flex ' + (count === 0 && !open ? 'opacity-60' : '')}>
+            {faces.map((face, i) => {
+              const size = count > 0 ? 'w-[26px] h-[26px]' : 'w-[22px] h-[22px]'
+              return (
+                <span key={face.id} className={'relative ' + (i > 0 ? '-ml-2' : '')} style={{ zIndex: faces.length - i }}>
+                  {face.show ? (
+                    // ArtistPhoto, for its placeholder when a linked photo has gone.
+                    <ArtistPhoto
+                      name={face.name}
+                      src={face.src}
+                      iconSize={12}
+                      className={size + ' rounded-[7px] border-2 border-cream overflow-hidden [&>div]:rounded-[5px]'}
+                    />
+                  ) : (
+                    <PersonPhoto
+                      name={face.name}
+                      src={face.src}
+                      className={size + ' border-2 border-cream ' + (count > 0 ? 'text-[11px]' : 'text-[10px]')}
+                    />
+                  )}
+                </span>
+              )
+            })}
           </span>
         )}
+        {count > 0 && (
+          <span className="font-mono text-[11px] font-bold uppercase text-accent-light whitespace-nowrap">
+            {count > 9 ? '9+' : count} new
+          </span>
+        )}
+        <Bell className="w-4 h-4 flex-shrink-0" strokeWidth={2} />
       </button>
 
       {open && (
@@ -138,7 +205,7 @@ export function NotificationsBell({ username }: { username: string | null }) {
             onClick={() => setOpen(false)}
             className="fixed inset-0 z-[60] cursor-default bg-paper/60"
           />
-          <div role="dialog" aria-label="Notifications" className="absolute right-2 top-[26px] z-[61] w-[min(316px,calc(100%_-_16px))]">
+          <div role="dialog" aria-label="Notifications" className="absolute -right-px top-[26px] z-[61] w-[min(316px,calc(100%_-_16px))]">
             <div className="max-h-[70vh] overflow-y-auto rounded-card border-1.5 border-ink bg-cream p-3 shadow-riso-lg">
               <NotificationsView
                 bare
@@ -150,7 +217,7 @@ export function NotificationsBell({ username }: { username: string | null }) {
               />
             </div>
             {/* The notch pointing at the bell. */}
-            <span aria-hidden className="pointer-events-none absolute -top-2 right-3.5 h-3.5 w-3.5 rotate-45 border-l-[1.5px] border-t-[1.5px] border-ink bg-cream" />
+            <span aria-hidden className="pointer-events-none absolute -top-2 right-[11px] h-3.5 w-3.5 rotate-45 border-l-[1.5px] border-t-[1.5px] border-ink bg-cream" />
           </div>
         </>
       )}
