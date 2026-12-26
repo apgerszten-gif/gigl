@@ -116,6 +116,17 @@ function emojiFor(event: TMEvent, headliner?: TMAttraction): string {
 
 // The headliner's classification, else the event's. A sub-genre that fits no
 // bucket on its own ("Pop Rock") still has the genre beside it to go on.
+// The headliner's classification, or the event's when it lists none. Only the
+// kinds that are never a concert: `Theatre` also holds tribute revues, and
+// `Classical` sits under Arts & Theatre. Any act filed as music on the bill
+// keeps the whole event.
+function isNotMusicEvent(event: TMEvent): boolean {
+  if (event._embedded?.attractions?.some(a => a.classifications?.[0]?.segment?.name === 'Music')) return false
+  const c = (event._embedded?.attractions?.[0]?.classifications ?? event.classifications)?.[0]
+  if (c?.segment?.name === 'Sports') return true
+  return c?.segment?.name === 'Arts & Theatre' && /^(comedy|magic & illusion)$/i.test(c.genre?.name ?? '')
+}
+
 function genreOf(event: TMEvent): GenreId | null {
   const lists = [
     event._embedded?.attractions?.[0]?.classifications,
@@ -200,7 +211,7 @@ export interface SyncShow extends Show {
   // surrounding towns. Stored so a city's rows can be re-synced or purged as
   // a unit without guessing at venue city spellings.
   metro: string
-  // One of Gigl's seven genre buckets (lib/shows/genre.ts), read off
+  // One of Gigl's genre buckets (lib/shows/genre.ts), read off
   // Ticketmaster's classification, or null when it fits none. Stored in
   // shows.genre for the Upcoming tab's genre filter.
   genre: GenreId | null
@@ -208,6 +219,9 @@ export interface SyncShow extends Show {
   // never falls back to the event's image, since that may not show the
   // artist, and it's null when the event lists no attraction at all.
   artistImage: string | null
+  // Ticketmaster files the headliner as comedy, magic or sport. Its music
+  // search returns some of those, and they aren't stored.
+  notMusic: boolean
   // Ticketmaster's own word that the event is off (dates.status.code
   // "cancelled", spelled "canceled" in some responses). The syncs don't
   // store these and delete the row if an earlier night did.
@@ -241,6 +255,7 @@ function toSyncShow(event: TMEvent, city: SyncCity, region = false): SyncShow {
     lng: Number.isFinite(lng) ? lng : region ? null : city.lng,
     metro: region ? `State sweep ${city.stateCode}` : `${city.city}, ${city.stateCode}`,
     genre: genreOf(event),
+    notMusic: isNotMusicEvent(event),
     artistImage: pickImage(event._embedded?.attractions?.[0]?.images),
     cancelled: /^cancell?ed$/i.test(event.dates?.status?.code ?? ''),
   }

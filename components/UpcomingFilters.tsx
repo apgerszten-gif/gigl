@@ -5,7 +5,7 @@ import { Building2, X } from 'lucide-react'
 import { Sheet } from '@/components/Sheet'
 import { CityPicker, placeName } from '@/components/CityPicker'
 import { Chip, Label, btnPrimary, btnQuiet } from '@/components/ui'
-import { GENRES, type GenreId } from '@/lib/shows/genre'
+import { GENRE_CHIPS, type GenreId } from '@/lib/shows/genre'
 import { RADIUS_OPTIONS, type Nearby } from '@/lib/useNearby'
 import type { useSearchCity } from '@/lib/useSearchCity'
 
@@ -64,8 +64,11 @@ export function UpcomingFilters({
   const city = searchCity.city
   const centred = city != null || nearby.active
 
-  const toggleGenre = (id: GenreId) =>
-    onGenres(genres.includes(id) ? genres.filter(g => g !== id) : [...genres, id])
+  const picked = (ids: GenreId[]) => ids.every(id => genres.includes(id))
+  const toggleChip = (ids: GenreId[]) => {
+    const rest = genres.filter(g => !ids.includes(g))
+    onGenres(picked(ids) ? rest : [...rest, ...ids])
+  }
 
   function pickMiles(miles: (typeof RADIUS_OPTIONS)[number]) {
     if (centred) nearby.setRadius(miles)
@@ -89,7 +92,7 @@ export function UpcomingFilters({
         </Section>
 
         <Section title="Genre" hint="Pick any">
-          {GENRES.map(g => <Pick key={g.id} on={genres.includes(g.id)} onClick={() => toggleGenre(g.id)}>{g.label}</Pick>)}
+          {GENRE_CHIPS.map(c => <Pick key={c.label} on={picked(c.ids)} onClick={() => toggleChip(c.ids)}>{c.label}</Pick>)}
         </Section>
 
         <div className="space-y-2">

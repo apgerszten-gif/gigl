@@ -15,7 +15,7 @@ import { SignUpSheet } from '@/components/SignUpSheet'
 import { TextReminderNote } from '@/components/TextReminderNote'
 import { EmptyState, ErrorNote, Label, Segmented, btnSecondary } from '@/components/ui'
 import { SlidersHorizontal } from 'lucide-react'
-import { genreLabel, type GenreId } from '@/lib/shows/genre'
+import { chipLabels, type GenreId } from '@/lib/shows/genre'
 import { localIso } from '@/lib/dates'
 import { artistHref } from '@/lib/showLinks'
 import { useFollowedNames } from '@/lib/useFollowedNames'
@@ -34,7 +34,7 @@ import { useShowSharing } from '@/lib/useShowSharing'
 //     with three parts, all kept in this page's state:
 //       when:  Tonight, This weekend, Next 7 days, Next 30 days, worked out on
 //              this device, so "tonight" is the phone's tonight
-//       genre: any of seven (lib/shows/genre.ts), read from shows.genre
+//       genre: any of those in lib/shows/genre.ts, read from shows.genre
 //       place: 10, 50 or 100 miles of you (or of a typed city), or anywhere
 //   - whose: Everything, or only the artists and venues you follow
 //     (lib/followedNames.ts), which you follow from their pages
@@ -242,7 +242,7 @@ export default function UpcomingPage() {
   const rangeLabel = RANGES.find(r => r.id === range)!.label.toLowerCase()
   const placeWords = searchCity.city ? `in ${placeName(searchCity.city)}` : centre ? 'near you' : ''
   const whenWords = range === 'tonight' ? 'tonight' : range === 'weekend' ? 'this weekend' : `in the ${rangeLabel}`
-  const genreWords = genres.length ? `for ${genres.map(genreLabel).join(', ')}` : ''
+  const genreWords = genres.length ? `for ${chipLabels(genres).join(', ')}` : ''
 
   // What the Filters button has applied, in a line under the search box. The
   // defaults (50 miles, the next 7 days, every genre) are what the page opens
@@ -252,7 +252,7 @@ export default function UpcomingPage() {
   const appliedLine = [
     centre ? `Within ${radius} mi${searchCity.city ? ` of ${placeName(searchCity.city)}` : ''}` : 'Anywhere',
     RANGES.find(r => r.id === range)!.label,
-    genres.length ? genres.map(genreLabel).join(', ') : null,
+    genres.length ? chipLabels(genres).join(', ') : null,
   ].filter(Boolean).join(' · ')
 
   function clearFilters() {

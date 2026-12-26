@@ -234,11 +234,25 @@ Rows are unique by id only. Nothing stops the same show existing under two ids.
 - A typed city (`components/CityPicker.tsx`, `/api/shows/cities`; picked on Upcoming, and artist and venue pages use the remembered city too) is resolved from the catalogue itself (no geocoder), then filtered the same way.
 - The search routes also return matches outside the radius as `elsewhere` (at most 8 from the catalogue, plus setlist.fm's from pages already read). **No screen shows them now**, so with Near me on, the Log screen hides an out-of-town show.
 
+## Music only
+
+The catalogue holds live music. Ticketmaster's music search and venues' own calendars also carry comedy, theatre, dance, sport, attractions and ticket add-ons, which are kept out (`lib/shows/nonMusic.ts`).
+
+- `nonMusicTitles.json` is a list of titles read one by one in December 2026, grouped by why. A `title|venue|city` entry is for a name that is something else elsewhere (a ballet and a band can share one). Matching is exact, ignoring case and spacing. When in doubt a title was left in.
+- A row whose support acts include a musician named in `MUSIC_GUESTS` is kept: listings are filed under the headliner, and some are mixed bills.
+- A live `sync-venues` run deletes catalogue rows on that list (`removeListedNonMusic()`), never rows added by hand. **Adding a title to the list deletes its rows the next night**, past ones too.
+- New listings are not written if they are on the list, match a short rule for comedy, bingo and seat add-ons, or if Ticketmaster files the headliner as comedy, magic or sport and no act on the bill as music. A row already stored is still refreshed unless its title is listed. Anything else new gets in until someone adds it to the list.
+- Hand-added shows are not checked.
+
 ## Genre and ticket links
 
 Both are columns on `shows` added by hand (SQL in `supabase-schema.sql`). Rows fill in as syncs next see them.
 
-- `genre`: one of seven ids (`electronic`, `hip-hop`, `rock`, `indie-alt`, `pop`, `latin`, `rnb-soul`; `lib/shows/genre.ts`), from Ticketmaster's genre and sub-genre only. `lib/shows/genreColumn.ts` checks the column exists before naming it. Other sources and unmatched genres (country, jazz, classical) drop out while a genre filter is on. Until the column exists, a genre filter returns nothing.
+- `genre`: one of eleven ids (`electronic`, `hip-hop`, `rock`, `indie-alt`, `pop`, `latin`, `rnb-soul`, `country-folk`, `jazz-blues`, `classical`, `other`; `lib/shows/genre.ts`). Every show has one. The Filters sheet offers seven chips over them (`GENRE_CHIPS`); `other` has no chip, so those shows appear only with no genre picked. `lib/shows/genreColumn.ts` checks the column exists before naming it; until it does, a genre filter returns nothing.
+  - Ticketmaster rows: its genre and sub-genre, else a guess (`lib/shows/guessGenre.ts`: the act in `genreGuesses.json`, words in the title, the venue's commonest genre, `other`).
+  - Venue-website rows: the room's genre if `lib/venues/list.ts` marks it `oneKind`, else what Ticketmaster has for an act of exactly that name (unless it has two), else the same guess with the room's `genre` as the venue's.
+  - Anything still blank (old past rows, imported lineups) is filled by `fillBlankGenres()` at the end of a live `sync-venues` run.
+  - `genreGuesses.json` was made once, in December 2026, by having Claude guess the acts nothing classified. Many are guesses from a name and a room. To correct one, move the name to another list; rows already stored keep the old genre until a sync sees them again.
 - The genre SQL also backfills the three genres an existing row's emoji identifies. Crons run on production only; to fill the rest without waiting for the nightly run, call `sync-shows` by hand.
 - `ticket_url`: Ticketmaster's event page, or the venue listing's own link. Catalogue reads and upserts (`lib/shows/repository.ts`) and the show page ask `hasTicketColumn()` first; `lib/ticketLinks.ts` names the column directly and treats an error as no links. Taps (`/api/tickets/click`, shown on `/admin`) are counted as `site_events` of kind `ticket`, which needs the constraint change in the same SQL.
 

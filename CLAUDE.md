@@ -155,7 +155,8 @@ It finds shows from where and when someone's photos were taken (`components/phot
 - It shows the consent line under the list and under search results.
 - **Follows** are `artist_venue_follows` (`lib/followedNames.ts`), names rather than ids, because there is no artist or venue table. Owner-only under RLS. Run its SQL by hand, or Follow shows "Couldn't update that" and Following is empty.
 - Sharing a row reuses the invite flow (`lib/useShowSharing.tsx`); the show needn't be saved.
-- The genre filter needs the `shows.genre` column and answers empty without it. Shows with no genre drop out while it's on.
+- The catalogue is music only (`lib/shows/nonMusic.ts`); a new write path must filter with `isNotMusic`.
+- The genre filter needs the `shows.genre` column and answers empty without it. Every show gets a genre when it's written (`lib/shows/guessGenre.ts` guesses where nothing says), so a new write path must set one.
 - "Get tickets" (`components/TicketPill.tsx`, wherever an upcoming show is listed) shows when a show has a `ticket_url` (hand-added column, check with `hasTicketColumn()`). Taps are `site_events` of kind `ticket`, which needs the constraint change in the same SQL.
 - Ticket links are plain, not affiliate. Changing that runs into setlist.fm's non-commercial term.
 

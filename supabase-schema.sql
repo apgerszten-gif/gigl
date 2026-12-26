@@ -1378,13 +1378,11 @@ grant execute on function public.get_invite_going(text) to anon, authenticated;
 -- safe without them (it checks for the genre column before naming it, and the
 -- Feed falls back to a close ordering if show_score isn't there).
 
--- 1. shows.genre: one of 'electronic', 'hip-hop', 'rock', 'indie-alt', 'pop',
--- 'latin', 'rnb-soul' (lib/shows/genre.ts), read off Ticketmaster's
--- classification by the nightly syncs as they next see each show; null where
--- the classification fits none of them, and always null for shows read from a
--- venue's website, festival lineups and hand-added shows. The Upcoming tab's
--- genre chips filter on it (/api/shows/search?genre=...). Until a sync has
--- seen a show it has no genre, so the filter fills in over the first night.
+-- 1. shows.genre: one of the ids in lib/shows/genre.ts. Every show gets one:
+-- Ticketmaster's classification where it says something, else a best guess
+-- (lib/shows/guessGenre.ts). The Upcoming tab's genre chips filter on it
+-- (/api/shows/search?genre=...). The app fills blank rows itself
+-- (fillBlankGenres), so nothing here needs re-running when genres change.
 alter table public.shows add column if not exists genre text;
 
 -- A head start for tonight, from what's already stored: the sync picked each

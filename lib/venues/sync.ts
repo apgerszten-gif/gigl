@@ -8,8 +8,9 @@
 // WordPress or Squarespace venue arrives with up to a year of history on its
 // first run - the same year the catalogue keeps and search reaches back.
 
-import { catalogueShowsAtVenue, upsertVenueShows, type VenueShowRow } from '../shows/repository'
+import { catalogueShowsAtVenue, ticketmasterGenres, upsertVenueShows, type VenueShowRow } from '../shows/repository'
 import { RETAIN_DAYS } from '../dates'
+import { guessGenre } from '../shows/guessGenre'
 import { nameKey } from '../nameKey'
 import { FetchError, RobotsDisallowed, fetchIfAllowed, resetFetchState, type Fetched } from './fetch'
 import {
@@ -209,6 +210,7 @@ function toRow(event: VenueEvent, venue: Venue, artist: string, support: string[
       metro:     away.metro,
       image_url: event.imageUrl,
       ticket_url: event.eventUrl,
+      genre:     venue.oneKind ? venue.genre : null,
     }
   }
   return {
@@ -226,6 +228,7 @@ function toRow(event: VenueEvent, venue: Venue, artist: string, support: string[
     metro:     venue.metro,
     image_url: event.imageUrl,
     ticket_url: event.eventUrl,
+    genre:     venue.oneKind ? venue.genre : null,
   }
 }
 
@@ -363,6 +366,25 @@ export async function syncVenues(mode: VenueSyncMode, venues: Venue[] = VENUES):
       if (row.show_date < today) result.past++
       if (result.sample.length < SAMPLE_SIZE) result.sample.push(`${row.artist} · ${row.show_date}`)
     }
+  }
+
+  // ── Genre ─────────────────────────────────────────────────────────────────
+  // Every show gets one. A room that books one kind of music has stamped its
+  // own (toRow). For the rest: what Ticketmaster calls the same act, else a
+  // guess, which leans on the room's usual music. Venue sites' own category
+  // words are not used: they file pop-up markets under "pop".
+  const unclassified = allRows.filter(r => !r.genre)
+  try {
+    const known = await ticketmasterGenres(unclassified.map(r => r.artist))
+    for (const row of unclassified) {
+      // Promoter rows play other rooms, so the usual is the lister's.
+      const usual = venues.find(v => row.id.startsWith(`venue-${v.id}-`))?.genre
+      row.genre = known.get(row.artist) ?? guessGenre({ ...row, usual })
+    }
+  } catch (err) {
+    console.error('[sync-venues] genre lookup failed:', err instanceof Error ? err.message : err)
+    // Writing guesses would undo what earlier nights found.
+    for (const row of unclassified) delete row.genre
   }
 
   // ── Write ─────────────────────────────────────────────────────────────────

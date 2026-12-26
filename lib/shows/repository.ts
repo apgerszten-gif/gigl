@@ -19,6 +19,8 @@ import type { Show, SyncShow } from '../ticketmaster'
 import { hasTicketColumn } from './ticketColumn'
 import { hasGenreColumn } from './genreColumn'
 import type { GenreId } from './genre'
+import { emojiGenre, actGuess, guessGenre } from './guessGenre'
+import { isListedNonMusic, isNotMusic, looksNonMusic } from './nonMusic'
 
 // Matches the `shows` table's columns; the API layer maps this to the `Show`
 // shape the client already consumes, so switching search from Ticketmaster to
@@ -725,7 +727,26 @@ export interface UpsertResult {
   failed:   number
 }
 
-export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
+// Which of these ids the catalogue already has. A failed read counts them all
+// as stored: better a stray listing than a row left to go stale.
+async function storedIds(ids: string[]): Promise<Set<string>> {
+  const stored = new Set<string>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100)
+    const { data, error } = await supabaseAdmin().from('shows').select('id').in('id', chunk)
+    for (const id of error ? chunk : (data ?? []).map(row => row.id)) stored.add(id)
+  }
+  return stored
+}
+
+export async function upsertShows(found: SyncShow[]): Promise<UpsertResult> {
+  // Listed titles are never written. Ticketmaster's classification and the
+  // title rule only stop new rows: a stored one keeps being refreshed, since
+  // saved shows read a row that stops updating as cancelled.
+  const listed = found.filter(s => !isListedNonMusic(s))
+  const doubtful = new Set(listed.filter(s => s.notMusic || looksNonMusic(s)).map(s => s.id))
+  const stored = await storedIds(Array.from(doubtful))
+  const shows = listed.filter(s => !doubtful.has(s.id) || stored.has(s.id))
   if (shows.length === 0) return { upserted: 0, failed: 0 }
 
   const now = new Date().toISOString()
@@ -746,7 +767,8 @@ export async function upsertShows(shows: SyncShow[]): Promise<UpsertResult> {
     image_url:    s.imageUrl,
     last_seen_at: now,
     ...(withTickets ? { ticket_url: s.ticketUrl ?? null } : {}),
-    ...(withGenre ? { genre: s.genre ?? null } : {}),
+    // Never null: the same guess every night, so it isn't undone either.
+    ...(withGenre ? { genre: s.genre ?? guessGenre(s) } : {}),
   }))
 
   let upserted = 0
@@ -790,28 +812,37 @@ export interface VenueShowRow {
   metro:     string
   image_url: string | null
   ticket_url: string | null
+  // Left out, not null, when the run couldn't find out: the stored value stays.
+  genre?:    GenreId | null
 }
 
-export async function upsertVenueShows(rows: VenueShowRow[]): Promise<UpsertResult> {
+export async function upsertVenueShows(found: VenueShowRow[]): Promise<UpsertResult> {
+  const rows = found.filter(r => !isNotMusic(r))
   const now = new Date().toISOString()
-  const withTickets = await hasTicketColumn()
+  const [withTickets, withGenre] = await Promise.all([hasTicketColumn(), hasGenreColumn()])
   let upserted = 0
   let failed   = 0
 
-  for (let i = 0; i < rows.length; i += UPSERT_BATCH_SIZE) {
-    const batch = rows.slice(i, i + UPSERT_BATCH_SIZE).map(({ ticket_url, ...row }) => ({
-      ...row,
-      ...(withTickets ? { ticket_url } : {}),
-      source:       'venue',
-      emoji:        '🎵',
-      last_seen_at: now,
-    }))
-    const { error } = await supabaseAdmin().from('shows').upsert(batch, { onConflict: 'id' })
-    if (error) {
-      console.error(`[sync-venues] upsert batch ${i / UPSERT_BATCH_SIZE} failed:`, error.message)
-      failed += batch.length
-    } else {
-      upserted += batch.length
+  // Rows with and without a genre go in separate requests: a bulk upsert
+  // writes null for any column that only some of its rows name.
+  const groups = [rows.filter(r => r.genre !== undefined), rows.filter(r => r.genre === undefined)]
+  for (const group of groups) {
+    for (let i = 0; i < group.length; i += UPSERT_BATCH_SIZE) {
+      const batch = group.slice(i, i + UPSERT_BATCH_SIZE).map(({ ticket_url, genre, ...row }) => ({
+        ...row,
+        ...(withTickets ? { ticket_url } : {}),
+        ...(withGenre && genre !== undefined ? { genre } : {}),
+        source:       'venue',
+        emoji:        '🎵',
+        last_seen_at: now,
+      }))
+      const { error } = await supabaseAdmin().from('shows').upsert(batch, { onConflict: 'id' })
+      if (error) {
+        console.error(`[sync-venues] upsert batch ${i / UPSERT_BATCH_SIZE} failed:`, error.message)
+        failed += batch.length
+      } else {
+        upserted += batch.length
+      }
     }
   }
   return { upserted, failed }
@@ -840,6 +871,106 @@ export async function catalogueShowsAtVenue(
     .limit(1000)
   if (error) throw new Error(`catalogue lookup failed: ${error.message}`)
   return (data ?? []) as { artist: string; show_date: string }[]
+}
+
+// What Ticketmaster calls each of these acts, for the venue sync, whose
+// sources don't say. Exact names only, and nothing for a name it has filed
+// under two genres, which may be two different acts.
+// Listing titles that Ticketmaster also has as an artist ("Thursday" is a
+// band, and a day label on a bar's calendar).
+const NOT_AN_ACT = /^(mon|tues|wednes|thurs|fri|satur|sun)day$|^(live music|jazz|nye)$/i
+
+export async function ticketmasterGenres(artists: string[]): Promise<Map<string, GenreId>> {
+  const found = new Map<string, GenreId>()
+  if (!(await hasGenreColumn())) return found
+  // A quote or backslash would break the `in` filter for its whole chunk.
+  const names = Array.from(new Set(artists)).filter(n => !/["\\]/.test(n) && !NOT_AN_ACT.test(n))
+  const mixed = new Set<string>()
+  // Chunked and paged for the same reasons as knownMusicVenues below.
+  const PAGE = 1000
+  for (let i = 0; i < names.length; i += 25) {
+    const chunk = names.slice(i, i + 25)
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('shows')
+        .select('artist, genre')
+        .eq('source', 'ticketmaster')
+        .not('genre', 'is', null)
+        // Our own guesses are in this column too and mustn't count as
+        // Ticketmaster's word. It gave them the plain note emoji, which it also
+        // gives to some electronic and Latin it did classify.
+        .neq('genre', 'other')
+        .or('emoji.neq.🎵,genre.in.(electronic,latin)')
+        .in('artist', chunk)
+        .order('id')
+        .range(from, from + PAGE - 1)
+      if (error) throw new Error(`genre lookup failed: ${error.message}`)
+      for (const row of (data ?? []) as { artist: string; genre: GenreId }[]) {
+        const earlier = found.get(row.artist)
+        if (earlier && earlier !== row.genre) mixed.add(row.artist)
+        found.set(row.artist, row.genre)
+      }
+      if ((data ?? []).length < PAGE) break
+    }
+  }
+  mixed.forEach(name => found.delete(name))
+  return found
+}
+
+// Gives a genre to every row still without one: rows from before the syncs
+// guessed, past shows no sync will see again, and imported lineups. Stops at
+// the deadline and carries on the next night.
+export async function fillBlankGenres(deadlineMs: number): Promise<{ filled: number; failed: number }> {
+  let filled = 0
+  let failed = 0
+  if (!(await hasGenreColumn())) return { filled, failed }
+  const startedAt = Date.now()
+  const admin = supabaseAdmin()
+  let after = ''
+
+  while (Date.now() - startedAt < deadlineMs) {
+    const { data, error } = await admin
+      .from('shows')
+      .select('id, source, artist, venue, city, emoji')
+      .is('genre', null)
+      .gt('id', after)
+      .order('id')
+      .limit(1000)
+    if (error) throw new Error(`blank genre read failed: ${error.message}`)
+    const rows = (data ?? []) as { id: string; source: string; artist: string; venue: string; city: string; emoji: string | null }[]
+    if (rows.length === 0) break
+    after = rows[rows.length - 1].id
+
+    const fromEmoji = (row: (typeof rows)[number]) => (row.source === 'ticketmaster' ? emojiGenre(row.emoji) : null)
+    // Only the names nothing else settles are worth asking the catalogue about.
+    const unknown = rows.filter(r => !fromEmoji(r) && !actGuess(r.artist)).map(r => r.artist)
+    const elsewhere = unknown.length ? await ticketmasterGenres(unknown) : new Map<string, GenreId>()
+
+    const byGenre = new Map<GenreId, string[]>()
+    for (const row of rows) {
+      const genre = fromEmoji(row) ?? elsewhere.get(row.artist) ?? guessGenre(row)
+      const ids = byGenre.get(genre)
+      if (ids) ids.push(row.id)
+      else byGenre.set(genre, [row.id])
+    }
+
+    for (const [genre, ids] of Array.from(byGenre.entries())) {
+      // 100 at a time: venue ids are long and the list travels in the URL.
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100)
+        // Still blank: a sync running alongside keeps what it wrote.
+        const { error: updateError } = await admin
+          .from('shows').update({ genre }).in('id', chunk).is('genre', null)
+        if (updateError) {
+          console.error('[fill-genres] update failed:', updateError.message)
+          failed += chunk.length
+        } else {
+          filled += chunk.length
+        }
+      }
+    }
+  }
+  return { filled, failed }
 }
 
 // Which of these venues already have music-category Ticketmaster shows in
@@ -888,6 +1019,40 @@ export async function deleteShowsById(ids: string[], source: 'ticketmaster'): Pr
       .eq('source', source)
       .in('id', ids.slice(i, i + 100))
     if (error) throw new Error(`removing cancelled shows failed: ${error.message}`)
+    removed += count ?? 0
+  }
+  return removed
+}
+
+// Deletes catalogue rows that are on the not-music list. Only the list, never
+// the keyword rules, and never a row a person added by hand. Logged and saved
+// shows carry their own artist, venue and date, so theirs are unaffected.
+export async function removeListedNonMusic(): Promise<number> {
+  const admin = supabaseAdmin()
+  const doomed: string[] = []
+  let last = ''
+  for (;;) {
+    const { data, error } = await admin
+      .from('shows')
+      .select('id, artist, support, venue, city')
+      .neq('source', 'user')
+      .gt('id', last)
+      .order('id')
+      .limit(1000)
+    if (error) throw new Error(`reading shows failed: ${error.message}`)
+    if (!data?.length) break
+    for (const row of data) if (isListedNonMusic(row)) doomed.push(row.id)
+    last = data[data.length - 1].id
+  }
+
+  let removed = 0
+  for (let i = 0; i < doomed.length; i += 100) {
+    const { count, error } = await admin
+      .from('shows')
+      .delete({ count: 'exact' })
+      .neq('source', 'user')
+      .in('id', doomed.slice(i, i + 100))
+    if (error) throw new Error(`removing non-music shows failed: ${error.message}`)
     removed += count ?? 0
   }
   return removed
@@ -1111,6 +1276,7 @@ export async function insertUserShow(input: UserShowInput): Promise<Show> {
     image_url:    null,
     submitted_by: input.userId,
     last_seen_at: new Date().toISOString(),
+    ...((await hasGenreColumn()) ? { genre: guessGenre(input) } : {}),
   }
 
   const { data, error } = await supabaseAdmin()
