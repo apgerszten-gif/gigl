@@ -5,6 +5,9 @@ import { ChevronRight, ImagePlus, MapPin, Pencil, Plus, Search, Share2 } from 'l
 import { BattleModeCard } from '@/components/BattleModeCard'
 import { useBattleMode } from '@/lib/battleMode'
 import { DockBar } from '@/components/BottomNav'
+import { Dropdown } from '@/components/Dropdown'
+import { LeaderRow } from '@/components/LeadersParts'
+import { Stage } from '@/components/Stage'
 import { NotificationsView } from '@/components/NotificationsSection'
 import type { Notification } from '@/lib/notifications'
 import { UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
@@ -36,7 +39,7 @@ import {
 
 // 'pick' is the show picker the Log button opens; 'log' is the rating form
 // it leads to. There is no 'search' any more - see components/BottomNav.tsx.
-type Screen = 'feed' | 'upcoming' | 'rankings' | 'pick' | 'add' | 'log' | 'profile'
+type Screen = 'feed' | 'upcoming' | 'leaders' | 'pick' | 'add' | 'log' | 'profile'
 
 const ME = { name: 'Alex Gerszten', handle: 'gers_tunes' }
 
@@ -59,7 +62,7 @@ export function DesignPreview() {
 
       {screen === 'feed'     && <FeedScreen onProfile={openProfile} />}
       {screen === 'upcoming' && <UpcomingScreen onProfile={openProfile} />}
-      {screen === 'rankings' && <RankingsScreen onProfile={openProfile} />}
+      {screen === 'leaders'  && <LeadersScreen onProfile={openProfile} />}
       {screen === 'log'      && <LogShowScreen />}
       {screen === 'pick'     && <PickShowScreen onProfile={openProfile} onPick={() => setScreen('log')} onAdd={() => setScreen('add')} />}
       {screen === 'add'      && <AddShowScreen />}
@@ -73,8 +76,8 @@ export function DesignPreview() {
         profileBadge={screen === 'profile' ? 0 : SAMPLE_NOTIFICATIONS.filter(n => n.unseen).length}
       />
 
-      {/* Talk to Gigl: on the four main tabs, as in the app (BottomNav). */}
-      {screen !== 'pick' && screen !== 'add' && screen !== 'log' && (
+      {/* Talk to Gigl: on Feed, Upcoming and You, as in the app (BottomNav). */}
+      {screen !== 'leaders' && screen !== 'pick' && screen !== 'add' && screen !== 'log' && (
         <FeedbackBubbleButton
           floating
           unread={!feedbackSeen}
@@ -142,7 +145,7 @@ function FeedScreen({ onProfile }: { onProfile: () => void }) {
       <div className="px-5 pt-3 space-y-2.5">
         {/* Whose logs. The real one is components/FeedTabs.tsx - inlined
             here because the style guide must not actually navigate. The
-            rankings live on their own dock tab. */}
+            the leaderboards live on their own dock tab. */}
         <Segmented
           options={[
             { value: 'all', label: 'All activity' },
@@ -200,75 +203,75 @@ function FeedScreen({ onProfile }: { onProfile: () => void }) {
   )
 }
 
-// ── Screen 2: Rankings ───────────────────────────────────────────────────────
+// ── Screen 2: Leaders ────────────────────────────────────────────────────────
 
-// One row per artist across every show of theirs, ranked on Performance and
-// Performance stars (or Venue, or the two averaged - the "Rank by" chips).
-const RANKED = [
-  { artist: 'Tame Impala',  shows: 4, count: 38, performance: 5,   venue: 5 },
-  { artist: 'Fred again..', shows: 6, count: 51, performance: 5,   venue: 4.5 },
-  { artist: 'Mitski',       shows: 2, count: 17, performance: 4.5, venue: 4.5 },
+// The top three on the stage's screens (components/Stage.tsx), everyone else
+// in a plain list. A tie shares its rank.
+const TOP_REVIEWERS = [
+  { handle: 'gers_tunes',  rank: 1, count: 29 },
+  { handle: 'pitrat',      rank: 2, count: 21 },
+  { handle: 'balconyseat', rank: 3, count: 6 },
+  { handle: 'encore_only', rank: 3, count: 6 },
+  { handle: 'merchline',   rank: 5, count: 5 },
+  { handle: 'soundcheck',  rank: 6, count: 4 },
+]
+const TOP_ARTISTS = [
+  { name: 'Tame Impala',  count: 38, score: 4.9 },
+  { name: 'Fred again..', count: 51, score: 4.8 },
+  { name: 'Mitski',       count: 17, score: 4.7 },
+  { name: 'Turnstile',    count: 12, score: 4.6 },
+  { name: 'Wet Leg',      count: 9,  score: 4.5 },
+]
+const TOP_VENUES = [
+  { name: 'The Fillmore',    count: 44, score: 4.9 },
+  { name: 'Red Rocks',       count: 31, score: 4.8 },
+  { name: 'Hollywood Bowl',  count: 26, score: 4.7 },
+  { name: 'Lodge Room',      count: 14, score: 4.6 },
+  { name: 'Bowery Ballroom', count: 11, score: 4.5 },
 ]
 
-function RankingsScreen({ onProfile }: { onProfile: () => void }) {
+function LeadersScreen({ onProfile }: { onProfile: () => void }) {
+  const [view, setView] = useState<'reviewers' | 'rated'>('reviewers')
+  const [list, setList] = useState<'Artist' | 'Venue'>('Artist')
+  const rated = view === 'rated' ? (list === 'Artist' ? TOP_ARTISTS : TOP_VENUES) : null
   return (
     <div className="pb-28">
       <DemoHeader onProfile={onProfile}>
         <Logo />
       </DemoHeader>
-
-      <div className="px-5 pt-3 space-y-2.5">
-        <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5`}>
-          <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
-          <input placeholder="Search artists" className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-ink-faint focus:outline-none" />
-        </label>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Label className="mr-0.5">Rank by</Label>
-          <Chip active>Performance</Chip>
-          <Chip>Venue</Chip>
-          <Chip>Both</Chip>
-        </div>
+      <div className="px-5">
+        <Segmented
+          options={[{ value: 'reviewers', label: 'Reviewers' }, { value: 'rated', label: 'Top rated' }]}
+          value={view}
+          onChange={setView}
+        />
       </div>
-
-      <div className="mx-5 mt-4 p-3 rounded-card bg-accent/10 border-1.5 border-accent/30 flex items-center justify-between gap-3">
-        <div>
-          <p className="font-display text-sm font-bold">Top 5% gig-goer</p>
-          <p className="text-[11px] text-ink-muted">42 ranked shows across 11 venues (mockup)</p>
-        </div>
-        <span className="font-display text-sm font-bold text-accent">L.A. #84</span>
-      </div>
-
-      <main className="px-5 pt-4 space-y-3">
-        {RANKED.map((row, i) => (
-          <Card key={row.artist} className="p-3 flex items-center gap-3">
-            <span className="font-display text-3xl font-bold leading-none w-7 flex-shrink-0 text-center text-accent">{i + 1}</span>
-            <ArtistPhoto name={row.artist} className="w-14 h-14" />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-base font-bold leading-tight truncate">{row.artist}</h3>
-                <Stars score={row.performance} size={12} />
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                <span className="inline-flex items-center gap-1">
-                  <span className="text-[9px] font-semibold uppercase tracking-label text-ink-muted">Performance</span>
-                  <Stars score={row.performance} size={9} />
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="text-[9px] font-semibold uppercase tracking-label text-ink-muted">Venue</span>
-                  <Stars score={row.venue} size={9} />
-                </span>
-              </div>
-              <div className="mt-1.5 flex gap-1.5"><Chip>{row.shows} shows</Chip><Chip>{row.count} ratings</Chip></div>
-            </div>
-          </Card>
-        ))}
-      </main>
-
-      <div className="fixed bottom-24 inset-x-0 flex justify-center z-20 pointer-events-none">
-        <button type="button" className="pointer-events-auto px-4 py-2 rounded-full bg-ink text-cream text-[10px] font-bold uppercase tracking-label shadow-riso-lg">
-          View gig map · 42
-        </button>
-      </div>
+      <Stage
+        paired={!rated}
+        acts={rated
+          ? rated.slice(0, 3).map((a, i) => ({ key: a.name, rank: i + 1, name: a.name, initial: a.name.charAt(0), image: null, detail: `${a.score.toFixed(1)} · ${a.count} ratings`, href: '#' }))
+          : TOP_REVIEWERS.slice(0, 3).map(r => ({ key: r.handle, rank: r.rank, name: `@${r.handle}`, initial: r.handle.charAt(0).toUpperCase(), image: null, detail: `${r.count} reviews`, href: '#' }))}
+      >
+        <Dropdown
+          key={view}
+          value={rated ? list : 'Everywhere'}
+          label="Sample"
+          groups={[{ options: rated
+            ? (['Artist', 'Venue'] as const).map(l => ({ key: l, label: l, on: l === list, onPick: () => setList(l) }))
+            : [{ key: 'everywhere', label: 'Everywhere', on: true, onPick: () => {} }] }]}
+        />
+      </Stage>
+      <ol className="px-5 relative -mt-2.5">
+        {rated
+          ? rated.slice(3).map((a, i) => (
+            <LeaderRow key={a.name} rank={i + 4} href="#" name={a.name} note={`${a.count} ratings`} score={a.score.toFixed(1)}
+              photo={<ArtistPhoto name={a.name} className="w-10 h-10" iconSize={16} />} />
+          ))
+          : TOP_REVIEWERS.slice(3).map(r => (
+            <LeaderRow key={r.handle} rank={r.rank} href="#" name={`@${r.handle}`} score={r.count}
+              photo={<PersonPhoto name={r.handle} className="w-10 h-10 text-base border border-ink/30" />} />
+          ))}
+      </ol>
     </div>
   )
 }
@@ -721,7 +724,7 @@ function ProfileScreen() {
         </Card>
 
         {/* Talk to Gigl: the bubble (with its dot once the team has
-            replied) floats above the dock on Feed, Upcoming, Rankings and
+            replied) floats above the dock on Feed, Upcoming and
             You, and opens this chat in a Sheet. */}
         <div className="flex items-center justify-between pt-2">
           <Label>Feedback chat</Label>

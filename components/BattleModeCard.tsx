@@ -3,7 +3,7 @@
 import { Trophy } from 'lucide-react'
 import { Card, Chip, btnPrimary } from '@/components/ui'
 
-// The invitation to Battle Mode, on Feed and Rankings once someone has
+// The invitation to Battle Mode, on Feed and Leaders once someone has
 // logged 10 shows. It is the only invitation: nothing pops up over a log,
 // and nobody sees Battle Mode before then. It says what a battle is, that
 // it's optional, and "Not for me" puts it away for good
@@ -27,7 +27,7 @@ export function BattleModeCard({
           </div>
           <p className="mt-1 text-[12px] leading-snug text-ink-muted">
             Two shows you&apos;ve logged, head to head: pick the one that hit harder. Each pick adds to a
-            win-loss record on Rankings and your profile.
+            win-loss record on Leaders and your profile.
           </p>
         </div>
       </div>

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CalendarDays, CircleUser, ListOrdered, Newspaper, Plus, X } from 'lucide-react'
+import { CalendarDays, CircleUser, Newspaper, Plus, Trophy, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { FeedbackBubble } from '@/components/FeedbackChat'
@@ -11,7 +11,7 @@ import { useNotificationCount } from '@/lib/notifications'
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-export type DockTab = 'feed' | 'upcoming' | 'log' | 'rankings' | 'profile'
+export type DockTab = 'feed' | 'upcoming' | 'log' | 'leaders' | 'profile'
 
 // Five tabs, Log dead centre with two either side.
 //
@@ -20,12 +20,14 @@ export type DockTab = 'feed' | 'upcoming' | 'log' | 'rankings' | 'profile'
 // the interviews found the job Gigl wasn't doing: working out what to see
 // next. Upcoming (/upcoming) is that, a destination of its own rather than a
 // spacer, and with it in the dock Rankings came back as a tab too, so Log
-// keeps the middle and Feed is only the stream.
+// keeps the middle and Feed is only the stream. Leaders took Rankings' place
+// (Dec 2026): the top reviewers, with the artists and
+// venues one tap inside it.
 const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?: string }[] = [
   { id: 'feed',     label: 'Feed',     href: '/feed',            Icon: Newspaper },
   { id: 'upcoming', label: 'Upcoming', href: '/upcoming',        Icon: CalendarDays },
   { id: 'log',      label: 'Log',      href: '/log', Icon: Plus },
-  { id: 'rankings', label: 'Rankings', href: '/rankings',        Icon: ListOrdered },
+  { id: 'leaders',  label: 'Leaders',  href: '/leaders',         Icon: Trophy },
   { id: 'profile',  label: 'You',      href: '/profile',         Icon: CircleUser },
 ]
 
@@ -47,7 +49,7 @@ export default function BottomNav(props: Props) {
   let active: DockTab | null = null
   if (pathname.startsWith('/feed')) active = 'feed'
   else if (pathname.startsWith('/upcoming')) active = 'upcoming'
-  else if (pathname.startsWith('/rankings')) active = 'rankings'
+  else if (pathname.startsWith('/leaders')) active = 'leaders'
   else if (pathname.startsWith('/profile')) active = 'profile'
   // /log and /log-show are both caught by the /log prefix.
   else if (pathname.startsWith('/log')) active = 'log'
@@ -60,7 +62,7 @@ export default function BottomNav(props: Props) {
   const notificationCount = useNotificationCount(user?.id ?? null)
 
   // "Talk to Gigl." (components/FeedbackChat.tsx): a chat bubble just above
-  // the dock's right end on the four main tabs, never in the log flow, and
+  // the dock's right end on Feed, Upcoming and You, never in the log flow, and
   // only signed in (an answer needs somewhere to go). The spacer lets the end
   // of the page scroll clear of the bubble, so it never sits on a page's
   // last line (You's footer links).
@@ -75,7 +77,9 @@ export default function BottomNav(props: Props) {
   )
 }
 
-const FEEDBACK_TABS: DockTab[] = ['feed', 'upcoming', 'rankings', 'profile']
+// Not Leaders: the bubble would sit on the scores, or on the bar with your
+// own place (components/ReviewerBoard.tsx).
+const FEEDBACK_TABS: DockTab[] = ['feed', 'upcoming', 'profile']
 
 // The dock itself, without routing. `mode` picks what the tabs are: links
 // (the app), buttons calling onSelect (the style guide), or inert (the intro
@@ -120,7 +124,7 @@ export function DockBar({
       <div className="relative max-w-md mx-auto bg-paper border-t border-ink flex safe-bottom">
         {TABS.map(({ id, label, href, Icon, nudge }) => {
           const isActive = active === id
-          // 10px rather than 11 with five tabs, so "Upcoming" and "Rankings"
+          // 10px rather than 11 with five tabs, so "Upcoming" and "Leaders"
           // fit a fifth of a 320px phone.
           const labelClass = `text-[10px] font-bold uppercase tracking-label ${isActive ? 'text-accent' : 'text-ink-faint'}`
 

@@ -41,6 +41,7 @@ export const KIND_LABEL: Record<FeedbackKind, string> = { bug: 'Bug', idea: 'Ide
 const PAGE_NAMES: [string, string][] = [
   ['/feed', 'Feed'],
   ['/upcoming', 'Upcoming'],
+  ['/leaders', 'Leaders'],
   ['/rankings', 'Rankings'],
   ['/profile', 'You'],
 ]

@@ -38,7 +38,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 
 - **Local dev and preview deployments use the production Supabase project.** Anything you do there writes real rows, `/admin` switches included.
 - **Next 14 caches `fetch` indefinitely, including supabase-js requests.** A GET route handler that reads Supabase needs `export const fetchCache = 'default-no-store'` (see `app/api/shows/search/route.ts`), or it keeps serving its first result forever.
-- The same goes for a server page, **even with `dynamic = 'force-dynamic'`**: in 14.2.3 that only re-renders the page and leaves its reads cached. Rankings and a show's review page once went on listing deleted logs for weeks.
+- The same goes for a server page, **even with `dynamic = 'force-dynamic'`**: in 14.2.3 that only re-renders the page and leaves its reads cached. Rankings (now Leaders) and a show's review page once went on listing deleted logs for weeks.
 - **SQL is run by hand, so code must cope before it has.** Naming a missing column fails the whole request. See `lib/shows/ticketColumn.ts` for the check-first pattern.
 - **Supabase returns at most 1,000 rows a request.** An unpaged read silently samples.
 - **Uploads, and writes that mustn't be sent twice, take `SEND_ONCE_HEADER`** (`lib/supabaseFetch.ts`). Without it, `resilientFetch`, which the app's Supabase clients use, cuts any request except auth's off after 4s and sends it again, up to three tries. A slower upload never gets through, and a timed-out insert may already have been stored. With the header there is one try, and its value is that try's limit in ms: `.setHeader(SEND_ONCE_HEADER, '20000')` on a query, `headers: { [SEND_ONCE_HEADER]: '30000' }` on a storage upload. An insert that a unique key protects can keep the retries if it treats the 23505 a repeat gets as done. Send show photos, videos and avatars through `uploadFile` (`lib/mediaUpload.ts`): it sets the header with a limit to suit the file's size, and tries up to three times, writing over the same path so a repeat is safe.
@@ -198,7 +198,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 ## "Talk to Gigl." (feedback chat)
 
-- **A script, not AI.** Signed-in people get a bubble above the dock on Feed, Upcoming, Rankings and You (`components/FeedbackChat.tsx`, mounted by `BottomNav`, not `DockBar`). Threads are a bug, an idea or some love, with an optional screenshot and star rating. Its SQL is the "Feedback chat" block of `supabase-schema.sql`, run by hand.
+- **A script, not AI.** Signed-in people get a bubble above the dock on Feed, Upcoming and You (`components/FeedbackChat.tsx`, mounted by `BottomNav`, not `DockBar`), not on Leaders, where it would cover the scores. Threads are a bug, an idea or some love, with an optional screenshot and star rating. Its SQL is the "Feedback chat" block of `supabase-schema.sql`, run by hand.
 - Until the SQL has run, the chat says feedback isn't switched on yet, `/admin/feedback` says to run it, and the dot stays off.
 - **Signed out there is no bubble, and no sign-up from the chat,** on purpose: feedback we can't answer isn't worth much, and resuming a draft after a mid-chat sign-up (holding back the Feed's `/choose-username` redirect, changing `SignUpSheet`) was too risky.
 - Signing out closes an open chat, and a held draft is dropped when someone else signs in.
@@ -217,7 +217,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 ## Moderation and account deletion
 
 - **Reporting, blocking and in-app account deletion are App Store requirements** (Apple guidelines 1.2 and 5.1.1(v)). Don't remove them.
-- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews and profiles files `reports` and `blocks`; `/admin` shows open reports. The `/r/` page and the ratings sheet (Rankings, artist and venue pages) show reviews without the menu.
+- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews and profiles files `reports` and `blocks`; `/admin` shows open reports. The `/r/` page and the ratings sheet (artist and venue pages) show reviews without the menu.
 - A block hides logs and comments through the read policies on `logged_shows` and `show_comments` (`private.is_blocked_with`), so it applies only to reads made with the viewer's session. Server pages without one (`/u/<name>`, `/artist/<id>`) still show everything.
 - `/delete-account` → `lib/accountDeletion.ts` deletes only files in the user's own storage folders, never paths taken from `media_urls`, which a log's owner can point at anyone's file.
 
@@ -241,6 +241,14 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 - One song per profile, on You and `/u/<name>` (`components/ProfileSong.tsx`, `profiles.song` jsonb, run by hand). Without the column it just doesn't show.
 - Search is Deezer's keyless API. **Only the track id is kept for playback**, because preview links expire: `/api/songs/preview?id=` redirects to a fresh 30-second one on each tap. Never autoplay. Check Deezer's terms for showing previews before building more on them.
+
+### Leaders (`/leaders`)
+
+- Took Rankings' place in the dock. **Reviewers** (`components/ReviewerBoard.tsx`, `lib/leaders.ts`) ranks people by shows reviewed in words, all-time, everywhere, in a city or at a venue. **Top rated** (`components/RatedBoard.tsx`, `lib/rankings.ts`) is artists ranked on performance stars, or venues on venue stars, with 2 or more ratings. `/rankings` redirects to it.
+- Reviewer ties share a rank; hearts from other people, then who got there first, only set the order.
+- Cities are grouped to a big city within 30 miles (`lib/boardCity.ts`), so Inglewood counts as Los Angeles. Venue pages use the same grouping to pick up shows people logged there that the catalogue doesn't have (setlist.fm).
+- The page is rendered without a viewer, then read again with their session, which is what hides blocked people.
+- The top three stand on a photo (`components/Stage.tsx`, `public/leaders/stage.jpg`, Unsplash photo-1470229722913-7c0e2dbbafd3). Its `--stage-*` colours are the same in both looks.
 
 ### Ratings
 
@@ -289,7 +297,7 @@ Shapes are the same in both: Fraunces headlines, Instrument Sans body, Alfa Slab
 - Also `font-display` / `font-sans` / `font-slab` / `font-mono`, `rounded-card`, `shadow-riso` / `shadow-riso-lg`. Tint with opacity modifiers (`bg-accent/10`), not new hex values.
 - **Don't pass a conflicting class to a component that already sets it** (a text colour to `Label`, a size to `Logo`). Tailwind doesn't let the later class win reliably. Use the prop (`tone`, `size`), or add one.
 - Icons come from `lucide-react`.
-- **A rating is only ever shown as stars.** Use `Stars`. No numeric scores or tier words. The one exception: while someone taps stars, a tape sticker names that star (`RATING_WORDS`, `StarRatingRow`); it never sits next to a saved rating. The unlinked legacy `/rank` page still shows Elo numbers.
+- **A rating is only ever shown as stars.** Use `Stars`. No numeric scores or tier words. Two exceptions: Leaders' Top rated shows one star and a number (★ 4.7), since averages a tenth apart decide the order; and while someone taps stars, a tape sticker names that star (`RATING_WORDS`, `StarRatingRow`), never next to a saved rating. The unlinked legacy `/rank` page still shows Elo numbers.
 - **Photos:** artist photos go to `ArtistPhoto` from `useArtistImages` (client) or `getArtistImages` (server), profile photos to `PersonPhoto` from `profiles.avatar_url`. Anything without one shows the placeholder. "Where the photos come from" in `DESIGN.md` explains the sources.
 - Features marked *(mockup)* in `DESIGN.md` (some filter chips, the gig map, streaks, goals, milestone callouts) exist only in the style guide. Don't build them without asking.
 - Highlight tags are off the log screen, but a log keeps the ones it has: they show on Feed cards and can be edited from the pencil in You's Ranked view.

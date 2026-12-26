@@ -4,6 +4,7 @@
 
 import Link from 'next/link'
 import { ChevronLeft, MapPin, MicVocal } from 'lucide-react'
+import { Photo } from './Photo'
 import { StarDisplay } from './StarDisplay'
 import { festivalNameOf } from '@/lib/festivals'
 
@@ -181,17 +182,20 @@ export function ArtistPhoto({ name, src, className, iconSize = 20, icon: Icon = 
 }) {
   return (
     <div className={`relative flex-shrink-0 ${className}`}>
-      <div className={`w-full h-full rounded-[10px] overflow-hidden ${src ? 'bg-paper' : tintFor(name)}`}>
-        {src ? (
-          // Lazy: a festival day can be dozens of photos and a few MB, and on
-          // festival signal the ones below the fold shouldn't hold up the
-          // ones on screen.
-          <img src={src} alt={name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-        ) : (
-          <div className="halftone w-full h-full flex items-center justify-center text-ink/45" aria-label={`${name} (no photo)`}>
-            <Icon size={iconSize} strokeWidth={1.75} />
-          </div>
-        )}
+      <div className="w-full h-full rounded-[10px] overflow-hidden bg-paper">
+        {/* Lazy: a festival day can be dozens of photos and a few MB, and on
+            festival signal the ones below the fold shouldn't hold up the
+            ones on screen. */}
+        <Photo
+          src={src}
+          alt={name}
+          lazy
+          fallback={(
+            <div className={`${tintFor(name)} halftone w-full h-full flex items-center justify-center text-ink/45`} aria-label={`${name} (no photo)`}>
+              <Icon size={iconSize} strokeWidth={1.75} />
+            </div>
+          )}
+        />
       </div>
       {children}
     </div>

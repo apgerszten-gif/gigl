@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
-import { venuePhoto } from '@/lib/venuePhotos'
+import { venuePhoto, venuePhotoCredit } from '@/lib/venuePhotos'
 import { eventPrompt, inLineupOrder } from '@/lib/eventPrompts'
 import { EventMark, EventRating } from '@/components/EventRating'
 import { distanceInMiles } from '@/lib/geo'
@@ -163,7 +163,8 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         // A night the page already lists is the same show: setlist.fm files
         // each act's set separately, so the openers of a show the catalogue
         // has under its headliner would otherwise turn up again here.
-        const listedNights = new Set(past.map(s => s.isoDate))
+        // One act's set that someone logged at a venue isn't the whole night.
+        const listedNights = new Set(past.filter(s => kind === 'artist' || !s.id.startsWith('setlistfm-')).map(s => s.isoDate))
         // The artist search can bring back a second act with a similar name,
         // and the venue search other cities' rooms of the same name.
         const fits = (s: ListedShow) => kind === 'artist'
@@ -186,8 +187,8 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
     // Once, on arrival; later loads are the button's.
   }, [])
 
-  // "N Ratings" opens every rating behind it, reviews included, in the same
-  // sheet Rankings uses; each one taps through to that show's page.
+  // "N Ratings" opens every rating behind it, reviews included, in a sheet
+  // (RankingDetailSheet); each one taps through to that show's page.
   const [ratingsOpen, setRatingsOpen] = useState(false)
   const closeRatings = useCallback(() => setRatingsOpen(false), [])
   const ratedShowIds = useMemo(() => Object.keys(ratings), [ratings])
@@ -208,6 +209,9 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const older = allPast.filter(s => !onTop.some(g => g.shows.includes(s)))
   const pastVisible = older.slice(0, pastShown + earlier.length)
   const pastTotal = allPast.length
+  // A show someone logged can be from any year.
+  const yearAgo = new Date((today ? Date.parse(`${today}T00:00:00Z`) : Date.now()) - 366 * 86400000).toISOString().slice(0, 10)
+  const pastYear = past.filter(s => s.isoDate == null || s.isoDate >= yearAgo).length
 
   // A night with a question of its own (lib/eventPrompts.ts): the page is
   // the question and that night's acts to rate, and nothing below them.
@@ -237,6 +241,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const nearVisible = nearUpcoming.slice(0, upcomingShown)
   const farVisible = farUpcoming.slice(0, Math.max(0, upcomingShown - nearUpcoming.length))
   const place = [city, state].filter(Boolean).join(', ')
+  const photoCredit = kind === 'venue' ? venuePhotoCredit(name, city ?? '') : null
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -281,7 +286,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <Card className="flex py-3">
               <Stat value={upcoming.length} label="Coming up" />
               <div className="flex-1 flex border-l border-ink/10">
-                <Stat value={kind === 'artist' ? pastTotal : past.length} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
+                <Stat value={kind === 'artist' ? pastTotal : pastYear} label={kind === 'artist' ? 'Past shows' : 'Past year'} />
               </div>
               <div className="flex-1 flex border-l border-ink/10">
                 {ratingCount > 0 ? (
@@ -350,7 +355,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
             <section hidden={allOnTop}>
               <div className="flex items-baseline justify-between gap-3 pb-2">
                 <Label>Past shows</Label>
-                {earlier.length > 0 && (
+                {allPast.some(s => s.id.startsWith('setlistfm-')) && (
                   <a
                     href="https://www.setlist.fm"
                     target="_blank"
@@ -382,6 +387,20 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
               )}
             </section>
           </>
+        )}
+
+        {/* A Creative Commons photo's licence asks for this. */}
+        {photoCredit && (
+          <p className="text-center">
+            <a
+              href={photoCredit.href}
+              target="_blank"
+              rel="noopener"
+              className="text-[10px] font-semibold uppercase tracking-label text-ink-faint underline underline-offset-[3px] hover:text-accent"
+            >
+              Photo: {photoCredit.text}
+            </a>
+          </p>
         )}
       </div>
 

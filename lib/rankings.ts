@@ -1,39 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { boardCities } from './boardCity'
 import { nameKey } from './nameKey'
 
-// Everyone's ratings read as leaderboards (/rankings): artists as a whole,
-// and venues, rather than one row per show. An artist's place comes from
-// every show of theirs anyone has rated, and a venue's from every show there.
-//
-// Ranked on Performance and Venue stars, the two the user picks between on
-// the page: either one alone, or their average ("both").
+// Everyone's ratings read as leaderboards (/leaders, Top rated): artists as a
+// whole, and venues, rather than one row per show. An artist's place comes
+// from every show of theirs anyone has rated, and a venue's from every show
+// there. The page ranks artists on Performance stars and venues on Venue
+// stars; "both" is their average, which a show's own score is.
 
 export type RankMetric = 'both' | 'performance' | 'venue'
-
-const METRIC_LABELS: Record<RankMetric, string> = {
-  performance: 'Performance',
-  venue:       'Venue',
-  both:        'Both',
-}
-
-// Each list leads with the stars that matter most to it, and opens ranked on
-// those: artists by Performance, venues by Venue.
-const METRIC_ORDER: Record<'artists' | 'venues', RankMetric[]> = {
-  artists: ['performance', 'venue', 'both'],
-  venues:  ['venue', 'performance', 'both'],
-}
-
-export function rankMetricsFor(list: 'artists' | 'venues'): { value: RankMetric; label: string }[] {
-  return METRIC_ORDER[list].map(value => ({ value, label: METRIC_LABELS[value] }))
-}
-
-export function defaultRankMetric(list: 'artists' | 'venues'): RankMetric {
-  return METRIC_ORDER[list][0]
-}
-
-export function isRankMetric(value: unknown): value is RankMetric {
-  return value === 'both' || value === 'performance' || value === 'venue'
-}
 
 export interface RankScores {
   both:        number
@@ -57,10 +32,12 @@ interface Ranked {
 export type ArtistRanking = Ranked
 
 export interface VenueRanking extends Ranked {
-  // Empty when none of the shows rated there are in the catalogue, which is
-  // the only thing that knows a venue's city (a log keeps just its name).
-  city:  string
-  state: string
+  // The board city (lib/boardCity.ts), as on the Reviewers side: Kia Forum is
+  // Los Angeles. Empty when nobody knows.
+  city: string
+  // The town as the venue's own page knows it (Inglewood, CA), for its link.
+  // State is empty when only logs know the place: they don't keep one.
+  town: { city: string; state: string }
 }
 
 export interface LoggedShowForRanking {
@@ -70,9 +47,12 @@ export interface LoggedShowForRanking {
   stage:              string | null
   performance_rating: number | null
   venue_rating:       number | null
+  city:               string | null
+  lat:                number | null
+  lng:                number | null
 }
 
-export const RANKINGS_SELECT = 'artist_id, artist_name, venue, stage, performance_rating, venue_rating'
+export const RANKINGS_SELECT = 'artist_id, artist_name, venue, stage, performance_rating, venue_rating, city, lat, lng'
 
 class Tally {
   performance = 0
@@ -114,6 +94,11 @@ export function sortRankings<T extends Ranked>(rows: T[], metric: RankMetric): T
     b.scores[metric] - a.scores[metric] || b.count - a.count || a.name.localeCompare(b.name))
 }
 
+// The board leaves out anything with a single rating: one person's five stars
+// says little, and a third of the list used to be exactly that, in A to Z
+// order (Dec 2026).
+export const MIN_RATINGS = 2
+
 // One row per artist, however many shows of theirs were rated. Names are
 // matched loosely (nameKey), so "Charli XCX" and "Charli xcx" are one artist.
 export function rankArtists(logs: LoggedShowForRanking[]): ArtistRanking[] {
@@ -135,23 +120,65 @@ export function rankArtists(logs: LoggedShowForRanking[]): ArtistRanking[] {
   }))
 }
 
-export interface ListingPlace { venue: string; city: string; state: string }
+export interface ListingPlace {
+  venue: string
+  city:  string | null
+  state: string | null
+  lat:   number | null
+  lng:   number | null
+}
 
-// One row per venue. A venue is its name and its city, and the city comes
-// from the catalogue (`places`, by show id). A rated show the catalogue
-// doesn't have (a setlist.fm log) joins the one city that name is known in,
-// or stays a row of its own when there are several, since nine cities have
-// a Fillmore. Festival sets are left out: a stage isn't a venue.
+interface VenueTally {
+  name:  string
+  city:  string
+  tally: Tally
+  // Every town this room has been filed under, and how often: the Hollywood
+  // Bowl is in both Hollywood and Los Angeles. `listed` is one the catalogue
+  // uses.
+  towns: Map<string, Town>
+}
+
+interface Town { city: string; state: string; listed: boolean; count: number }
+
+function mainTown(venue: VenueTally): { city: string; state: string } {
+  // The catalogue's town over a log's, however many logs there are: the
+  // page's coming shows are the catalogue's, looked up by town.
+  const [town] = Array.from(venue.towns.values())
+    .sort((a, b) => Number(b.listed) - Number(a.listed) || b.count - a.count)
+  return { city: town?.city ?? '', state: town?.state ?? '' }
+}
+
+// One row per venue. A venue is its name and its city: nine cities have a
+// Fillmore. The place comes from the catalogue (`places`, by show id), or from
+// the log for a show the catalogue doesn't have (setlist.fm). A rating whose
+// city nobody knows joins the one city that name is known in, or stays a row
+// of its own when there are several. Festival sets are left out: a stage
+// isn't a venue.
 export function rankVenues(logs: LoggedShowForRanking[], places: Record<string, ListingPlace>): VenueRanking[] {
-  const byName = new Map<string, Map<string, { name: string; city: string; state: string; tally: Tally }>>()
+  const byName = new Map<string, Map<string, VenueTally>>()
+  const cityOf = boardCities()
   for (const log of logs) {
     if (!rated(log) || log.stage || !log.venue?.trim()) continue
     const place = places[log.artist_id]
-    const nameK = nameKey(place?.venue ?? log.venue)
-    const cityK = place ? `${nameKey(place.city)}|${place.state}` : ''
-    const cities = byName.get(nameK) ?? new Map()
-    const venue = cities.get(cityK) ?? { name: place?.venue ?? log.venue, city: place?.city ?? '', state: place?.state ?? '', tally: new Tally() }
+    const name = (place?.venue ?? log.venue).trim()
+    const town = (place?.city ?? log.city)?.trim() || ''
+    const at = place?.lat != null && place.lng != null ? place : log
+    const board = cityOf({ city: town, lat: at.lat, lng: at.lng })
+    const city = board ?? town
+    const nameK = nameKey(name)
+    // A town that shares a listed city's name is kept apart by where it is.
+    const cityK = board || !town ? nameKey(city) : `${nameKey(town)}@${Math.round(at.lat ?? 0)},${Math.round(at.lng ?? 0)}`
+
+    const cities = byName.get(nameK) ?? new Map<string, VenueTally>()
+    const venue = cities.get(cityK) ?? { name, city, tally: new Tally(), towns: new Map() }
     venue.tally.add(log)
+    if (town) {
+      const known = venue.towns.get(nameKey(town)) ?? { city: town, state: '', listed: false, count: 0 }
+      known.count += 1
+      known.listed = known.listed || !!place?.city
+      known.state = known.state || place?.state || ''
+      venue.towns.set(nameKey(town), known)
+    }
     cities.set(cityK, venue)
     byName.set(nameK, cities)
   }
@@ -165,10 +192,10 @@ export function rankVenues(logs: LoggedShowForRanking[], places: Record<string, 
       cities.delete('')
     }
     cities.forEach((venue, cityK) => rows.push({
-      key:    `${nameK}|${cityK}`,
-      name:   venue.name,
-      city:   venue.city,
-      state:  venue.state,
+      key:     `${nameK}|${cityK}`,
+      name:    venue.name,
+      city:    venue.city,
+      town:    mainTown(venue),
       shows:   venue.tally.showIds.size,
       count:   venue.tally.count,
       scores:  venue.tally.scores(),
@@ -181,14 +208,23 @@ export function rankVenues(logs: LoggedShowForRanking[], places: Record<string, 
 // PostgREST puts `in` filters in the URL, so ids go up in chunks.
 const ID_CHUNK = 100
 
+// Supabase answers at most 1,000 rows a request, so logs come a page at a time.
+const PAGE = 1000
+
 // Everyone's logs, or only those by `userIds` (the Following view: you and
 // the people you follow), read a chunk of people at a time.
 async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<LoggedShowForRanking[]> {
   if (!userIds) {
-    const { data, error } = await client.from('logged_shows').select(RANKINGS_SELECT)
-    // A failed read must not look like "no ratings yet" with nothing logged.
-    if (error) console.error('[rankings] logged_shows query failed:', error.message)
-    return (data ?? []) as LoggedShowForRanking[]
+    const all: LoggedShowForRanking[] = []
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await client
+        .from('logged_shows').select(RANKINGS_SELECT).order('id').range(from, from + PAGE - 1)
+      // A failed read must not look like "no ratings yet" with nothing logged.
+      if (error) { console.error('[rankings] logged_shows query failed:', error.message); break }
+      all.push(...((data ?? []) as LoggedShowForRanking[]))
+      if ((data ?? []).length < PAGE) break
+    }
+    return all
   }
   const logs: LoggedShowForRanking[] = []
   for (let i = 0; i < userIds.length; i += ID_CHUNK) {
@@ -201,11 +237,11 @@ async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<Log
 }
 
 // Everything the page needs, read the same way by the server render
-// (app/rankings/page.tsx) and the live refresh (RankingsClient). `userIds`
+// (app/leaders/page.tsx) and the live refresh (LeadersClient). `userIds`
 // narrows it to those people's ratings.
-export async function loadRankings(
-  client: SupabaseClient, userIds?: string[],
-): Promise<{ artists: ArtistRanking[]; venues: VenueRanking[] }> {
+export interface Rankings { artists: ArtistRanking[]; venues: VenueRanking[] }
+
+export async function loadRankings(client: SupabaseClient, userIds?: string[]): Promise<Rankings> {
   const logs = await readLogs(client, userIds)
 
   const ids = Array.from(new Set(logs.filter(l => l.venue && !l.stage).map(l => l.artist_id)))
@@ -213,14 +249,14 @@ export async function loadRankings(
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const { data: listings, error: placeError } = await client
       .from('shows')
-      .select('id, venue, city, state')
+      .select('id, venue, city, state, lat, lng')
       .in('id', ids.slice(i, i + ID_CHUNK))
     if (placeError) {
-      // Venues still rank without their cities; they just can't be told apart.
+      // Venues still rank on the cities their logs carry.
       console.error('[rankings] venue cities lookup failed:', placeError.message)
       break
     }
-    for (const row of listings ?? []) places[row.id] = { venue: row.venue, city: row.city, state: row.state }
+    for (const row of listings ?? []) places[row.id] = row
   }
 
   return { artists: rankArtists(logs), venues: rankVenues(logs, places) }

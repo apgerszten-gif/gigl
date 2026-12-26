@@ -208,3 +208,38 @@ body::after {
   border-radius: 9999px;
   padding: 0 14px;
 }
+
+/* The Leaders tab's stage (components/Stage.tsx): the same photo twice, whole
+   behind the screens and only its crowd in front of them. Not theme colours:
+   it's a night shot in either look. */
+:root {
+  --stage-ink: 255 246 230;
+  --stage-dark: 13 8 6;
+  --stage-glow: 240 168 96;
+}
+.stage { background: rgb(var(--stage-dark)); color: rgb(var(--stage-ink)); }
+.stage-photo {
+  background: linear-gradient(rgb(27 16 8 / 0.2), rgb(27 16 8 / 0.2)), url('/leaders/stage.jpg') center top / 600px 372px no-repeat;
+}
+.stage-crowd {
+  -webkit-mask-image: linear-gradient(transparent 278px, #000 300px);
+  mask-image: linear-gradient(transparent 278px, #000 300px);
+}
+.stage-sky    { background: linear-gradient(rgb(var(--c-paper)), rgb(var(--c-paper) / 0)); }
+.stage-ground { background: linear-gradient(rgb(var(--c-paper) / 0), rgb(var(--c-paper) / 0.45) 52%, rgb(var(--c-paper)) 94%); }
+.stage-post   { background: rgb(var(--stage-dark)); }
+.stage-screen {
+  background: linear-gradient(160deg, #6B3B20, #2A1A10);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px rgb(var(--stage-dark)), 0 0 14px 4px rgb(var(--stage-glow) / 0.6);
+}
+.stage-screen-you { box-shadow: 0 0 0 2px rgb(var(--c-accent)), 0 0 14px 4px rgb(var(--stage-glow) / 0.6); }
+/* The grid of an LED wall, over a touch of the stage's amber. */
+.stage-pixels {
+  background:
+    repeating-linear-gradient(rgb(0 0 0 / 0.2) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.12) 0 1px, transparent 1px 3px),
+    rgb(232 146 74 / 0.1);
+}
+.stage-caption { background: linear-gradient(rgb(var(--stage-dark) / 0), rgb(var(--stage-dark) / 0.85) 58%, rgb(var(--stage-dark) / 0.96)); }
+.stage-rank    { text-shadow: 0 1px 3px rgb(var(--stage-dark) / 0.95), 0 0 8px rgb(var(--stage-dark) / 0.8); }

@@ -11,7 +11,9 @@ import type { RankMetric } from '@/lib/rankings'
 import { ShimmerRows } from '@/components/ShowRows'
 import { ArtistPhoto, DateTag, EmptyState, PersonPhoto, PullQuote, Stars, placeOf } from '@/components/ui'
 
-// What's behind one card on Rankings: tapping its "N shows" chip lists those
+// What's behind an artist's or venue's score. Opened by the Ratings count on
+// ShowsPage and ShowRatingsCard. The old Rankings cards also opened it, on
+// "N shows" (mode "shows"), which nothing does now: that lists those
 // shows, each ranked on its own the way Rankings used to list every show, and
 // "N ratings" lists every rating behind it. Either way a row opens that show's
 // page of reviews (/artist/<id>), except a rating's photo and @username, which

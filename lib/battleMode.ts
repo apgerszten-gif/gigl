@@ -5,8 +5,8 @@ import { createClient } from '@/lib/supabase/client'
 
 // Battle Mode's switch on the admin page (app/admin): the `battle_mode` row
 // in app_settings, true or false. It's off for now, so nothing about Battle
-// Mode shows anywhere: no invitation card on Feed or Rankings, no win-loss
-// badges on Rankings or You, and /battle sends people back to the Feed.
+// Mode shows anywhere: no invitation card on Feed or Leaders, no win-loss
+// badges on Leaders or You, and /battle sends people back to the Feed.
 // Switching it back on brings all of it back with no deploy. Nothing is
 // deleted while it's off: battle_records and profiles.battle_mode_unlocked
 // keep their values.
