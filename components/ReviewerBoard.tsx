@@ -57,6 +57,7 @@ export function ReviewerBoard({ data, board, onBoardChange }: {
   return (
     <>
       <Stage
+        paired
         youRef={setMyPlace}
         acts={ranked.slice(0, 3).map(r => ({
           key: r.userId, rank: r.rank, image: r.avatarUrl, initial: r.username.charAt(0).toUpperCase(),

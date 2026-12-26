@@ -35,8 +35,20 @@ function nameSize(name: string, spot: number): number {
   return Math.max(10, Math.min(SPOTS[spot].name, room / (name.length * perLetter)))
 }
 
-export function Stage({ acts, youRef, children }: {
+// A username and its review count, set at one size: 18px in the middle, 15px
+// either side. A long username takes both down until it fits, to 11px at the
+// least; past that it's cut off. Letter widths are Instrument Sans bold's.
+function pairSize(name: string, spot: number): number {
+  const room = spot === 0 ? 137 : 82
+  const ems = Array.from(name).reduce((sum, c) => sum + (/[@mw]/i.test(c) ? 0.92 : /[fijlrt1._-]/.test(c) ? 0.38 : 0.59), 0)
+  return Math.max(11, Math.min(spot === 0 ? 18 : 15, room / ems))
+}
+
+export function Stage({ acts, paired = false, youRef, children }: {
   acts: StageAct[]
+  // The name and the line under it at one size (Reviewers). Off, the line under
+  // is smaller: a score and a ratings count don't fit a side screen otherwise.
+  paired?: boolean
   // Goes on the viewer's own screen, so the page knows it's in view.
   youRef?: React.Ref<HTMLElement>
   // The controls across the top of the photo. A dropdown among them can hang
@@ -51,6 +63,7 @@ export function Stage({ acts, youRef, children }: {
       <ol className="absolute inset-x-[13px] top-[62px] h-[184px] flex items-end justify-center gap-1.5">
         {acts.slice(0, SPOTS.length).map((act, i) => {
           const spot = SPOTS[i]
+          const size = paired ? pairSize(act.name, i) : nameSize(act.name, i)
           return (
             <li
               key={act.key}
@@ -65,16 +78,16 @@ export function Stage({ acts, youRef, children }: {
               <Link href={act.href} className="absolute inset-0 overflow-hidden rounded-[2px]">
                 {/* The picture stops above the caption, so a face low in the
                     frame isn't under the name. */}
-                <span className="absolute inset-x-0 top-0 bottom-[30px] block">
+                <span className={`absolute inset-x-0 top-0 ${paired ? 'bottom-[38px]' : 'bottom-[30px]'} block`}>
                   <Photo
                     src={act.image}
                     fallback={<span className={`w-full h-full flex items-center justify-center font-display font-bold ${spot.letter}`}>{act.initial}</span>}
                   />
                 </span>
                 <span className="stage-pixels absolute inset-0" />
-                <span className="stage-caption absolute inset-x-0 bottom-0 pt-9 pb-[7px] px-1.5 text-center">
-                  <span className="block truncate font-bold leading-tight" style={{ fontSize: nameSize(act.name, i) }}>{act.name}</span>
-                  <span className={`block truncate font-semibold leading-tight opacity-90 ${i === 0 ? 'text-[12px]' : 'text-[11px]'}`}>{act.detail}</span>
+                <span className={`stage-caption absolute inset-x-0 bottom-0 pt-9 pb-[7px] text-center ${paired ? 'px-1' : 'px-1.5'}`}>
+                  <span className="block truncate font-bold leading-tight" style={{ fontSize: size }}>{act.name}</span>
+                  <span className="block truncate font-semibold leading-tight opacity-90" style={{ fontSize: paired ? size : i === 0 ? 12 : 11 }}>{act.detail}</span>
                 </span>
                 <span className={`stage-rank absolute left-1.5 top-1.5 font-slab leading-none ${spot.rank}`}>{act.rank}</span>
               </Link>
