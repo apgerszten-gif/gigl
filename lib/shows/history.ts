@@ -118,6 +118,9 @@ export async function artistHistory(name: string): Promise<ShowHistory & { name:
     ...tallyRatings(logs),
     ...(await ratingsForShows(supabase, catalogue.map(s => s.id))),
   }
+  for (const show of catalogue) {
+    if (ratings[show.id] && nameKey(show.artist) !== nameKey(name)) ratings[show.id].headliners = true
+  }
 
   // A listing's own photo is of its headliner, so a show this artist
   // supported takes their photo instead.
