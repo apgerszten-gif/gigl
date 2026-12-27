@@ -31,6 +31,11 @@ const nextConfig = {
       // opens now.
       { source: '/log-menu', destination: '/log', permanent: false },
 
+      // Searching contacts is off until the iOS app (see CONTACT_MATCHING_ON in
+      // app/api/friends/match), so the step after choosing a username goes
+      // straight to where its Skip button went.
+      { source: '/find-friends', destination: '/log', permanent: false },
+
       // The show picker used to live at /select-festival, and QR codes,
       // texts and home-screen shortcuts may still point there.
       { source: '/select-festival', destination: '/log', permanent: false },

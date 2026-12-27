@@ -37,7 +37,7 @@ export default function PrivacyPage() {
       <P>We don&apos;t use advertising cookies or third-party analytics, and we don&apos;t track you across other websites or apps.</P>
 
       <H2>3. Your Contacts</H2>
-      <P>On devices that support it (currently Chrome on Android), &quot;Find friends&quot; lets you pick contacts to see which of them are on Gigl. Your device turns each phone number into a one-way hash before sending it. We compare those hashes with our members&apos; numbers in memory and don&apos;t store them, so nothing is kept about anyone who isn&apos;t on Gigl.</P>
+      <P>&quot;Find friends&quot; is switched off for now. When it is on, it lets you pick contacts to see which of them are on Gigl. Your device turns each phone number into a one-way hash before sending it. We compare those hashes with our members&apos; numbers in memory and don&apos;t store them, so nothing is kept about anyone who isn&apos;t on Gigl.</P>
       <P>If someone who has your phone number uses Find friends, they can learn that you have a Gigl account. To be left out of contact matching, email us at <Email />.</P>
 
       <H2>4. How We Use Information</H2>
