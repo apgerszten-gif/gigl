@@ -68,7 +68,7 @@ export function EmailAuthPage() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col">
+    <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col" data-no-pull-refresh>
       <header className="pt-5 flex items-center justify-between">
         <Logo size="hero" />
         <Label>Live music, logged</Label>

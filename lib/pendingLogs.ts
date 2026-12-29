@@ -3,6 +3,8 @@
 import { createClient } from '@/lib/supabase/client'
 import { computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { syncShowTags } from '@/lib/tags'
+import { resolveMediaUrls } from '@/lib/media'
+import { clearFormDraft } from '@/lib/formDraft'
 import { saveShow, type SavableShow } from '@/lib/savedShows'
 
 const QUEUE_KEY = 'gigl_pending_logs'
@@ -24,14 +26,23 @@ export interface PendingLogPayload {
   emoji:              string
 }
 
+// What is actually written. A field left out isn't touched by the upsert, so
+// an earlier log for the show keeps what it has; null removes it.
+type Omittable = 'stage' | 'day' | 'venue' | 'show_date' | 'review' | 'tags' | 'photo_url' | 'media_urls'
+export type LogWrite = Omit<PendingLogPayload, Omittable> & Partial<Pick<PendingLogPayload, Omittable>>
+
 interface QueuedLog {
   localId:   string
   createdAt: number
-  payload:   PendingLogPayload
+  payload:   LogWrite
   // Everyone tagged on the log (lib/tags.ts). Kept beside the payload, not
   // in it, because the payload is written to logged_shows as it stands.
   // Missing means leave the log's tags as they are.
   taggedUserIds?: string[]
+  // Photos or tagged people written without sight of the stored log: they
+  // join the ones already there instead of replacing them.
+  addsPhotos?: boolean
+  addsPeople?: boolean
 }
 
 function readQueue(): QueuedLog[] {
@@ -48,32 +59,155 @@ function writeQueue(queue: QueuedLog[]) {
   localStorage.setItem(QUEUE_KEY, JSON.stringify(queue))
 }
 
+// The same file with another framing is the same photo; the later one wins.
+export function joinMedia(first: string[], then: string[]): string[] {
+  const byFile = new Map(first.map(url => [url.split('?')[0], url]))
+  for (const url of then) byFile.set(url.split('?')[0], url)
+  return Array.from(byFile.values())
+}
+
+const joinPeople = (first: string[], then: string[]) => Array.from(new Set([...first, ...then]))
+
 // Called the instant the user hits "Save log" — persists the rating to
 // localStorage before any network call, so a dropped connection can never
 // lose it. Re-queuing for the same user/artist (e.g. once media finishes
 // uploading a moment later) replaces the earlier entry rather than
-// duplicating it.
-export function enqueuePendingLog(payload: PendingLogPayload, taggedUserIds?: string[]): void {
-  const queue = readQueue().filter(q =>
-    !(q.payload.user_id === payload.user_id && q.payload.artist_id === payload.artist_id)
-  )
-  queue.push({ localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now(), payload, taggedUserIds })
-  writeQueue(queue)
+// duplicating it. Anything the new save leaves out is carried over from the
+// entry it replaces, which may not have synced yet.
+//
+// `unseen`: written without sight of the stored log. `replaces`: the caller's
+// form showed the waiting save, so a review or photo missing from this one was
+// taken out there and isn't carried over.
+export function enqueuePendingLog(
+  payload: LogWrite,
+  taggedUserIds?: string[],
+  { unseen = false, replaces = false }: { unseen?: boolean; replaces?: boolean } = {},
+): void {
+  const sameShow = (q: QueuedLog) => q.payload.user_id === payload.user_id && q.payload.artist_id === payload.artist_id
+  const queue = readQueue()
+  const waiting = queue.find(sameShow)
+
+  const carried: Partial<LogWrite> = { ...waiting?.payload }
+  if (replaces) {
+    delete carried.review
+    delete carried.tags
+    delete carried.photo_url
+    delete carried.media_urls
+  }
+  const merged: LogWrite = { ...carried, ...payload }
+
+  // Unseen photos or people on top of a waiting list add to it, and the list
+  // stays what it was: a whole one, or itself only additions.
+  let addsPhotos = waiting?.addsPhotos
+  if (payload.media_urls !== undefined) {
+    const onto = unseen ? carried.media_urls : undefined
+    if (onto) {
+      merged.media_urls = joinMedia(onto, payload.media_urls ?? [])
+      merged.photo_url  = merged.media_urls[0]
+    }
+    addsPhotos = onto ? waiting?.addsPhotos : unseen
+  }
+  let people = waiting?.taggedUserIds
+  let addsPeople = waiting?.addsPeople
+  if (taggedUserIds !== undefined) {
+    const onto = unseen && !replaces ? waiting?.taggedUserIds : undefined
+    people = onto ? joinPeople(onto, taggedUserIds) : taggedUserIds
+    addsPeople = onto ? waiting?.addsPeople : unseen
+  }
+
+  writeQueue([...queue.filter(q => !sameShow(q)), {
+    localId:       `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt:     Date.now(),
+    payload:       merged,
+    taggedUserIds: people,
+    addsPhotos,
+    addsPeople,
+  }])
+}
+
+const waitingFor = (userId: string, artistId: string) =>
+  readQueue().find(q => q.payload.user_id === userId && q.payload.artist_id === artistId)
+
+// Which parts of the waiting save only add to what is stored.
+export function pendingLogAdds(userId: string, artistId: string): { photos: boolean; people: boolean } {
+  const entry = waitingFor(userId, artistId)
+  return { photos: !!entry?.addsPhotos, people: !!entry?.addsPeople }
+}
+
+// Whether the waiting save is the whole log, written by a screen that had the
+// stored one in view. Only such a screen writes a photo list to replace it.
+export function pendingLogIsWhole(userId: string, artistId: string): boolean {
+  const entry = waitingFor(userId, artistId)
+  return !!entry && entry.payload.media_urls !== undefined && !entry.addsPhotos
+}
+
+// What to write for an entry: its additions on top of the stored log. Null
+// while that can't be read, so the entry waits.
+async function addedToStored(supabase: ReturnType<typeof createClient>, entry: QueuedLog): Promise<Pick<QueuedLog, 'payload' | 'taggedUserIds'> | null> {
+  const { payload, taggedUserIds, addsPhotos, addsPeople } = entry
+  const photos = addsPhotos ? payload.media_urls : undefined
+  const people = addsPeople ? taggedUserIds : undefined
+  // Nobody to add leaves the log's tags alone; it doesn't clear them.
+  const asItStands = { payload, taggedUserIds: addsPeople && !taggedUserIds?.length ? undefined : taggedUserIds }
+  if (!photos?.length && !people?.length) return asItStands
+
+  const { data: stored, error } = await supabase
+    .from('logged_shows')
+    .select('id, photo_url, media_urls')
+    .eq('user_id', payload.user_id)
+    .eq('artist_id', payload.artist_id)
+    .maybeSingle()
+  if (error) return null
+  if (!stored) return asItStands
+
+  const write = { ...asItStands }
+  if (photos?.length) {
+    const urls = joinMedia(resolveMediaUrls(stored), photos)
+    write.payload = { ...payload, photo_url: urls[0], media_urls: urls }
+  }
+  if (people?.length) {
+    const { data: rows, error: tagError } = await supabase
+      .from('show_tags').select('tagged_user_id').eq('logged_show_id', stored.id).not('tagged_user_id', 'is', null)
+    if (tagError) return null
+    write.taggedUserIds = joinPeople((rows ?? []).map(r => r.tagged_user_id as string), people)
+  }
+  return write
+}
+
+// A log written without sight of the one the account may already hold for
+// this show: a draft from before sign-up, or a quick re-rate in the Wrapped
+// and photo finder sheets. A blank here means nothing was filled in, not
+// "remove it", so blanks are left out (as are photos, which these never
+// carry). Removing is done where the stored log is on screen.
+export function unseenLogWrite(userId: string, draft: GuestDraft): LogWrite {
+  const { stage, day, venue, show_date, review, tags, ...rated } = draft
+  return {
+    ...rated,
+    ...(stage     ? { stage }     : {}),
+    ...(day       ? { day }       : {}),
+    ...(venue     ? { venue }     : {}),
+    ...(show_date ? { show_date } : {}),
+    ...(review    ? { review }    : {}),
+    ...(tags?.length ? { tags }   : {}),
+    user_id: userId,
+    emoji:   deriveLegacyEmoji(computeShowScore(draft.performance_rating, draft.venue_rating)),
+  }
 }
 
 // Lets the log-show screen prefill from a not-yet-synced local rating if
 // the user re-opens the same artist before the background sync completes.
-export function getPendingLogForArtist(userId: string, artistId: string): PendingLogPayload | null {
+export function getPendingLogForArtist(userId: string, artistId: string): LogWrite | null {
   return readQueue().find(q => q.payload.user_id === userId && q.payload.artist_id === artistId)?.payload ?? null
 }
 
 // Forgets everything still waiting locally for a show: a queued save (which
-// the next sync would otherwise write back as a new log) and a signed-out
-// draft. Used once someone deletes that log.
+// the next sync would otherwise write back as a new log), a signed-out draft
+// and anything typed on the log screen. Used once someone deletes that log.
 export function discardPendingLogForArtist(userId: string, artistId: string): void {
   try {
     writeQueue(readQueue().filter(q => !(q.payload.user_id === userId && q.payload.artist_id === artistId)))
     if (getGuestDraftForArtist(artistId)) clearGuestDraft()
+    clearFormDraft(userId, artistId)
   } catch {
     // Storage blocked: nothing was queued here to begin with.
   }
@@ -120,17 +254,19 @@ export async function flushPendingLogs(): Promise<void> {
     for (const entry of readQueue()) {
       // Deleted (or replaced) since this pass began: don't write it back.
       if (!readQueue().some(q => q.localId === entry.localId)) continue
+      const write = await addedToStored(supabase, entry)
+      if (!write) continue
       const { data, error } = await supabase
         .from('logged_shows')
-        .upsert(entry.payload, { onConflict: 'user_id,artist_id' })
+        .upsert(write.payload, { onConflict: 'user_id,artist_id' })
         .select('id')
         .single()
 
       if (!error) {
         // A new log only has an id now, so its tags can only be written
         // here. Best-effort: the rating is what this queue protects.
-        if (entry.taggedUserIds && data?.id) {
-          await syncShowTags(supabase, data.id, entry.taggedUserIds)
+        if (write.taggedUserIds && data?.id) {
+          await syncShowTags(supabase, data.id, write.taggedUserIds)
             .catch(err => console.error('syncing tags failed:', err))
         }
         if (data?.id) saveLogPlace(supabase, data.id, entry.payload.artist_id)
@@ -209,13 +345,7 @@ export function queueGuestDraft(userId: string): boolean {
   }
   if (!draft?.artist_id || !draft.performance_rating || !draft.venue_rating) return false
 
-  enqueuePendingLog({
-    ...draft,
-    user_id:    userId,
-    photo_url:  null,
-    media_urls: null,
-    emoji:      deriveLegacyEmoji(computeShowScore(draft.performance_rating, draft.venue_rating)),
-  })
+  enqueuePendingLog(unseenLogWrite(userId, draft))
   clearGuestDraft()
   return true
 }

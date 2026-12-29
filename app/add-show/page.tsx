@@ -101,7 +101,7 @@ export default function AddShowPage() {
   const ready = artist.trim() && venue.trim() && date
 
   return (
-    <div className="min-h-screen bg-paper text-ink pb-16">
+    <div className="min-h-screen bg-paper text-ink pb-16" data-no-pull-refresh>
       <BackHeader title="Add a show" href="/log" />
 
       <form onSubmit={submit} className="px-5 pt-4 space-y-3">

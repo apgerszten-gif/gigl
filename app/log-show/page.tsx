@@ -22,9 +22,10 @@ import { Sheet } from '@/components/Sheet'
 import { NotesWithMentions, WentWithField, usePeopleGraph } from '@/components/TagPeople'
 import { mentionedUsernames, unmention, type TaggedPerson } from '@/lib/tags'
 import {
-  enqueuePendingLog, getPendingLogForArtist, getPendingTagsForArtist, flushPendingLogs,
-  saveGuestDraft, getGuestDraftForArtist, clearGuestDraft, type GuestDraft,
+  enqueuePendingLog, getPendingLogForArtist, getPendingTagsForArtist, flushPendingLogs, unseenLogWrite, type LogWrite,
+  saveGuestDraft, getGuestDraftForArtist, clearGuestDraft, pendingLogAdds, pendingLogIsWhole, joinMedia, type GuestDraft,
 } from '@/lib/pendingLogs'
+import { keepFormDraft, draftToRestore, clearFormDraft, type FormValues } from '@/lib/formDraft'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { deleteLog } from '@/lib/deleteLog'
 import { useArtistImages } from '@/lib/useArtistImages'
@@ -135,6 +136,12 @@ function LogShowInner() {
 
   const [loadingExisting, setLoadingExisting] = useState(true)
   const [existingId, setExistingId]           = useState<string | null>(null)
+  // Whose stored log this form has loaded. Until it matches who is saving
+  // (signed out a moment ago, or the load failed), a blank field here must
+  // not overwrite what they have.
+  const [loadedFor, setLoadedFor]             = useState<string | null>(null)
+  const [loadFailed, setLoadFailed]           = useState(false)
+  const [loadAttempt, setLoadAttempt]         = useState(0)
   // Deleting a log you already saved: tap once to ask, tap again to do it.
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting]                 = useState(false)
@@ -150,6 +157,41 @@ function LogShowInner() {
   const [venue, setVenue]             = useState(0)
 
   const [thoughts, setThoughts] = useState('')
+
+  // Typed and not saved yet is kept on this phone (lib/formDraft.ts).
+  // `loaded` is what the form showed before any of it.
+  const loaded = useRef<{ values: FormValues; seen: boolean } | null>(null)
+  // Whose waiting save the form has been filled from.
+  const shownWaiting = useRef<string | null>(null)
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    if (loadingExisting || !loaded.current || !artistId) return
+    keepFormDraft(user?.id, artistId, loaded.current.values, { performance, venue, review: thoughts }, loaded.current.seen)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [performance, venue, thoughts, loadingExisting])
+
+  // Called as a load finishes: notes what it put on the form, then puts back
+  // anything typed earlier and never saved.
+  function restoreTyped(userId: string | undefined, values: FormValues, seen: boolean) {
+    loaded.current = { values, seen }
+    const typed = draftToRestore(userId, artistId, values, seen)
+    // Stars just tapped on a venue's page are newer than anything typed here.
+    if (tappedStars.current) delete typed.performance
+    if (typed.performance !== undefined) setPerformance(typed.performance)
+    if (typed.venue !== undefined) setVenue(typed.venue)
+    if (typed.review !== undefined) setThoughts(typed.review)
+    setRestored(Object.keys(typed).length > 0)
+  }
+
+  function discardTyped() {
+    if (!loaded.current) return
+    const { values } = loaded.current
+    setPerformance(values.performance)
+    setVenue(values.venue)
+    setThoughts(values.review)
+    setRestored(false)
+    clearFormDraft(user?.id, artistId)
+  }
 
   // Highlight tags aren't on this screen any more, but a log re-rated here
   // keeps the ones it already has rather than being saved over with none.
@@ -245,11 +287,12 @@ function LogShowInner() {
 
   // Ratings, review and tags from a log that hasn't reached the server yet:
   // a queued save, or a draft written before signing up.
-  function applyDraft(draft: GuestDraft | null) {
+  function applyDraft(draft: Pick<LogWrite, 'performance_rating' | 'venue_rating' | 'review' | 'tags'> | null) {
     if (!draft) return
     setPerformance(draft.performance_rating)
     setVenue(draft.venue_rating)
-    setThoughts(draft.review ?? '')
+    // Undefined: that save doesn't touch the review, so the stored one shows.
+    if (draft.review !== undefined) setThoughts(draft.review ?? '')
     if (draft.tags && draft.tags.length > 0) setExistingTags(draft.tags)
   }
 
@@ -277,15 +320,18 @@ function LogShowInner() {
     // back is a draft they already tried to post, e.g. before the page
     // reloaded while they were signing up.
     if (!user) {
-      applyDraft(getGuestDraftForArtist(artistId))
+      const draft = getGuestDraftForArtist(artistId)
+      applyDraft(draft)
       keepTappedStars()
+      restoreTyped(undefined, { performance: draft?.performance_rating ?? 0, venue: draft?.venue_rating ?? 0, review: draft?.review ?? '' }, false)
       setLoadingExisting(false)
       return
     }
 
     async function load(userId: string) {
       const loadStart = Date.now()
-      const { data } = await timeQuery('log-show:logged_shows', supabase
+      setLoadFailed(false)
+      const { data, error: loadError } = await timeQuery('log-show:logged_shows', supabase
         .from('logged_shows')
         .select('id, stage, day, venue, show_date, performance_rating, venue_rating, review, tags, photo_url, media_urls')
         .eq('user_id', userId)
@@ -303,9 +349,7 @@ function LogShowInner() {
         if (data.review) setThoughts(data.review)
         if (data.tags && data.tags.length > 0) setExistingTags(data.tags)
         const existingUrls = resolveMediaUrls(data)
-        if (existingUrls.length > 0) {
-          setMedia(existingUrls.map(url => ({ url, isVideo: isVideoUrl(url) })))
-        }
+        if (existingUrls.length > 0) showStoredMedia(existingUrls)
       }
 
       // A rating logged moments ago may still be queued locally, not yet
@@ -313,15 +357,36 @@ function LogShowInner() {
       // over the server row above since it reflects the user's most recent
       // intent.
       const pending = getPendingLogForArtist(userId, artistId)
+      const adds = pendingLogAdds(userId, artistId)
+      // A save still waiting from a screen that had the log in view is the
+      // whole of it, so it stands in for a load that failed.
+      const standsIn = !!loadError && pendingLogIsWhole(userId, artistId)
+      if (standsIn) {
+        if (pending?.stage) setStage(pending.stage)
+        if (pending?.day) setDay(pending.day)
+        if (pending?.venue) setShowVenue(pending.venue)
+        if (pending?.show_date) setShowDate(pending.show_date)
+      }
       applyDraft(pending)
       if (pending?.media_urls?.length) {
-        setMedia(pending.media_urls.map(url => ({ url, isVideo: isVideoUrl(url) })))
+        showStoredMedia(adds.photos
+          ? joinMedia(resolveMediaUrls(data ?? { photo_url: null }), pending.media_urls)
+          : pending.media_urls)
       }
+      shownWaiting.current = userId
       // Newer still: a draft written while signed out that never got posted
       // (they signed in some other way, or the page reloaded mid sign-up).
+      // It never saw the stored log, so a review it lacks isn't a removal.
       const guest = getGuestDraftForArtist(artistId)
-      applyDraft(guest)
+      applyDraft(guest && { ...guest, review: guest.review || undefined })
       keepTappedStars()
+      if (loadError && !standsIn) setLoadFailed(true)
+      else setLoadedFor(userId)
+      restoreTyped(userId, {
+        performance: guest?.performance_rating ?? pending?.performance_rating ?? data?.performance_rating ?? 0,
+        venue:       guest?.venue_rating ?? pending?.venue_rating ?? data?.venue_rating ?? 0,
+        review:      (guest?.review || (pending?.review !== undefined ? pending.review : data?.review)) ?? '',
+      }, !loadError || standsIn)
 
       setLoadingExisting(false)
       timeMark('log-show:prefill total', loadStart)
@@ -329,14 +394,18 @@ function LogShowInner() {
       // Who's tagged: a queued save's list if there is one, since it's newer,
       // or else the log's own tags. Loaded after the screen is up; until it
       // arrives, saving leaves the tags as they are.
-      const review = guest ? guest.review : pending ? pending.review : data?.review
-      let tagIds = getPendingTagsForArtist(userId, artistId)
-      if (!tagIds && data) {
+      const review = guest?.review || (pending?.review !== undefined ? pending.review : data?.review)
+      const waitingTags = getPendingTagsForArtist(userId, artistId)
+      // The whole log is stood in for, but not who's tagged on it.
+      if (standsIn && !waitingTags) { setTagsReady(false); return }
+      let tagIds = waitingTags
+      // A list that only adds needs the log's own tags under it.
+      if ((!waitingTags || adds.people) && data) {
         setTagsReady(false)
         const { data: rows, error } = await supabase
           .from('show_tags').select('tagged_user_id').eq('logged_show_id', data.id).not('tagged_user_id', 'is', null)
         if (error) { console.error('show_tags prefill failed:', error.message); return }
-        tagIds = (rows ?? []).map(r => r.tagged_user_id as string)
+        tagIds = Array.from(new Set([...(rows ?? []).map(r => r.tagged_user_id as string), ...(waitingTags ?? [])]))
       }
       if (!tagIds || tagIds.length === 0) { setTagsReady(true); return }
 
@@ -345,14 +414,21 @@ function LogShowInner() {
       if (peopleError) { console.error('tagged profiles prefill failed:', peopleError.message); return }
       remember(people ?? [])
       const inReview = new Set(mentionedUsernames(review))
-      setWentWith((people ?? []).filter(p => !inReview.has(p.username)))
+      // Anyone picked while this was loading (or before a retry) stays.
+      const onLog = (people ?? []).filter(p => !inReview.has(p.username))
+      setWentWith(prev => [...onLog, ...prev.filter(p => !onLog.some(o => o.id === p.id))])
       setTagsReady(true)
     }
     load(user.id)
     // By id, not the user object: every token refresh hands over a new one,
     // and reloading then would undo what's being edited on this screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [artistId, authLoading, user?.id, router])
+  }, [artistId, authLoading, user?.id, router, loadAttempt])
+
+  // Stored photos, with anything just attached left after them.
+  function showStoredMedia(urls: string[]) {
+    setMedia(prev => [...urls.map(url => ({ url, isVideo: isVideoUrl(url) })), ...prev.filter(m => m.file)])
+  }
 
   async function handleMediaSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files
@@ -525,17 +601,20 @@ function LogShowInner() {
     // connection — everything below is best-effort.
     // Media already on the log stays; new photos and video join it in
     // uploadMedia below. Save waited for their uploads, so that's at once.
+    const seen = loadedFor === userId
+    const writeWith = (urls: string[]): LogWrite => ({
+      ...(seen ? { ...draft, user_id: userId, emoji: deriveLegacyEmoji(score) } : unseenLogWrite(userId, draft)),
+      ...(seen || urls.length > 0 ? { photo_url: urls[0] ?? null, media_urls: urls.length > 0 ? urls : null } : {}),
+    })
+    const how = { unseen: !seen, replaces: shownWaiting.current === userId }
     const keptMedia = media.filter(m => !m.file).map(m => framed(m.url, m))
-    enqueuePendingLog({
-      ...draft,
-      user_id:    userId,
-      photo_url:  keptMedia[0] ?? null,
-      media_urls: keptMedia.length > 0 ? keptMedia : null,
-      emoji:      deriveLegacyEmoji(score),
-    }, tagIds)
+    enqueuePendingLog(writeWith(keptMedia), tagIds, how)
     // Safely queued under a real account now, so a signed-out draft of it
-    // has nothing left to do.
+    // has nothing left to do, nor does the typed one.
     clearGuestDraft()
+    loaded.current = { values: { performance, venue, review: thoughts }, seen }
+    clearFormDraft(userId, artistId)
+    setRestored(false)
 
     // An @username typed just before saving may not have been looked up yet.
     const unresolved = mentioned.filter(u => !known[u])
@@ -552,8 +631,8 @@ function LogShowInner() {
     let isFirstShow = false
     if (!existingId) {
       try {
-        const { count } = await timeQuery('log-show:count-logged_shows', supabase.from('logged_shows').select('id', { count: 'exact', head: true }).eq('user_id', userId))
-        isFirstShow = (count ?? 0) === 0
+        const { count, error: countError } = await timeQuery('log-show:count-logged_shows', supabase.from('logged_shows').select('id', { count: 'exact', head: true }).eq('user_id', userId))
+        isFirstShow = !countError && count === 0
       } catch {
         isFirstShow = false
       }
@@ -592,13 +671,7 @@ function LogShowInner() {
           mediaUrls.push(framed(item.url, item))
         }
       }
-      enqueuePendingLog({
-        ...draft,
-        user_id:    userId,
-        photo_url:  mediaUrls[0] ?? null,
-        media_urls: mediaUrls.length > 0 ? mediaUrls : null,
-        emoji:      deriveLegacyEmoji(score),
-      }, tagIds)
+      enqueuePendingLog(writeWith(mediaUrls), tagIds, how)
 
       if (failed.length > 0) {
         const what = failed.every(f => f.isVideo) ? 'your video' : failed.every(f => !f.isVideo) ? (failed.length > 1 ? 'your photos' : 'your photo') : 'some of your photos and video'
@@ -687,7 +760,7 @@ function LogShowInner() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="min-h-screen bg-paper text-ink" data-no-pull-refresh>
       <FlowHeader title={existingId ? 'Update log' : 'Log a show'} onClose={closeForm} />
 
       <div className="px-5 pt-4 pb-10 space-y-5">
@@ -699,6 +772,21 @@ function LogShowInner() {
             <Place className="mt-0.5">{placeLabel}</Place>
           </div>
         </Card>
+
+        {(loadFailed || restored) && (
+          <p role="status" className="px-1 text-[13px] leading-snug text-ink-muted">
+            {loadFailed
+              ? 'Couldn’t check for an earlier log of this show. Anything you leave blank stays as it was. '
+              : 'Your unsaved changes are back. '}
+            <button
+              type="button"
+              onClick={loadFailed ? () => setLoadAttempt(n => n + 1) : discardTyped}
+              className="font-semibold text-accent underline underline-offset-[3px]"
+            >
+              {loadFailed ? 'Try again' : 'Discard'}
+            </button>
+          </p>
+        )}
 
         <Card className="p-4 space-y-4">
           <div className="flex items-center justify-between gap-3">

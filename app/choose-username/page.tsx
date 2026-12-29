@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { useAuth } from '@/components/AuthProvider'
 import { flushStash, hasStash, takeNextAfterSignIn } from '@/lib/wrapped/stash'
+import { pathAfterSignIn } from '@/lib/afterSignIn'
 import { normalizeUsername, isValidUsername, normalizeFullName, FULL_NAME_MAX, USERNAME_RULES_TEXT } from '@/lib/username'
 import { Logo } from '@/components/Logo'
 import {
@@ -25,11 +26,23 @@ export default function ChooseUsernamePage() {
   // Someone who picked a username already and is only here for their name
   // (lib/afterSignIn.ts sends accounts with no name here).
   const [hadUsername, setHadUsername] = useState(false)
+  // The account couldn't be read. Showing the empty form then would let
+  // someone who already has a name and username overwrite them.
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt]       = useState(0)
 
   useEffect(() => {
     if (authLoading) return
     if (!user) { router.replace('/'); return }
-    supabase.from('profiles').select('username, username_set, display_name').eq('id', user.id).single().then(({ data }) => {
+    supabase.from('profiles').select('username, username_set, display_name').eq('id', user.id).maybeSingle().then(async ({ data, error: readError }) => {
+      if (readError) { setLoadFailed(true); setChecking(false); return }
+      // Sent here by mistake (the read before this one failed): carry on.
+      if (data?.username_set && data.display_name?.trim()) {
+        const next = await pathAfterSignIn(supabase, user.id)
+        router.replace(next === '/choose-username' ? '/feed' : next)
+        return
+      }
+      setLoadFailed(false)
       // Suggest a username they already chose, or the placeholder made from
       // an email address. A phone sign-up's placeholder (user_1a2b3c4d)
       // isn't worth suggesting.
@@ -47,7 +60,7 @@ export default function ChooseUsernamePage() {
       }
       setChecking(false)
     })
-  }, [authLoading, user, router])
+  }, [authLoading, user, router, attempt])
 
   async function handleSubmit() {
     setError(null)
@@ -91,11 +104,22 @@ export default function ChooseUsernamePage() {
 
   if (checking) return null
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-paper text-ink px-5 flex flex-col items-center justify-center gap-4 text-center">
+        <p className="text-[13px] text-ink-muted">Your account didn&apos;t load. Check your connection.</p>
+        <button type="button" onClick={() => { setChecking(true); setAttempt(n => n + 1) }} className={`${btnPrimary} px-7 py-3 text-xs`}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+
   const handle = normalizeUsername(username) || 'yourname'
   const shownName = normalizeFullName(fullName) || 'Your Name'
 
   return (
-    <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col">
+    <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col" data-no-pull-refresh>
       <header className="pt-5 flex items-center justify-between">
         <Logo size="hero" />
         <Label>One last step</Label>

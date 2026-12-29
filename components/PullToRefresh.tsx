@@ -12,7 +12,8 @@ import { RefreshCw } from 'lucide-react'
 //
 // What "refresh" means is up to the screen: it hears a `gigl:refresh` window
 // event and pushes a promise onto `detail.waits` (the Feed reloads its list).
-// A screen that doesn't listen gets a full page reload.
+// A screen that doesn't listen gets a full page reload, so anything holding
+// what someone has typed or picked carries `data-no-pull-refresh`.
 export const REFRESH_EVENT = 'gigl:refresh'
 export type RefreshDetail = { waits: Promise<unknown>[] }
 
@@ -65,6 +66,7 @@ export default function PullToRefresh() {
       tracking = false; pulling = false
       if (busy.current || e.touches.length !== 1) return
       if (document.body.scrollTop > 0) return
+      if (document.querySelector('[data-no-pull-refresh]')) return
       if (ownsTouch(e.target as Element)) return
       startY = e.touches[0].clientY
       startX = e.touches[0].clientX
