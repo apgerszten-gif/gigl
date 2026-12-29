@@ -7,7 +7,9 @@ import { createClient } from '@/lib/supabase/client'
 import { normalizeUsername, isValidUsername, normalizeFullName, FULL_NAME_MAX, USERNAME_RULES_TEXT } from '@/lib/username'
 import { PhoneCodeForm } from '@/components/PhoneCodeForm'
 import { EmailSignUpSheet } from '@/components/EmailSignUpSheet'
+import { useAuth } from '@/components/AuthProvider'
 import { useSignupMethod } from '@/lib/signupMethod'
+import { USERNAME_SET_EVENT } from '@/lib/usernameSet'
 import { ErrorNote, Field, Label, btnPrimary, fieldInput } from '@/components/ui'
 
 type Step = 'phone' | 'email' | 'username' | 'retry'
@@ -65,6 +67,15 @@ function PhoneSignUpSheet({
   const [userId, setUserId]     = useState<string | null>(null)
   const [error, setError]       = useState<string | null>(null)
   const [loading, setLoading]   = useState(false)
+
+  // Opened again by someone who signed in here but closed it before picking a
+  // username: carry on from there.
+  const { user } = useAuth()
+  useEffect(() => {
+    if (user) void finishSignIn(user.id)
+    // Only as it opens: signing in below goes through finishSignIn itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function switchStep(next: Step) {
     setStep(next)
@@ -134,6 +145,7 @@ function PhoneSignUpSheet({
       setError(upsertError.code === '23505' ? 'That username was just taken. Try another.' : upsertError.message)
       return
     }
+    window.dispatchEvent(new Event(USERNAME_SET_EVENT))
     onSignedIn(userId)
   }
 

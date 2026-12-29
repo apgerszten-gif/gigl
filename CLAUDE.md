@@ -51,9 +51,9 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 
 - **Sign-up is by phone** through Supabase phone auth: `signInWithOtp` then `verifyOtp` in `components/PhoneCodeForm.tsx`, used by `/auth` and the sign-up sheet.
 - Supabase delivers the codes through its Send SMS hook (Authentication → Hooks), pointed at Prelude. That is set up in the dashboard, not in code.
-- `/auth` also offers **Google** and **email and password** (a Sign up / Sign in toggle), under the phone card. The sheet (`components/SignUpSheet.tsx`) has only the phone steps and "Sign in with email" for older accounts. **Don't just add Google to it:** Google leaves the page, which loses the save, follow or invite reply that opened the sheet, attached photos and tagged friends, and a queued draft can overwrite an older log.
+- `/auth` also offers **Google** and **email and password** (a Sign up / Sign in toggle), under the phone card. The sheet (`components/SignUpSheet.tsx`) has only the phone steps and "Sign in with email" for older accounts. **Don't just add Google to it:** Google leaves the page, which loses the save, follow or invite reply that opened the sheet, and attached photos.
 - Google (`components/GoogleSignInButton.tsx`) comes back through `/auth/callback`. It needs the provider switched on in the Supabase dashboard, with the site's address and preview deployments in the redirect URLs. Until then the button says Google sign-in isn't switched on.
-- **The `/admin` sign-up switch** (`app_settings.signup_method`, `phone` or `email`, `lib/signupMethod.ts`) needs no deploy: the sign-up screens read it each time they open. `email` puts back the pre-phone screens (`EmailSignUpSheet`, `EmailAuthPage`), the fallback for when texts stop getting through.
+- **The `/admin` sign-up switch** (`app_settings.signup_method`, `phone` or `email`, `lib/signupMethod.ts`) needs no deploy: the sign-up screens read it each time they open. `email` puts back the pre-phone screens (`EmailSignUpSheet`, `EmailAuthPage`), the fallback for when texts stop getting through. `EmailAuthPage` has Google too.
 - Signed-out people can browse and write a whole log; the account is asked for when they post, react, comment or follow. The sheet opens in place because leaving the log screen would drop attached photos.
 - **Finding friends from contacts is switched off until the iOS app** (the owner's call, 2026-12-20): `/find-friends` redirects to `/log` (`next.config.js`) and the match route refuses (`CONTACT_MATCHING_ON`). Don't build a web stand-in; look at the route's limit again before switching it on.
 - `/find-friends` uses the Contact Picker (Chrome on Android only). Contacts are other people's data: numbers are hashed on the phone, only hashes are sent to `/api/friends/match`, and nothing is stored. Keep it that way.
@@ -99,9 +99,10 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 - **A save that never saw the stored log leaves blank fields out.** The upsert only changes the columns sent, so `unseenLogWrite()` (`lib/pendingLogs.ts`) omits an empty review, tags, photos, stage or day for the photo finder, the quick log sheet and drafts from before sign-up, and the log screen does the same until it has loaded that account's log. Photos and tagged people in such a save join the stored ones (`addsPhotos`, `addsPeople` on the queue entry, which stick when a later save is merged over it). Sending `null` removes, and only a screen that showed the stored value may do that; a queued save from one stands in when the log can't be loaded.
 - **What's typed on the log screen is kept** (`lib/formDraft.ts`: ratings and notes, 7 days) until it's saved or discarded. Photos and "Went with" picks aren't kept.
 - **Tags of who you went with go through that queue, not straight to `show_tags`.** A new log has no id until the flush, so tagged ids sit beside the payload (`taggedUserIds`), never inside it: the payload is written to `logged_shows` as it stands.
-- `taggedUserIds` undefined means "leave this log's tags alone", which is what a save does if an existing log's tags never finished loading.
+- `taggedUserIds` undefined means "leave this log's tags alone". If a log's tags haven't finished loading, a save only adds to them (`unseenPeople`).
 - A tag made by writing `@username` in the review lasts only as long as the @ does (`lib/tags.ts`). A "with" line naming two or more opens "Who went" (`WentSheet`).
-- A signed-out draft is one log at a time, without photos.
+- A signed-out draft is one log at a time, without photos, but with everyone tagged on it.
+- **Nothing written before signing up posts until `profiles.username_set` is true** (`lib/usernameSet.ts`, used by `PendingLogsSync` and `WrappedStashSync`), or it goes up under a name made from the email address. A new screen that sets the username without a page change has to fire `USERNAME_SET_EVENT`. The log screen checks before saving over a draft, and reopens the sheet at the username step.
 - **Delete through `lib/deleteLog.ts`.** It drops the queued save and waits for a running flush first, or the log comes back. It goes through `/api/logs/delete` (service role) because battle matchups block a delete from the browser.
 - That route removes files only from the owner's own storage folder, and ends the saved-show reminder.
 
@@ -236,6 +237,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 - `lib/firstRun.ts` walks a signed-out newcomer from the Feed through a first log; copy is in `lib/firstRunCopy.ts`, anchors are `data-tour` attributes. It is the only welcome: don't add a second first-visit tip.
 - It lives in localStorage because it starts before there is an account. `?tour=1` restarts it (even signed in), `?tour=0` ends it, `&guide=` picks the speaker.
+- Someone who signs in part way through ends it on their next Feed visit, or the Feed would never ask for location. Not on `/log-show`: the sheet there signs them in just before their first log posts.
 
 ### Event nights
 

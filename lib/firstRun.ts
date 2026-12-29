@@ -95,13 +95,23 @@ export function useFirstRun({ start = false }: { start?: boolean } = {}) {
 
   const state = stored?.state ?? null
   const guide: Guide = stored?.guide ?? 'alex'
+  // Signed in part way through some other way than by posting that first log
+  // (/auth, or a sheet over another page), so there's nothing left to walk
+  // them through. Only the Feed ends it: on the log screen the sign-up sheet
+  // signs them in just before the log goes up, and the last step is still to
+  // come.
+  const cutShort = start && !loading && !!user && state === 'on' && !stored?.forced
+  useEffect(() => {
+    if (cutShort) write({ state: 'done', guide })
+  }, [cutShort, guide])
   // Signed-in people only see it when it was asked for with ?tour=1.
   const active = ready && !loading && state === 'on' && (!user || !!stored?.forced)
   const posted = ready && !loading && state === 'posted'
   // Running or about to end. With `pending` (not known yet) this is what holds
   // back the location prompt and the Wrapped popup, so the guide is the only
-  // welcome.
-  const engaged = ready && (state === 'on' || state === 'posted')
+  // welcome. The Feed holds both back for the whole visit once this has been
+  // true, so it waits for `loading`: `pending` covers that moment.
+  const engaged = ready && !loading && !cutShort && (state === 'on' || state === 'posted')
   // It also covers the moment before the effect above starts the tour, or the
   // location prompt could slip in ahead of it. `offered` ends that where storage
   // is blocked and `stored` never fills in.

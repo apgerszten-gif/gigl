@@ -32,6 +32,7 @@ import {
 } from '@/components/ui'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { USERNAME_RULES_TEXT, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
+import { USERNAME_SET_EVENT } from '@/lib/usernameSet'
 import { uploadAvatar, removeAvatar } from '@/lib/avatar'
 import { uploadFile } from '@/lib/mediaUpload'
 import { updateMyProfile } from '@/lib/useMyProfile'
@@ -444,6 +445,7 @@ export default function ProfilePage() {
     }
     setProfile(p => p ? { ...p, display_name: display, username: handle } : p)
     updateMyProfile(user.id, { display_name: display, username: handle })
+    window.dispatchEvent(new Event(USERNAME_SET_EVENT))
     setEditingName(false)
   }
 

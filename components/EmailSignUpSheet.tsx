@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useAuth } from '@/components/AuthProvider'
+import { USERNAME_SET_EVENT } from '@/lib/usernameSet'
 import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
 import { signupMetadata } from '@/lib/visitor'
 import { ErrorNote, Field, Label, Segmented, btnPrimary, fieldInput } from '@/components/ui'
@@ -51,6 +53,15 @@ export function EmailSignUpSheet({
   const [error, setError]       = useState<string | null>(null)
   const [loading, setLoading]   = useState(false)
 
+  // Opened again by someone who signed in here but closed it before picking a
+  // username: carry on from there.
+  const { user } = useAuth()
+  useEffect(() => {
+    if (user) void finishSignIn(user.id)
+    // Only as it opens: signing in below goes through finishSignIn itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Checked before the account is created, so a taken name doesn't leave
   // someone with an account and no handle. The unique constraint still has
   // the last word (see claimUsername).
@@ -67,6 +78,7 @@ export function EmailSignUpSheet({
       setError(upsertError.code === '23505' ? 'That username was just taken. Try another.' : upsertError.message)
       return false
     }
+    window.dispatchEvent(new Event(USERNAME_SET_EVENT))
     return true
   }
 
@@ -118,13 +130,16 @@ export function EmailSignUpSheet({
       setLoading(false)
       return
     }
+    await finishSignIn(data.user.id)
+    setLoading(false)
+  }
 
+  async function finishSignIn(id: string) {
     const { data: profile, error: readError } = await supabase
       .from('profiles')
       .select('username_set')
-      .eq('id', data.user.id)
+      .eq('id', id)
       .maybeSingle()
-    setLoading(false)
 
     // A read that failed isn't a new account: don't ask it for a username.
     if (readError) {
@@ -132,11 +147,11 @@ export function EmailSignUpSheet({
       return
     }
     if (!profile || profile.username_set === false) {
-      setUserId(data.user.id)
+      setUserId(id)
       setStep('username')
       return
     }
-    onSignedIn(data.user.id)
+    onSignedIn(id)
   }
 
   async function finishUsername() {

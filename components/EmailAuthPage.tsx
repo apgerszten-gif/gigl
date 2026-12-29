@@ -9,6 +9,8 @@ import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/u
 import { signupMetadata } from '@/lib/visitor'
 import { sampleArtistPhoto } from '@/lib/artistImages'
 import { Logo } from '@/components/Logo'
+import { GoogleSignInButton } from '@/components/GoogleSignInButton'
+import { OrDivider } from '@/components/OrDivider'
 import {
   ArtistPhoto, Card, DateTag, ErrorNote, Field, Label, PersonPhoto, Place, PullQuote, Segmented, Stars,
   btnPrimary, fieldInput,
@@ -17,9 +19,9 @@ import {
 type Mode = 'signup' | 'signin'
 
 // /auth as it was before phone sign-up: email and password, with a Sign up /
-// Sign in toggle. app/auth/page.tsx only shows it when the admin page's
-// sign-up switch is set to email (app/admin), the fallback for texts not
-// getting through.
+// Sign in toggle, and Google for accounts made with it. app/auth/page.tsx only
+// shows it when the admin page's sign-up switch is set to email (app/admin),
+// the fallback for texts not getting through.
 export function EmailAuthPage() {
   const router   = useRouter()
   const supabase = createClient()
@@ -152,6 +154,8 @@ export function EmailAuthPage() {
           {loading ? 'Please wait...' : mode === 'signup' ? 'Create account' : 'Sign in'}
         </button>
       </Card>
+      <OrDivider />
+      <GoogleSignInButton onError={setError} />
 
       <div className="flex-1 min-h-6" />
       <footer className="pt-6 flex flex-col items-center gap-2 text-center">
