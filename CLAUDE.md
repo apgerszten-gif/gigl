@@ -30,6 +30,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 ## Deploys and addresses
 
 - Vercel project `gigl-app` deploys production from `main`, served at www.gigl.space. The bare gigl.space isn't redirected in `next.config.js`; that is a domain setting in Vercel.
+- **Gigl is moving to gigl.show** (bought Dec 2026). Sign-ins are kept per address, so everyone arrives signed out: the forward from gigl.space is to add `?moved=1`, which puts a "Gigl moved" card on the Feed ahead of the tour (`lib/moved.ts`). Until that forward ships, nothing adds it and www.gigl.space is still home.
 - Judge a PR by `gigl-app`'s checks, not those of any other Vercel project on the repo (such as one named `gigl`).
 - gigl-review.vercel.app is printed on existing QR codes, so `next.config.js` must keep forwarding it (see the texts and QR doc).
 - Scheduled jobs are in `vercel.json`, in UTC.
@@ -50,7 +51,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 
 - **Sign-up is by phone** through Supabase phone auth: `signInWithOtp` then `verifyOtp` in `components/PhoneCodeForm.tsx`, used by `/auth` and the sign-up sheet.
 - Supabase delivers the codes through its Send SMS hook (Authentication → Hooks), pointed at Prelude. That is set up in the dashboard, not in code.
-- `/auth` also offers **Google** and **email and password** (a Sign up / Sign in toggle), under the phone card. The sheet (`components/SignUpSheet.tsx`) has only the phone steps and "Sign in with email" for older accounts.
+- `/auth` also offers **Google** and **email and password** (a Sign up / Sign in toggle), under the phone card. The sheet (`components/SignUpSheet.tsx`) has only the phone steps and "Sign in with email" for older accounts. **Don't just add Google to it:** Google leaves the page, which loses the save, follow or invite reply that opened the sheet, attached photos and tagged friends, and a queued draft can overwrite an older log.
 - Google (`components/GoogleSignInButton.tsx`) comes back through `/auth/callback`. It needs the provider switched on in the Supabase dashboard, with the site's address and preview deployments in the redirect URLs. Until then the button says Google sign-in isn't switched on.
 - **The `/admin` sign-up switch** (`app_settings.signup_method`, `phone` or `email`, `lib/signupMethod.ts`) needs no deploy: the sign-up screens read it each time they open. `email` puts back the pre-phone screens (`EmailSignUpSheet`, `EmailAuthPage`), the fallback for when texts stop getting through.
 - Signed-out people can browse and write a whole log; the account is asked for when they post, react, comment or follow. The sheet opens in place because leaving the log screen would drop attached photos.

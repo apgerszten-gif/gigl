@@ -6,6 +6,7 @@ import { FestivalThemeProvider } from '@/components/FestivalThemeProvider'
 import { AuthProvider } from '@/components/AuthProvider'
 import { PendingLogsSync } from '@/components/PendingLogsSync'
 import { VisitTracker } from '@/components/VisitTracker'
+import { MovedMarker } from '@/components/MovedMarker'
 import { WrappedStashSync } from '@/components/wrapped/WrappedStashSync'
 import { ThemeSync } from '@/components/ThemeSync'
 import { ServiceWorkerRegister } from '@/components/ServiceWorkerRegister'
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <PendingLogsSync />
             <WrappedStashSync />
             <VisitTracker />
+            <MovedMarker />
             <PullToRefresh />
             <div className="max-w-md mx-auto min-h-full">
               {children}

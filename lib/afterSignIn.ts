@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
+import { cameFromOldAddress } from '@/lib/moved'
 import { flushStash, hasStash, takeNextAfterSignIn } from '@/lib/wrapped/stash'
 
 // Where to send someone once they have a session: new accounts pick their
@@ -28,6 +29,7 @@ export async function pathAfterSignIn(client: SupabaseClient, userId: string): P
     await flushStash(userId)
     if (fromWrapped) return fromWrapped
   }
-  // Someone who hasn't picked a show yet goes to the picker, to log one.
-  return localStorage.getItem(LOCAL_STORAGE_KEY) ? '/feed' : '/log'
+  // Someone who hasn't picked a show yet goes to the picker, to log one. After
+  // the move to gigl.show nobody has a pick stored, members included.
+  return localStorage.getItem(LOCAL_STORAGE_KEY) || cameFromOldAddress() ? '/feed' : '/log'
 }
