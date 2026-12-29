@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowUpDown, Pencil, Plus } from 'lucide-react'
+import { ArrowUpDown, Pencil, Plus, X } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { editLogHref } from '@/lib/editLog'
 import { NIMINO_SHOW_ID } from '@/lib/niminoShow'
@@ -41,6 +41,7 @@ import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { useNearby } from '@/lib/useNearby'
 import { useFirstRun } from '@/lib/firstRun'
+import { useMoved } from '@/lib/moved'
 import { FirstRunGuide, FirstRunPill } from '@/components/FirstRunGuide'
 import { distanceInMiles } from '@/lib/geo'
 import { AppliedLine, PromptButton } from '@/components/PromptButton'
@@ -178,6 +179,7 @@ function FeedInner() {
   // the location prompt and the "Rate the shows" card stand aside, and stay
   // aside for the rest of this visit once the tour has finished.
   const tour = useFirstRun({ start: true })
+  const moved = useMoved()
   const tourSeen = useRef(false)
   if (tour.engaged) tourSeen.current = true
   const tourHeld = tour.pending || tour.engaged || tourSeen.current
@@ -655,6 +657,27 @@ function FeedInner() {
       <div className="px-5 pt-3 space-y-3">
         {tour.active && !tourNudge && !tourPillShut && (
           <FirstRunPill guide={tour.guide} onClose={() => setTourPillShut(true)} />
+        )}
+
+        {/* Sent on from gigl.space, where they may have been signed in. It
+            stands in for the welcome below until they sign in or close it.
+            It opens the sign-in page rather than the sheet, which has no
+            Google: signing in another way makes a second, empty account. */}
+        {moved.open && !tour.engaged && (
+          <Card className="relative px-4 py-3.5">
+            <h2 className="pr-7 font-display text-xl font-bold tracking-tight leading-tight">
+              Gigl moved to gigl.show
+            </h2>
+            <p className="mt-1 text-[13px] leading-snug text-ink-muted">
+              Sign in the way you did before to see your shows.
+            </p>
+            <Link href="/auth" className={`${btnPrimary} mt-3 px-4 py-2.5 text-[11px]`}>
+              Sign in
+            </Link>
+            <button type="button" onClick={moved.close} aria-label="Close" className="absolute right-2 top-2 p-2 text-ink-muted">
+              <X className="w-4 h-4" strokeWidth={2} />
+            </button>
+          </Card>
         )}
 
         {/* The front door for someone who scanned a code: what this is, and

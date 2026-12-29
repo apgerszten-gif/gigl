@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/components/AuthProvider'
+import { useMoved } from '@/lib/moved'
 
 // The first-run tour: a friend (Alex or Cole) walks a new visitor through
 // logging a first show. Feed, then the Log button, then the search box, then
@@ -51,6 +52,7 @@ function write(next: Stored) {
 
 export function useFirstRun({ start = false }: { start?: boolean } = {}) {
   const { user, loading } = useAuth()
+  const moved = useMoved()
   const [stored, setStored] = useState<Stored | null>(null)
   const [ready, setReady] = useState(false)
 
@@ -80,11 +82,16 @@ export function useFirstRun({ start = false }: { start?: boolean } = {}) {
     }
   }, [])
 
-  // The Feed offers it once, to someone signed out who has never seen it.
+  // The Feed offers it once, to someone signed out who has never seen it. Someone
+  // sent on from the old address may be a member, so the note about the move
+  // (lib/moved.ts) goes first, and the tour waits until it has been closed.
+  const held = start && (moved.pending || moved.open)
+  const [offered, setOffered] = useState(false)
   useEffect(() => {
-    if (!start || !ready || loading || stored) return
+    if (!start || !ready || loading || stored || held) return
     write({ state: user ? 'done' : 'on', guide: 'alex' })
-  }, [start, ready, loading, stored, user])
+    setOffered(true)
+  }, [start, ready, loading, stored, held, user])
 
   const state = stored?.state ?? null
   const guide: Guide = stored?.guide ?? 'alex'
@@ -95,7 +102,11 @@ export function useFirstRun({ start = false }: { start?: boolean } = {}) {
   // back the location prompt and the Wrapped popup, so the guide is the only
   // welcome.
   const engaged = ready && (state === 'on' || state === 'posted')
-  const pending = !ready || loading
+  // It also covers the moment before the effect above starts the tour, or the
+  // location prompt could slip in ahead of it. `offered` ends that where storage
+  // is blocked and `stored` never fills in.
+  const starting = start && !user && !stored && !offered
+  const pending = !ready || loading || held || starting
 
   const finish = useCallback(() => write({ state: 'done', guide: read()?.guide ?? 'alex' }), [])
   const markPosted = useCallback(() => {

@@ -27,7 +27,13 @@ export const QR_CODE_NAMES: Record<QrSource, string> = {
 
 // Only the real site is counted. Local dev and preview deployments talk to
 // the production database, and their traffic would pad the numbers.
-const COUNTED_HOSTS = ['www.gigl.space', 'gigl.space', 'gigl-review.vercel.app']
+//
+// gigl.show is where Gigl is moving. The older addresses stay for good: printed
+// codes and texts already sent still open them.
+const COUNTED_HOSTS = [
+  'gigl.show', 'www.gigl.show',
+  'www.gigl.space', 'gigl.space', 'gigl-review.vercel.app',
+]
 export function isCountedHost(host: string | null): boolean {
   return !!host && COUNTED_HOSTS.includes(host)
 }
