@@ -368,7 +368,8 @@ export async function ogCard(content: OgCardContent, options: { theme?: Theme } 
                   ))}
                 </div>
                 <div style={{ display: 'block', flex: 1, minWidth: 0, fontSize: 28, color: c.inkMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {content.people.slice(0, 3).map(person => person.name).join(', ')}{content.people.length > 3 ? ` +${content.people.length - 3}` : ''}
+                  {/* One string: a second piece, even an empty one, and next/og fails the whole card. */}
+                  {content.people.slice(0, 3).map(person => person.name).join(', ') + (content.people.length > 3 ? ` +${content.people.length - 3}` : '')}
                 </div>
               </div>
             )}
