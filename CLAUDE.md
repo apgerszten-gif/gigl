@@ -59,6 +59,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 - `/find-friends` uses the Contact Picker (Chrome on Android only). Contacts are other people's data: numbers are hashed on the phone, only hashes are sent to `/api/friends/match`, and nothing is stored. Keep it that way.
 - **Find friends matches contacts against the auth users' confirmed numbers** (through `admin_users()`), since phone sign-up stores a number nowhere else. Auth keeps it without the `+`; the phone hashes E.164, with it. The route drops blocks both ways, accounts with no profile and anyone with `discoverable_by_phone` false, and takes 10 checks per person per 10 minutes. There is no in-app switch for that flag: the privacy page offers opting out by email, so set `profiles.discoverable_by_phone = false` by hand (the column is in the "Find friends" SQL block, run by hand). Don't copy phone numbers onto `profiles`.
 - **Name the columns when reading `profiles`; never `select('*')` for someone else's row.** Its read policy is row-level.
+- **A profile read that failed is not a new account.** Show a retry, never the username step, or a returning user gets renamed.
 
 ## Admin
 
@@ -86,7 +87,7 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 - A STOP reply reaches the sender's phone, not Gigl: they tap "Don't text again". There is no in-app switch for the person.
 - `/t/<code>` answers with a page, not a redirect, or the text loses its preview card.
 - QR forwards stay temporary (307), and the old host stays in `COUNTED_HOSTS` (`lib/visitor.ts`).
-- **`/nimino` was the QR landing page for one show (Dec 18 2026).** Its override in `lib/qrScan.ts` and its review texts are over (codes now go to `/feed`), but the page is still reachable. It asks for two star ratings, then sign-up, and saves the show for a text that won't be sent. Its draft can overwrite an existing log. Your own stars-only log of that show still gets a "Finish rating" prompt on the Feed (`FinishNiminoPrompt`).
+- **`/nimino` was the QR landing page for one show (Dec 18 2026).** Its override in `lib/qrScan.ts` and its review texts are over (codes now go to `/feed`), but the page is still reachable. It asks for two star ratings, then sign-up, and saves the show for a text that won't be sent. Rating there again replaces your log's two star ratings and keeps its words and photos. Your own stars-only log of that show still gets a "Finish rating" prompt on the Feed (`FinishNiminoPrompt`).
 
 ## Logging a show
 
@@ -95,7 +96,8 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 ### Saving
 
 - **A rating is written to localStorage before any network call** (`lib/pendingLogs.ts`), so a dropped connection can't lose it. It syncs by upsert on user and show.
-- **A sync writes every field in the payload, nulls included.** The photo finder, the Wrapped sheet and a signed-out draft moved into the queue send no media or highlight tags (and mostly no stage or day), which wipes those on an existing log. A draft's review replaces the old one too.
+- **A save that never saw the stored log leaves blank fields out.** The upsert only changes the columns sent, so `unseenLogWrite()` (`lib/pendingLogs.ts`) omits an empty review, tags, photos, stage or day for the photo finder, the quick log sheet and drafts from before sign-up, and the log screen does the same until it has loaded that account's log. Photos and tagged people in such a save join the stored ones (`addsPhotos`, `addsPeople` on the queue entry, which stick when a later save is merged over it). Sending `null` removes, and only a screen that showed the stored value may do that; a queued save from one stands in when the log can't be loaded.
+- **What's typed on the log screen is kept** (`lib/formDraft.ts`: ratings and notes, 7 days) until it's saved or discarded. Photos and "Went with" picks aren't kept.
 - **Tags of who you went with go through that queue, not straight to `show_tags`.** A new log has no id until the flush, so tagged ids sit beside the payload (`taggedUserIds`), never inside it: the payload is written to `logged_shows` as it stands.
 - `taggedUserIds` undefined means "leave this log's tags alone", which is what a save does if an existing log's tags never finished loading.
 - A tag made by writing `@username` in the review lasts only as long as the @ does (`lib/tags.ts`). A "with" line naming two or more opens "Who went" (`WentSheet`).
@@ -116,7 +118,7 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 - Any new box that crops a photo must apply `framingStyle(readFraming(url))`. Full screen (`MediaViewer`) shows the whole picture. Link preview cards don't apply it.
 - Feed cards pass `framed` to `MediaGrid` for a fixed shape, 2:1 alone and 8:5 in a row, which is the shape the framer shows. Change `MediaGrid` and `cardAspect` in both `app/log-show/page.tsx` and `app/profile/page.tsx` together. Other screens crop at a fixed height.
 - Code that reads a media URL's extension or storage path must strip the query first.
-- The editor on You shows only the first item. **Replacing or removing it there replaces the whole `media_urls` list,** other items included. When only its framing changes, it re-reads the log and changes that one URL, so it can't drop items added since.
+- The editor on You (Ranked list) shows only the first item. Replacing, removing or reframing it changes that one URL: it re-reads the log first, so it can't drop the others, and leaves the photos alone if the read fails.
 
 ### Where a show was
 
@@ -170,7 +172,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 - Only the default sort is cached (`gigl_feed_cache`) for the next visit.
 - **Location** is one answer in localStorage (`lib/useNearby.ts`) shared by the pages that use it. The Feed prompts on arrival, except while the first-run tour can run. `passive: true` never prompts (Log screen, artist pages).
 - Round coordinates to 2 decimals in any URL, and don't store them on the server (the phone keeps its last fix in localStorage).
-- **Pull to refresh** (`components/PullToRefresh.tsx`) fires `gigl:refresh`. A screen that pushes a promise onto `detail.waits` reloads itself (the Feed does); otherwise the page reloads.
+- **Pull to refresh** (`components/PullToRefresh.tsx`) fires `gigl:refresh`. A screen that pushes a promise onto `detail.waits` reloads itself (the Feed does); otherwise the page reloads. A screen with a form marks its root `data-no-pull-refresh`, so a pull can't reload it away.
 
 ## Search, artist and venue pages, setlists
 

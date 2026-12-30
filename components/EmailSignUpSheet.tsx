@@ -119,13 +119,18 @@ export function EmailSignUpSheet({
       return
     }
 
-    const { data: profile } = await supabase
+    const { data: profile, error: readError } = await supabase
       .from('profiles')
       .select('username_set')
       .eq('id', data.user.id)
       .maybeSingle()
     setLoading(false)
 
+    // A read that failed isn't a new account: don't ask it for a username.
+    if (readError) {
+      setError("Your account didn't load. Try again.")
+      return
+    }
     if (!profile || profile.username_set === false) {
       setUserId(data.user.id)
       setStep('username')

@@ -299,11 +299,11 @@ export function PhotoFinder() {
     return null
   }
 
-  function saveLog(draft: GuestDraft) {
+  function saveLog(draft: GuestDraft, removedReview: boolean) {
     setLogs(prev => ({ ...prev, [draft.artist_id]: draft }))
     setLogging(null)
     if (!user) { stashLog(draft); return }
-    queueLog(user.id, draft)
+    queueLog(user.id, draft, removedReview)
     void flushPendingLogs()
   }
 
@@ -351,7 +351,7 @@ export function PhotoFinder() {
     const total = grouped.located + grouped.dateOnly + grouped.bare
 
     return (
-      <div className="min-h-screen bg-paper text-ink pb-32">
+      <div className="min-h-screen bg-paper text-ink pb-32" data-no-pull-refresh>
         <BackHeader title="Find shows in your photos" onBack={() => setStage('pick')} />
         <main className="px-5 pt-4 space-y-4">
           <div>

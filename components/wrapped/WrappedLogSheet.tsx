@@ -22,7 +22,8 @@ export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onDel
   signedIn: boolean
   // A log already written in this flow, to edit.
   existing: GuestDraft | null
-  onSave:   (draft: GuestDraft) => void
+  // `removedReview`: the sheet opened with notes and they were cleared.
+  onSave:   (draft: GuestDraft, removedReview: boolean) => void
   // Delete the log being edited: resolves to an error to show, or null once
   // it's gone. Only offered when there's a log to delete.
   onDelete?: () => Promise<string | null>
@@ -31,6 +32,8 @@ export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onDel
   const [performance, setPerformance] = useState(existing?.performance_rating ?? 0)
   const [venue, setVenue]             = useState(existing?.venue_rating ?? 0)
   const [notes, setNotes]             = useState(existing?.review ?? '')
+  // What the sheet opened with: a log that loads after it isn't on screen.
+  const [shownReview]                 = useState(existing?.review)
   const canSave = performance > 0 && venue > 0
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -58,7 +61,7 @@ export function WrappedLogSheet({ show, photo, signedIn, existing, onSave, onDel
       venue_rating:       venue,
       review:             notes.trim() || null,
       tags:               null,
-    })
+    }, !!shownReview && !notes.trim())
   }
 
   return (

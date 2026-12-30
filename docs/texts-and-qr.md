@@ -103,7 +103,7 @@ The visitor gives Performance and Venue stars, both required, then goes to `/aut
 
 On the Feed, your own nimino log that is still only the two stars carries a "Finish rating nimino" prompt (`components/FinishNiminoPrompt.tsx`).
 
-**It can overwrite a log.** The draft is upserted on user and show, with no review or media. Someone who already logged the show and then rates it here, signed in or after signing in, loses that review and those photos or videos.
+**It replaces the stars on an existing log.** The draft is upserted on user and show with no review or media, and blank fields are left out, so someone who already logged the show keeps their words and photos.
 
 **Show night:** when the visitor's own date is Dec 18 2026, the consent line under each button is replaced by a "Click here if the show is still going on..." link offering a reminder text tomorrow. It saves the show with no rating and goes to sign-up.
 

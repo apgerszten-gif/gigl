@@ -10,7 +10,7 @@ import { EmailSignUpSheet } from '@/components/EmailSignUpSheet'
 import { useSignupMethod } from '@/lib/signupMethod'
 import { ErrorNote, Field, Label, btnPrimary, fieldInput } from '@/components/ui'
 
-type Step = 'phone' | 'email' | 'username'
+type Step = 'phone' | 'email' | 'username' | 'retry'
 
 type SheetProps = {
   // Rendered with the accent full stop, so pass it without one.
@@ -76,12 +76,19 @@ function PhoneSignUpSheet({
   // An account with a username but no name yet adds its name on the same
   // step, with its username filled in.
   async function finishSignIn(id: string) {
-    const { data: profile } = await supabase
+    const { data: profile, error: readError } = await supabase
       .from('profiles')
       .select('username, username_set, display_name')
       .eq('id', id)
       .maybeSingle()
 
+    // A read that failed says nothing about the account. Taking it for a new
+    // one would ask for a username and rename them.
+    if (readError) {
+      setUserId(id)
+      switchStep('retry')
+      return
+    }
     if (!profile || profile.username_set === false || !profile.display_name?.trim()) {
       if (profile?.username_set && profile.username) setUsername(profile.username)
       setUserId(id)
@@ -130,6 +137,13 @@ function PhoneSignUpSheet({
     onSignedIn(userId)
   }
 
+  async function retry() {
+    if (!userId) return
+    setLoading(true)
+    await finishSignIn(userId)
+    setLoading(false)
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (loading) return
@@ -171,6 +185,13 @@ function PhoneSignUpSheet({
             <PhoneCodeForm onVerified={finishSignIn} />
             <button type="button" onClick={() => switchStep('email')} className="mt-3 self-center text-[12px] text-ink-muted">
               Made your account with email? <span className="font-semibold text-accent">Sign in with email</span>
+            </button>
+          </div>
+        ) : step === 'retry' ? (
+          <div className="mt-4 flex flex-col gap-2.5">
+            <ErrorNote>You&apos;re signed in, but your account didn&apos;t load.</ErrorNote>
+            <button type="button" onClick={retry} disabled={loading} className={`${btnPrimary} w-full py-4 text-xs ${loading ? 'opacity-70' : ''}`}>
+              {loading ? 'Please wait…' : 'Try again'}
             </button>
           </div>
         ) : (

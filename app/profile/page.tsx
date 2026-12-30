@@ -9,6 +9,7 @@ import { showScore } from '@/lib/rating'
 import { CENTRED, framingStyle, readFraming, resolveMediaUrls, withFraming, type Framing } from '@/lib/media'
 import { PhotoFramer } from '@/components/PhotoFramer'
 import { waitForPendingFlush } from '@/lib/pendingLogs'
+import { clearFormDraft } from '@/lib/formDraft'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
@@ -295,14 +296,14 @@ export default function ProfilePage() {
     setConfirmDeleteId(null)
   }
 
-  // The shape the photo takes on its Feed card (MediaGrid): a new file
-  // replaces everything, so it stands alone.
-  const cardAspect = (show: Show) => (!editPhotoFile && resolveMediaUrls(show).length > 1 ? 8 / 5 : 2 / 1)
+  // The shape the photo takes on its Feed card (MediaGrid).
+  const cardAspect = (show: Show) => (resolveMediaUrls(show).length > 1 ? 8 / 5 : 2 / 1)
 
   async function saveEdit(showId: string, artistId: string) {
     const editor = editorOpened.current
     setSavingIds(ids => new Set(ids).add(showId))
     const review = editReview.trim() || null
+    const reworded = review !== (shows.find(s => s.id === showId)?.review ?? null)
     const tags   = editTags.length > 0 ? editTags : null
     let photoUrl: string | null | undefined = undefined
     let wordsSaved = false
@@ -330,11 +331,24 @@ export default function ProfilePage() {
     // Not written again once saved, so a late finish can't undo a newer edit.
     const update: Record<string, unknown> = wordsSaved ? {} : { review, tags }
     if (photoUrl !== undefined) {
-      // This editor only exposes a single photo/video slot, so replacing it
-      // here replaces the whole media_urls array too — attaching more than
-      // one item happens on the full log screen instead.
-      update.photo_url  = photoUrl
-      update.media_urls = photoUrl ? [photoUrl] : null
+      // This editor shows the log's first photo or video, so replacing or
+      // removing acts on that one alone. The log is read as it is now, so
+      // nothing else on it is dropped.
+      await waitForPendingFlush()
+      const { data: row } = await supabase.from('logged_shows').select('photo_url, media_urls').eq('id', showId).maybeSingle()
+      const stored = row ? resolveMediaUrls(row) : []
+      const shown = editOpened && withFraming(editOpened, CENTRED)
+      const others = stored.filter(url => withFraming(url, CENTRED) !== shown)
+      if (!row) {
+        alert("Your words are saved, but the photo wasn't changed. Check your connection and try again.")
+      } else if (shown && others.length === stored.length) {
+        // The one shown here has gone since this list was loaded.
+        alert("Your words are saved, but the photo wasn't changed: it isn't the one on the log now. Reload and try again.")
+      } else {
+        const media = photoUrl ? [photoUrl, ...others] : others
+        update.photo_url  = media[0] ?? null
+        update.media_urls = media.length > 0 ? media : null
+      }
     } else if (!editPhotoFile && editOpened && !isVideoUrl(editOpened)
       && withFraming(editOpened, editFraming) !== withFraming(editOpened, readFraming(editOpened))) {
       // Only the framing changed. This editor shows the first item alone, so
@@ -355,6 +369,8 @@ export default function ProfilePage() {
       ? await supabase.from('logged_shows').update(update).eq('id', showId)
       : { error: null }
     if (!error) {
+      // Notes typed on the log screen and never saved are older than these.
+      if (user && reworded) clearFormDraft(user.id, artistId)
       setShows(prev => prev.map(s =>
         s.id === showId
           ? { ...s, ...(update as Partial<Show>), ...(wordsSaved ? {} : { review, tags }) }
@@ -545,7 +561,7 @@ export default function ProfilePage() {
           {avatarError && <ErrorNote>{avatarError}</ErrorNote>}
 
           {editingName && (
-            <form onSubmit={e => { e.preventDefault(); void saveName() }} className="space-y-2">
+            <form onSubmit={e => { e.preventDefault(); void saveName() }} className="space-y-2" data-no-pull-refresh>
               <label className={`${inputBox} block px-4 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
                 <span className="block mb-1 font-mono text-[11.5px] font-bold uppercase text-ink-muted">Full name</span>
                 <input value={nameDraft} onChange={e => setNameDraft(e.target.value)} maxLength={60} autoComplete="name" className={fieldInput} />
@@ -680,7 +696,7 @@ export default function ProfilePage() {
                     </div>
 
                     {isEditing ? (
-                      <div className="px-3 pb-3 space-y-2.5">
+                      <div className="px-3 pb-3 space-y-2.5" data-no-pull-refresh>
                         <input ref={fileInputRef} type="file" accept="image/*,video/*" className="hidden"
                           onChange={async e => {
                             const file = e.target.files?.[0]
@@ -689,6 +705,10 @@ export default function ProfilePage() {
                               const dur = await getVideoDuration(file)
                               if (dur > 30) { alert('Video must be 30 seconds or less.'); e.target.value = ''; return }
                             }
+                            // A log holds 1 video and 2 photos; the others on it stay.
+                            const others = resolveMediaUrls(show).slice(1)
+                            if (isVideoFile(file) && others.some(isVideoUrl)) { alert('This log already has a video.'); e.target.value = ''; return }
+                            if (!isVideoFile(file) && others.filter(url => !isVideoUrl(url)).length >= 2) { alert('This log already has 2 photos.'); e.target.value = ''; return }
                             // Supabase Storage's 50 MB upload limit (see log-show).
                             if (file.size > 50 * 1024 * 1024) { alert('That file is too large to upload. Try a shorter clip, or film in 1080p rather than 4K.'); e.target.value = ''; return }
                             setEditPhotoFile(file)
@@ -743,7 +763,10 @@ export default function ProfilePage() {
                           />
                         )}
                         <p className="text-[11px] leading-snug text-ink-faint">
-                          One photo or video per edit. Videos can be 30 seconds at most.
+                          {resolveMediaUrls(show).length > 1
+                            ? `${resolveMediaUrls(show).length === 2 ? 'The other one stays' : `The other ${resolveMediaUrls(show).length - 1} stay`} on this log.`
+                            : 'One photo or video per edit.'}
+                          {' '}Videos can be 30 seconds at most.
                         </p>
                         <textarea
                           value={editReview}

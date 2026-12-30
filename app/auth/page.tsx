@@ -124,7 +124,7 @@ function PhoneAuthPage() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col">
+    <div className="min-h-screen bg-paper text-ink px-5 pb-8 flex flex-col" data-no-pull-refresh>
       {step === 'email' ? (
         // The email form is longer than the phone one, so it gets a back
         // button and the small logo in place of the big one and the collage.
