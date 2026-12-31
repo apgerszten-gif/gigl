@@ -20,6 +20,7 @@ import {
 } from '@/components/ui'
 import { markInvocation, timeQuery, timeMark } from '@/lib/queryTiming'
 import { artistHref, venueHref } from '@/lib/showLinks'
+import { headlinersOf, isOpenerId, nightId } from '@/lib/openers'
 
 // Read fresh on every visit: Next 14 would otherwise keep the first answer
 // to every Supabase read here forever (see app/rankings/page.tsx).
@@ -41,6 +42,25 @@ function dayLabel(d: string) {
   if (d === 'friday')   return 'Fri Apr 17'
   if (d === 'saturday') return 'Sat Apr 18'
   return 'Sun Apr 19'
+}
+
+// The rest of the night: on an opener's page the headliner, and on the
+// headliner's any openers people have logged, each to its own page.
+async function otherActs(showId: string): Promise<{ name: string; href: string }[]> {
+  if (isOpenerId(showId)) {
+    const night = nightId(showId)
+    const [headliners, { count }] = await Promise.all([
+      headlinersOf(supabase, [showId]),
+      supabase.from('logged_shows').select('id', { count: 'exact', head: true }).eq('artist_id', night),
+    ])
+    const name = headliners[night]
+    return name ? [{ name, href: count ? `/artist/${encodeURIComponent(night)}` : artistHref(name) }] : []
+  }
+  const { data } = await supabase
+    .from('logged_shows').select('artist_id, artist_name')
+    .like('artist_id', `${showId.replace(/[\\%_]/g, ch => `\\${ch}`)}.opener-%`).limit(200)
+  const byId = new Map((data ?? []).map(log => [log.artist_id as string, log.artist_name as string]))
+  return Array.from(byId, ([id, name]) => ({ name, href: `/artist/${encodeURIComponent(id)}` }))
 }
 
 export default async function ArtistPage({ params }: { params: { artistId: string } }) {
@@ -73,11 +93,14 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
   const showDate   = logs[0]?.show_date ?? null
   // The catalogue row, when it has this show, is what knows the venue's city:
   // a log keeps only the venue's name, and nine cities have a Fillmore.
-  const [artistImage, { data: listing }] = await Promise.all([
+  // An opener's is the night's, under the headliner (lib/openers.ts).
+  const night = nightId(params.artistId)
+  const [artistImage, { data: listing }, others] = await Promise.all([
     getArtistImages(supabase, [artistName]),
     venueName && !stage
-      ? supabase.from('shows').select('venue, city, state').eq('id', params.artistId).maybeSingle()
+      ? supabase.from('shows').select('venue, city, state').eq('id', night).maybeSingle()
       : Promise.resolve({ data: null }),
+    otherActs(params.artistId),
   ])
 
   // A show that hasn't happened yet (tonight's, logged early) can still be
@@ -85,7 +108,7 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
   // exists (lib/shows/ticketColumn.ts), since naming it before then fails.
   const aheadOfToday = !!showDate && showDate >= new Date().toISOString().slice(0, 10)
   const ticketUrl: string | null = aheadOfToday && await hasTicketColumn()
-    ? (await supabase.from('shows').select('ticket_url').eq('id', params.artistId).maybeSingle()).data?.ticket_url ?? null
+    ? (await supabase.from('shows').select('ticket_url').eq('id', night).maybeSingle()).data?.ticket_url ?? null
     : null
 
   const rated = logs
@@ -156,7 +179,15 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
             {place && (placeHref
               ? <Link href={placeHref} className="block hover:text-accent"><Place>{place}</Place></Link>
               : <Place>{place}</Place>)}
-            <TicketPill showId={params.artistId} artist={artistName} url={ticketUrl} className="!mt-0" />
+            {others.length > 0 && (
+              <p className="text-[12px] leading-snug text-ink-faint">
+                with{' '}
+                {others.map((act, i) => (
+                  <span key={act.href}>{i > 0 && ', '}<Link href={act.href} className="hover:text-accent">{act.name}</Link></span>
+                ))}
+              </p>
+            )}
+            <TicketPill showId={night} artist={artistName} url={ticketUrl} className="!mt-0" />
             {rated.length > 0 && <Stars score={avgScore} size={20} />}
           </div>
         </div>

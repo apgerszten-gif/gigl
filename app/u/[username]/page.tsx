@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
+import { countNights } from '@/lib/openers'
 import { notFound } from 'next/navigation'
 import { showScore } from '@/lib/rating'
 import { getArtistImages } from '@/lib/artistImages'
@@ -119,7 +120,7 @@ export default async function PublicProfile({ params }: { params: { username: st
 
           <div className="flex border-t border-ink/10 pt-3">
             <div className="flex-1 flex">
-              <Stat value={showsError ? '—' : shows.length} label="Gigs" />
+              <Stat value={showsError ? '—' : countNights(shows)} label="Gigs" />
               <div className="flex-1 flex border-l border-ink/10">
                 <Stat
                   value={ratedShows.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>}

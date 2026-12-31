@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, ChevronRight, Share2 } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
+import { isOpenerId } from '@/lib/openers'
 import { venuePhoto, venuePhotoCredit } from '@/lib/venuePhotos'
 import { eventPrompt, inLineupOrder } from '@/lib/eventPrompts'
 import { EventMark, EventRating } from '@/components/EventRating'
@@ -122,13 +123,15 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const describe = (show: ListedShow): RowText => {
     const support = show.support && show.support.length > 0 ? show.support : null
     if (kind === 'venue') {
-      return { title: show.artist, place: '', note: support ? `with ${support.join(', ')}` : null }
+      return { title: show.artist, place: '', note: show.headliner ? `with ${show.headliner}` : support ? `with ${support.join(', ')}` : null }
     }
-    const supporting = nameKey(show.artist) !== nameKey(name)
+    // A night they opened: their own show once it's happened, the
+    // headliner's to save before that.
+    const headliner = show.headliner ?? (nameKey(show.artist) !== nameKey(name) ? show.artist : null)
     return {
       title: show.venue,
       place: [show.city, show.state].filter(Boolean).join(', '),
-      note:  supporting ? `Supporting ${show.artist}` : support ? `with ${support.join(', ')}` : null,
+      note:  headliner ? `Supporting ${headliner}` : support ? `with ${support.join(', ')}` : null,
     }
   }
 
@@ -169,7 +172,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
         // each act's set separately, so the openers of a show the catalogue
         // has under its headliner would otherwise turn up again here.
         // One act's set that someone logged at a venue isn't the whole night.
-        const listedNights = new Set(past.filter(s => kind === 'artist' || !s.id.startsWith('setlistfm-')).map(s => s.isoDate))
+        const listedNights = new Set(past.filter(s => kind === 'artist' || !(s.id.startsWith('setlistfm-') || isOpenerId(s.id))).map(s => s.isoDate))
         // The artist search can bring back a second act with a similar name,
         // and the venue search other cities' rooms of the same name.
         const fits = (s: ListedShow) => kind === 'artist'
@@ -197,7 +200,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   // (RankingDetailSheet); each one taps through to that show's page.
   const [ratingsOpen, setRatingsOpen] = useState(false)
   const closeRatings = useCallback(() => setRatingsOpen(false), [])
-  const ratedShowIds = useMemo(() => Object.keys(ratings).filter(id => !ratings[id].headliners), [ratings])
+  const ratedShowIds = useMemo(() => Object.keys(ratings), [ratings])
 
   // One list, newest first. A stable sort, so the catalogue's copy stays
   // ahead of anything stamped the same day. Earlier shows that have loaded

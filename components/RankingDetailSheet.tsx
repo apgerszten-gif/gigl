@@ -6,6 +6,7 @@ import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { formatShowDate } from '@/lib/dates'
 import { isRated } from '@/lib/rating'
+import { oneLogPerNight } from '@/lib/openers'
 import { useArtistImages } from '@/lib/useArtistImages'
 import type { RankMetric } from '@/lib/rankings'
 import { ContentMenu } from '@/components/ContentMenu'
@@ -108,7 +109,9 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
         found.push(...((data ?? []) as Log[]))
       }
       const only = onlyUsers ? new Set(onlyUsers) : null
-      const rated = found.filter(isRated).filter(log => !only || only.has(log.user_id))
+      const all = found.filter(isRated).filter(log => !only || only.has(log.user_id))
+      // A room is rated once a night, however many acts someone logged.
+      const rated = metric === 'venue' ? oneLogPerNight(all) : all
 
       const userIds = Array.from(new Set(rated.map(l => l.user_id)))
       const map: Record<string, Person> = {}
@@ -123,7 +126,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
     }
     load()
     return () => { cancelled = true }
-  }, [showIds, mode, onlyUsers, attempt])
+  }, [showIds, mode, metric, onlyUsers, attempt])
 
   // One row per show, ranked on the stars Rankings is set to.
   const shows: RatedShow[] = []

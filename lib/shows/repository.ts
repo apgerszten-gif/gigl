@@ -11,6 +11,7 @@ import { supabaseAdmin } from '../supabaseAdmin'
 import { SEND_ONCE_HEADER } from '../supabaseFetch'
 import { formatShowDate, retainStartIso, upcomingEndIso, windowEndIso, windowStartIso } from '../dates'
 import { nameKey } from '../nameKey'
+import { nightId } from '../openers'
 import { CITY_NICKNAMES, STATE_NAMES, gapPattern, holdsPhrase, nameTermsMatch, nicknameOf, parseTerms } from './searchTerms'
 import { boundingBox, distanceInMiles, type Coords, type NamedPlace } from '../geo'
 import { SYNC_CITIES } from './cities'
@@ -282,8 +283,12 @@ export async function searchStoredShows(keyword: string, options: SearchOptions 
   const typedTerms = parseTerms(trimmed)
   const merged = new Map<string, ShowRow>()
   for (const row of [...(found.data ?? []).filter(row => nameTermsMatch(row, typedTerms)), ...(supportFound?.error ? [] : supportFound?.data ?? [])]) merged.set(row.id, row)
+  // An act typed out in full comes first: "beach house" also finds every room
+  // with House in its name in a town with Beach in its, all of them newer.
+  const typed = nameKey(trimmed)
+  const named = (row: ShowRow) => Number([row.artist, ...(row.support ?? [])].some(act => nameKey(act) === typed))
   const ordered = Array.from(merged.values())
-    .sort((a, b) => (b.show_date ?? '').localeCompare(a.show_date ?? '') || a.id.localeCompare(b.id))
+    .sort((a, b) => named(b) - named(a) || (b.show_date ?? '').localeCompare(a.show_date ?? '') || a.id.localeCompare(b.id))
 
   const rows = ordered.map(row => toShow(row, nearby?.centre))
   if (!nearby) return rows.slice(0, limit)
@@ -1165,6 +1170,11 @@ export async function prunePastShows(): Promise<number> {
     if (error) throw new Error(`shows prune could not check logs: ${error.message}`)
     for (const row of data ?? []) logged.add(row.artist_id as string)
   }
+  // A night someone logged only the opener of is kept too.
+  const { data: openers, error: openersError } = await admin
+    .from('logged_shows').select('artist_id').like('artist_id', '%.opener-%').lt('show_date', retainStartIso()).limit(1000)
+  if (openersError) throw new Error(`shows prune could not check logs: ${openersError.message}`)
+  for (const row of openers ?? []) logged.add(nightId(row.artist_id as string))
 
   const doomed = candidates.filter(id => !logged.has(id))
   let removed = 0

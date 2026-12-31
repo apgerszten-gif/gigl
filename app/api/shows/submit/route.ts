@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUserId } from '@/lib/apiAuth'
 import { nameKey } from '@/lib/nameKey'
+import { asOpener } from '@/lib/openers'
 import { windowEndIso } from '@/lib/dates'
 import { findCities, insertUserShow, showsOnDate, suggestValues, venueCoords, type SuggestField } from '@/lib/shows/repository'
 
@@ -129,10 +130,15 @@ export async function POST(req: NextRequest) {
     // Compared within the state when it is known (two acts of one name on one
     // night in different states are two shows, and the whole country's night
     // can overrun the read cap), and against the support acts as well as the
-    // headliner: the person who saw the opener types the opener.
+    // headliner: the person who saw the opener types the opener, and gets
+    // the opener's own show back to log (lib/openers.ts).
     const sameDay = await showsOnDate(date, null, place.state || undefined)
     const key = nameKey(canonical)
-    const existing = sameDay.find(show => nameKey(show.artist) === key || (show.support ?? []).some(act => nameKey(act) === key))
+    const existing = sameDay.find(show => nameKey(show.artist) === key)
+      ?? sameDay.flatMap(show => {
+        const act = (show.support ?? []).find(name => nameKey(name) === key)
+        return act ? [asOpener(show, act)] : []
+      })[0]
     if (existing) {
       return NextResponse.json(
         { error: 'That show is already listed.', show: existing },

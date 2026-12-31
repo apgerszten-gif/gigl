@@ -91,7 +91,7 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 
 ## Logging a show
 
-`/log` picks the show, `/log-start` hands it on, `/log-show` is the form. `/select-festival` redirects to `/log`; keep that for old links. `lib/useStartLogging.ts` starts a log from any list, and `returnTo` is followed only to the paths `/log-show` lists.
+`/log` picks the show, `/log-start` hands it on, `/log-show` is the form. `/select-festival` redirects to `/log`; keep that for old links. `lib/useStartLogging.ts` starts a log from any list; "+ Log this show" on a Feed card links straight to `/log-show` instead (`logThisShowHref` in `lib/editLog.ts`), so festival sets work too, with `with=<handle>` to offer the poster under "Went with" (never tagged unasked). A card says "Logged" when you have a log of that show id, or of the same act on the same date under another id. `returnTo` is followed only to the paths `/log-show` lists.
 
 ### Saving
 
@@ -167,6 +167,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 ## Feed
 
+- **The tab reads "Discovery"** (Dec 2026); the address, the code and these notes keep `feed`. In the app, say Discovery for the place and "the feed" only for the stream of reviews on it.
 - **Six sorts** behind the Sort button (`components/FeedSort.tsx`, `readLogs()` in `app/feed/page.tsx`). Each reads its own logs (up to 200; 100 for tagged), except "Closest to me", which re-orders the newest 200 in the browser; a log with no place goes last.
 - "Highest/Lowest rated" order by `show_score`, a SQL function PostgREST can sort on. It is a function, not a column, because `retire_email_accounts()` copies rows with `select l.*` and would break on a new column. Without it the sort falls back to Performance then Venue, which is close, not exact.
 - "Shows I'm tagged in" reads `show_tags` for your id, then those logs. There is no Near me filter on the Feed.
@@ -175,12 +176,21 @@ It finds shows from where and when someone's photos were taken (`components/phot
 - Round coordinates to 2 decimals in any URL, and don't store them on the server (the phone keeps its last fix in localStorage).
 - **Pull to refresh** (`components/PullToRefresh.tsx`) fires `gigl:refresh`. A screen that pushes a promise onto `detail.waits` reloads itself (the Feed does); otherwise the page reloads. A screen with a form marks its root `data-no-pull-refresh`, so a pull can't reload it away.
 
+## Openers
+
+- **An opener has a log of their own** (`lib/openers.ts`). The catalogue keeps one row per night, under the headliner, so an opener's `artist_id` is that row's id plus `.opener-<slug>`. There is no `shows` row for it: anything that looks a show up by a log's id must use `nightId()`, and only that file builds or splits these ids.
+- The marker is not arbitrary: storage paths refuse `~`, `/artist/<id>` loses `:`, `..` breaks file cleanup, and `-` and `_` are already in ids.
+- An opener's log copies the venue stars from the person's log of another act that night (shown as "From your Strokes log"), so every score still has both ratings. Changing them on the headliner's log updates the openers'. A room must therefore be averaged through `oneLogPerNight()`.
+- **A night counts once**: Gigs, the Timeline's yearly count and Reviewers use `nightId()`. Festival sets have ids of their own and count one each. The Battle Mode trigger still counts logs.
+- Ways in: "Who else did you see?" on the "Logged." sheet, searching the opener's name, "+ Log" on their own page, and Add a show, which hands back the opener when the listing has them as support. Saves, invites and texts stay on the headliner's id.
+- A setlist.fm set by an act the catalogue has as support is swapped for the opener's id in `/api/shows/past`, or the same set would have two pages.
+
 ## Search, artist and venue pages, setlists
 
 - **Two artist routes, on purpose.** `/artist/<id>` is one show's page of reviews (the id is the show's, from `logged_shows.artist_id`). `/artists?name=…` is every show Gigl has for an artist, and `/venues?name=…&city=…&state=…` the same for a venue (`lib/shows/history.ts`).
 - The Feed's search (`/api/search`, `components/FeedSearch.tsx`) opens both and lists shows to log or save, so the Log button isn't the only way in. Rated shows come first, read from `logged_shows`, so setlist.fm logs and festival sets count. Each opens `/artist/<id>`, with "See the setlist" and "Log it" side by side above the reviews.
 - Names match exactly, ignoring case, so a respelled artist is a different page. Venue pages put tonight's and last night's shows first.
-- An artist is judged on Performance stars and a venue on Venue stars: that's the average under an artist's name and the list behind each page's Ratings count. A show's own score (its page and its rows) averages the two. A night an artist opened is rated as the headliner's set, so it isn't counted on the opener's page.
+- An artist is judged on Performance stars and a venue on Venue stars: that's the average under an artist's name and the list behind each page's Ratings count. A show's own score (its page and its rows) averages the two. A headliner's ratings are never counted on an opener's page; the opener's own logs are.
 - These pages ask setlist.fm straight away only with fewer than five past shows; otherwise it waits for a tap, because each visit can spend several requests of the daily quota.
 - A logged show's setlist is fetched only on "See the setlist" (`components/SetlistPanel.tsx`), never on page view, or every artist page would spend quota.
 

@@ -8,9 +8,6 @@ export interface ShowRating {
   score:       number
   performance: number
   count:       number
-  // Set on an artist's page for a night they opened: the logs rate the
-  // headliner's set, so they stay on the row and out of the artist's totals.
-  headliners?: boolean
 }
 
 export interface RatedLog {
@@ -44,7 +41,6 @@ export function overallRating(ratings: Record<string, ShowRating>): ShowRating |
   let performance = 0
   let count = 0
   for (const rating of Object.values(ratings)) {
-    if (rating.headliners) continue
     total += rating.score * rating.count
     performance += rating.performance * rating.count
     count += rating.count

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { nameKey } from '@/lib/nameKey'
+import { asOpener, searchedAct } from '@/lib/openers'
 import { artistPhotos } from '@/lib/shows/artistImageSync'
 import { searchPastShows } from '@/lib/setlistfm'
 import { searchStoredShows } from '@/lib/shows/repository'
@@ -22,6 +23,9 @@ import { readNearby } from '@/lib/shows/nearby'
 //
 // A show both sources know about is left to the catalogue's copy, which has
 // Ticketmaster's photo and the id anyone who already logged it used.
+// setlist.fm files each act's set separately, so an opener of a night the
+// catalogue has comes back here too: under the opener's own id for that night
+// (lib/openers.ts), or not at all when the catalogue half already lists it.
 
 // supabase-js reads go in the Data Cache without this - see the search
 // route. setlist.fm's own requests opt into a short cache explicitly.
@@ -74,11 +78,20 @@ export async function GET(req: NextRequest) {
     const known = (isoDate: string, artist: string) =>
       (actsOn.get(isoDate) ?? []).some(act => sameAct(act, looseAct(artist)))
 
+    const openers = (list: typeof past.shows) => list.flatMap(show => {
+      for (const night of stored) {
+        if (night.isoDate !== show.isoDate) continue
+        const act = (night.support ?? []).find(name => sameAct(looseAct(name), looseAct(show.artist)))
+        if (act) return searchedAct(night, q) === act ? [] : [asOpener(night, act)]
+      }
+      return [show]
+    })
+
     // No cap: a load is already bounded by the pages it reads, and trimming
     // it would lose shows between this load and the next.
-    const shows = past.shows.filter(s => !known(s.isoDate!, s.artist))
+    const shows = openers(past.shows.filter(s => !known(s.isoDate!, s.artist)))
     // Outside Near me or the typed city; the page lists them apart.
-    const elsewhere = past.elsewhere.filter(s => !known(s.isoDate!, s.artist))
+    const elsewhere = openers(past.elsewhere.filter(s => !known(s.isoDate!, s.artist)))
 
     const photo = await artistPhotos([...shows, ...elsewhere].map(s => s.artist), PHOTO_LOOKUPS)
     return NextResponse.json({
