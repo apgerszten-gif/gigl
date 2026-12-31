@@ -77,11 +77,12 @@ const joinPeople = (first: string[], then: string[]) => Array.from(new Set([...f
 //
 // `unseen`: written without sight of the stored log. `replaces`: the caller's
 // form showed the waiting save, so a review or photo missing from this one was
-// taken out there and isn't carried over.
+// taken out there and isn't carried over. `unseenPeople`: who was already
+// tagged hadn't loaded, whatever else had, so these people only add to them.
 export function enqueuePendingLog(
   payload: LogWrite,
   taggedUserIds?: string[],
-  { unseen = false, replaces = false }: { unseen?: boolean; replaces?: boolean } = {},
+  { unseen = false, replaces = false, unseenPeople = false }: { unseen?: boolean; replaces?: boolean; unseenPeople?: boolean } = {},
 ): void {
   const sameShow = (q: QueuedLog) => q.payload.user_id === payload.user_id && q.payload.artist_id === payload.artist_id
   const queue = readQueue()
@@ -110,9 +111,9 @@ export function enqueuePendingLog(
   let people = waiting?.taggedUserIds
   let addsPeople = waiting?.addsPeople
   if (taggedUserIds !== undefined) {
-    const onto = unseen && !replaces ? waiting?.taggedUserIds : undefined
+    const onto = unseenPeople || (unseen && !replaces) ? waiting?.taggedUserIds : undefined
     people = onto ? joinPeople(onto, taggedUserIds) : taggedUserIds
-    addsPeople = onto ? waiting?.addsPeople : unseen
+    addsPeople = onto ? waiting?.addsPeople : unseen || unseenPeople
   }
 
   writeQueue([...queue.filter(q => !sameShow(q)), {
@@ -303,22 +304,34 @@ const GUEST_DRAFT_KEY = 'gigl_guest_draft'
 
 export type GuestDraft = Omit<PendingLogPayload, 'user_id' | 'photo_url' | 'media_urls' | 'emoji'>
 
-export function saveGuestDraft(draft: GuestDraft): void {
+// As it's stored: with everyone tagged on it, whom the queue keeps beside a
+// log's payload rather than in it.
+type StoredGuestDraft = GuestDraft & { taggedUserIds?: string[] }
+
+export function saveGuestDraft(draft: GuestDraft, taggedUserIds?: string[]): void {
   try {
-    localStorage.setItem(GUEST_DRAFT_KEY, JSON.stringify(draft))
+    localStorage.setItem(GUEST_DRAFT_KEY, JSON.stringify({ ...draft, taggedUserIds }))
   } catch {
     // Storage full or blocked: the draft still lives in the page's own state.
   }
 }
 
-export function getGuestDraftForArtist(artistId: string): GuestDraft | null {
+export function getGuestDraftForArtist(artistId: string): StoredGuestDraft | null {
   if (typeof window === 'undefined') return null
   try {
     const raw = localStorage.getItem(GUEST_DRAFT_KEY)
-    const draft: GuestDraft | null = raw ? JSON.parse(raw) : null
+    const draft: StoredGuestDraft | null = raw ? JSON.parse(raw) : null
     return draft?.artist_id === artistId ? draft : null
   } catch {
     return null
+  }
+}
+
+export function hasGuestDraft(): boolean {
+  try {
+    return !!localStorage.getItem(GUEST_DRAFT_KEY)
+  } catch {
+    return false
   }
 }
 
@@ -336,16 +349,20 @@ export function clearGuestDraft(): void {
 // into the queue under the new account instead (without photos, which the
 // draft never kept). Returns whether there was a draft to move.
 export function queueGuestDraft(userId: string): boolean {
-  let draft: GuestDraft | null = null
+  let stored: StoredGuestDraft | null = null
   try {
     const raw = localStorage.getItem(GUEST_DRAFT_KEY)
-    draft = raw ? JSON.parse(raw) : null
+    stored = raw ? JSON.parse(raw) : null
   } catch {
     return false
   }
-  if (!draft?.artist_id || !draft.performance_rating || !draft.venue_rating) return false
+  if (!stored) return false
+  const { taggedUserIds, ...draft } = stored
+  if (!draft.artist_id || !draft.performance_rating || !draft.venue_rating) return false
 
-  enqueuePendingLog(unseenLogWrite(userId, draft))
+  // Signed out, their own name comes up to tag like anyone else's.
+  const people = taggedUserIds?.filter(id => id !== userId)
+  enqueuePendingLog(unseenLogWrite(userId, draft), people?.length ? people : undefined, { unseen: true })
   clearGuestDraft()
   return true
 }

@@ -20,6 +20,7 @@ import { ShareReviewSheet } from '@/components/ShareReviewSheet'
 import { markEventPosted } from '@/lib/eventPrompts'
 import { Sheet } from '@/components/Sheet'
 import { NotesWithMentions, WentWithField, usePeopleGraph } from '@/components/TagPeople'
+import { hasPickedUsername } from '@/lib/usernameSet'
 import { mentionedUsernames, unmention, type TaggedPerson } from '@/lib/tags'
 import {
   enqueuePendingLog, getPendingLogForArtist, getPendingTagsForArtist, flushPendingLogs, unseenLogWrite, type LogWrite,
@@ -206,8 +207,9 @@ function LogShowInner() {
   // long as the @ stays in the text; `wentWith` is everyone tagged from the
   // bar instead, plus anyone already tagged on this log whom the review
   // doesn't mention. `known` maps a username to its person, for the
-  // mentions. `tagsReady` is false while an existing log's tags are loading
-  // (or if they couldn't be), and saving then leaves its tags alone.
+  // mentions. `tagsReady` is false while tags already on the log, or on
+  // a signed-out draft, are loading (or if they couldn't be), and saving then
+  // only adds to them.
   const graph = usePeopleGraph()
   const [wentWith, setWentWith]   = useState<TaggedPerson[]>([])
   const [known, setKnown]         = useState<Record<string, TaggedPerson>>({})
@@ -324,6 +326,10 @@ function LogShowInner() {
       applyDraft(draft)
       keepTappedStars()
       restoreTyped(undefined, { performance: draft?.performance_rating ?? 0, venue: draft?.venue_rating ?? 0, review: draft?.review ?? '' }, false)
+      if (draft?.taggedUserIds?.length) {
+        setTagsReady(false)
+        void showTagged(draft.taggedUserIds, draft.review).then(shown => { if (shown) setTagsReady(true) })
+      }
       setLoadingExisting(false)
       return
     }
@@ -407,23 +413,31 @@ function LogShowInner() {
         if (error) { console.error('show_tags prefill failed:', error.message); return }
         tagIds = Array.from(new Set([...(rows ?? []).map(r => r.tagged_user_id as string), ...(waitingTags ?? [])]))
       }
+      // Plus whoever the signed-out draft was tagged with.
+      if (guest?.taggedUserIds) tagIds = Array.from(new Set([...(tagIds ?? []), ...guest.taggedUserIds]))
       if (!tagIds || tagIds.length === 0) { setTagsReady(true); return }
-
-      const { data: people, error: peopleError } = await supabase
-        .from('profiles').select('id, username, display_name, avatar_url').in('id', tagIds)
-      if (peopleError) { console.error('tagged profiles prefill failed:', peopleError.message); return }
-      remember(people ?? [])
-      const inReview = new Set(mentionedUsernames(review))
-      // Anyone picked while this was loading (or before a retry) stays.
-      const onLog = (people ?? []).filter(p => !inReview.has(p.username))
-      setWentWith(prev => [...onLog, ...prev.filter(p => !onLog.some(o => o.id === p.id))])
-      setTagsReady(true)
+      setTagsReady(false)
+      if (await showTagged(tagIds, review)) setTagsReady(true)
     }
     load(user.id)
     // By id, not the user object: every token refresh hands over a new one,
     // and reloading then would undo what's being edited on this screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [artistId, authLoading, user?.id, router, loadAttempt])
+
+  // Puts people back under "Went with", apart from those the review mentions.
+  // False if they couldn't be read.
+  async function showTagged(ids: string[], review: string | null | undefined): Promise<boolean> {
+    const { data: people, error } = await supabase
+      .from('profiles').select('id, username, display_name, avatar_url').in('id', ids)
+    if (error) { console.error('tagged profiles prefill failed:', error.message); return false }
+    remember(people ?? [])
+    const inReview = new Set(mentionedUsernames(review))
+    // Anyone picked while this was loading (or before a retry) stays.
+    const onLog = (people ?? []).filter(p => !inReview.has(p.username))
+    setWentWith(prev => [...onLog, ...prev.filter(p => !onLog.some(o => o.id === p.id))])
+    return true
+  }
 
   // Stored photos, with anything just attached left after them.
   function showStoredMedia(urls: string[]) {
@@ -572,19 +586,44 @@ function LogShowInner() {
     }
   }
 
-  function handleSave() {
+  // Everyone tagged, with anyone on a signed-out draft who hasn't loaded yet.
+  function taggedIds(): string[] {
+    const waiting = tagsReady ? [] : getGuestDraftForArtist(artistId)?.taggedUserIds ?? []
+    return Array.from(new Set([...tagged.map(p => p.id), ...waiting]))
+  }
+
+  async function handleSave() {
     if (!canSave || saving || mediaBusy || saveWhenReady) return
 
     // Signed out: park the log on this phone, then ask for an account. The
     // sheet opens over this screen rather than navigating away, so attached
     // photos are still here to upload once it hands back a user id.
     if (!user) {
-      saveGuestDraft(currentDraft())
+      saveGuestDraft(currentDraft(), taggedIds())
       setSignUpOpen(true)
       return
     }
+    // Still a draft from before they signed in: they may have closed the sheet,
+    // or reloaded, before picking a username. The sheet picks up from there.
+    if (getGuestDraftForArtist(artistId)) {
+      saveGuestDraft(currentDraft(), taggedIds())
+      setSaving(true)
+      if (!(await hasPickedUsername(user.id))) {
+        setSaving(false)
+        setSignUpOpen(true)
+        return
+      }
+    }
     void save(user.id)
   }
+
+  // An @username typed just before Save is looked up a moment after the draft
+  // was parked, so the draft is parked again with that person on it.
+  const taggedKey = tagged.map(p => p.id).join(',')
+  useEffect(() => {
+    if (signUpOpen && !user) saveGuestDraft(currentDraft(), taggedIds())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signUpOpen, taggedKey])
 
   async function save(userId: string) {
     setSaving(true)
@@ -593,8 +632,8 @@ function LogShowInner() {
 
     const draft = currentDraft()
     const score = computeShowScore(performance, venue)
-    // Undefined leaves the log's tags as they are (see tagsReady).
-    let tagIds: string[] | undefined = tagsReady ? tagged.filter(p => p.id !== userId).map(p => p.id) : undefined
+    // While the log's own tags are still loading, these only add to them.
+    let tagIds = taggedIds().filter(id => id !== userId)
 
     // Queue the rating locally before anything else touches the network.
     // From this line on, the rating itself can't be lost to a dropped
@@ -606,22 +645,22 @@ function LogShowInner() {
       ...(seen ? { ...draft, user_id: userId, emoji: deriveLegacyEmoji(score) } : unseenLogWrite(userId, draft)),
       ...(seen || urls.length > 0 ? { photo_url: urls[0] ?? null, media_urls: urls.length > 0 ? urls : null } : {}),
     })
-    const how = { unseen: !seen, replaces: shownWaiting.current === userId }
+    const how = { unseen: !seen, replaces: shownWaiting.current === userId, unseenPeople: !tagsReady }
     const keptMedia = media.filter(m => !m.file).map(m => framed(m.url, m))
     enqueuePendingLog(writeWith(keptMedia), tagIds, how)
     // Safely queued under a real account now, so a signed-out draft of it
     // has nothing left to do, nor does the typed one.
-    clearGuestDraft()
+    if (getGuestDraftForArtist(artistId)) clearGuestDraft()
     loaded.current = { values: { performance, venue, review: thoughts }, seen }
     clearFormDraft(userId, artistId)
     setRestored(false)
 
     // An @username typed just before saving may not have been looked up yet.
     const unresolved = mentioned.filter(u => !known[u])
-    if (tagIds && unresolved.length > 0) {
+    if (unresolved.length > 0) {
       try {
         const { data: found } = await supabase.from('profiles').select('id').in('username', unresolved)
-        const extra = (found ?? []).map(p => p.id as string).filter(id => id !== userId && !graph.blocked.has(id) && !tagIds!.includes(id))
+        const extra = (found ?? []).map(p => p.id as string).filter(id => id !== userId && !graph.blocked.has(id) && !tagIds.includes(id))
         if (extra.length > 0) tagIds = [...tagIds, ...extra]
       } catch {
         // tagged without them

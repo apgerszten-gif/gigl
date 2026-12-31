@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
 // "Continue with Google" on /auth. Google's own button colours (their
@@ -35,6 +35,22 @@ function GoogleMark() {
 export function GoogleSignInButton({ onError }: { onError: (message: string | null) => void }) {
   const [busy, setBusy] = useState(false)
 
+  // Someone can move on to their phone or email while Google is still being
+  // checked, and then mustn't be sent off to it.
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => { gone.current = true }
+  }, [])
+
+  // Back from Google's page can bring this one back exactly as it was left,
+  // still saying "Opening Google…".
+  useEffect(() => {
+    function onPageShow(e: PageTransitionEvent) { if (e.persisted) setBusy(false) }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
+
   async function start() {
     onError(null)
     setBusy(true)
@@ -42,6 +58,7 @@ export function GoogleSignInButton({ onError }: { onError: (message: string | nu
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback`, skipBrowserRedirect: true },
     })
+    if (gone.current) return
     if (error || !data.url) {
       console.error('[auth] starting Google sign-in failed:', error)
       onError("We couldn't start Google sign-in. Try again in a minute.")
@@ -55,6 +72,7 @@ export function GoogleSignInButton({ onError }: { onError: (message: string | nu
     // opaque; a browser that won't let us look at the answer just goes on.
     try {
       const probe = await fetch(data.url, { redirect: 'manual' })
+      if (gone.current) return
       if (probe.type !== 'opaqueredirect' && !probe.ok) {
         onError("Google sign-in isn't switched on yet. Use your phone number or email for now.")
         setBusy(false)
@@ -63,6 +81,7 @@ export function GoogleSignInButton({ onError }: { onError: (message: string | nu
     } catch {
       // go on to Google
     }
+    if (gone.current) return
     window.location.assign(data.url)
   }
 
