@@ -54,7 +54,7 @@ Saves made in the Wrapped flow pass `false`, show no line and aren't texted. Bec
 
 ### Stopping them
 
-A STOP reply lands on the phone of whoever sent the text. They tap ••• beside the person, then **Don't text again**, which sets `review_texts_off_at`. Nothing does this automatically.
+A STOP reply lands on the phone of whoever sent the text. They tap ••• beside the person, then **Don't text again**, which sets `review_texts_off_at`. Nothing does this automatically. People can also turn the texts off, or back on, themselves with "How was it?" on `/settings`, which sets or clears the same column.
 
 There is no in-app switch, so turning texts back on means clearing that column by hand.
 

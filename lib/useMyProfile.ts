@@ -8,6 +8,8 @@ export interface MyProfile {
   username:     string | null
   display_name: string | null
   avatar_url:   string | null
+  // Set while they don't want the text after a saved show (/settings, or STOP).
+  review_texts_off_at: string | null
 }
 
 // Cached on globalThis rather than in a module-level variable, since Next.js
@@ -47,7 +49,7 @@ export function useMyProfile(): MyProfile | null {
     if (globalThis.__giglMyProfile?.userId === user.id) {
       setProfile(globalThis.__giglMyProfile.profile)
     } else {
-      createClient().from('profiles').select('username, display_name, avatar_url').eq('id', user.id).single()
+      createClient().from('profiles').select('username, display_name, avatar_url, review_texts_off_at').eq('id', user.id).single()
         .then(({ data }) => {
           if (cancelled || !data) return
           globalThis.__giglMyProfile = { userId: user.id, profile: data }

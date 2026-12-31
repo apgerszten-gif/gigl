@@ -59,15 +59,26 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   return (
     <label className="flex items-center justify-between gap-3 text-[13px] cursor-pointer">
       <span>{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative w-10 h-6 flex-shrink-0 rounded-full border-1.5 border-ink transition-colors ${checked ? 'bg-accent' : 'bg-cream-alt'}`}
-      >
-        <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-cream border border-ink transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`} />
-      </button>
+      <Switch checked={checked} onChange={onChange} />
     </label>
+  )
+}
+
+// The switch alone, for a row that lays out its own words (/settings). Give
+// it a label, or put it inside one.
+export function Switch({ checked, onChange, ...aria }: {
+  checked: boolean; onChange: (next: boolean) => void; 'aria-labelledby'?: string; 'aria-describedby'?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`relative w-10 h-6 flex-shrink-0 rounded-full border-1.5 border-ink transition-colors ${checked ? 'bg-accent' : 'bg-cream-alt'}`}
+      {...aria}
+    >
+      <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-cream border border-ink transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`} />
+    </button>
   )
 }

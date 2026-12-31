@@ -5,6 +5,7 @@ import { ImagePlus, Plus, X } from 'lucide-react'
 import { Sheet } from '@/components/Sheet'
 import { Chip, ErrorNote, Label, btnPrimary, btnSecondary, fieldInput, inputBox } from '@/components/ui'
 import type { PreparedImage } from '@/lib/wrapped/image'
+import { AiPermission, aiReadingAllowed, rememberAiReading } from './AiPermission'
 import { WrappedLoading } from './WrappedLoading'
 
 // The first step of the Wrapped flow (components/wrapped/WrappedFlow.tsx),
@@ -53,6 +54,8 @@ export function WrappedUpload({
 }) {
   const input = useRef<HTMLInputElement | null>(null)
   const [draft, setDraft] = useState('')
+  // Asking whether the screenshots may go to be read (AiPermission).
+  const [asking, setAsking] = useState(false)
   const choose = () => input.current?.click()
   const room = MAX_SCREENSHOTS - images.length
   const ready = images.length > 0 || typed.length > 0
@@ -64,6 +67,20 @@ export function WrappedUpload({
         <WrappedLoading label={readingLabel} found={found} />
       </Sheet>
     )
+  }
+
+  if (asking) {
+    return (
+      <AiPermission
+        onAllow={() => { rememberAiReading(); setAsking(false); onRead() }}
+        onDecline={() => setAsking(false)}
+      />
+    )
+  }
+
+  function start() {
+    if (images.length > 0 && !aiReadingAllowed()) setAsking(true)
+    else onRead()
   }
 
   return (
@@ -187,7 +204,7 @@ export function WrappedUpload({
         {error && <ErrorNote>{error}</ErrorNote>}
 
         <div>
-          <button type="button" onClick={ready ? onRead : choose} className={`${btnPrimary} w-full py-4 text-xs`}>
+          <button type="button" onClick={ready ? start : choose} className={`${btnPrimary} w-full py-4 text-xs`}>
             {!ready ? 'Choose screenshots' : another ? 'Add to my list' : 'Find my shows'}
           </button>
           {!another && (

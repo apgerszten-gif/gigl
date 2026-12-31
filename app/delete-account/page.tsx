@@ -8,8 +8,8 @@ import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/contact'
 import { BackHeader, Card, EmptyState, ErrorNote, LoadingLabel, btnDanger, btnPrimary, btnQuiet } from '@/components/ui'
 
 // Deleting your account from inside the app, which Apple requires of any app
-// you can sign up in (guideline 5.1.1(v)). Linked from the bottom of the
-// profile page, and a plain address of its own so the Privacy Policy and an
+// you can sign up in (guideline 5.1.1(v)). Linked from
+// /settings, and a plain address of its own so the Privacy Policy and an
 // App Store listing can point at it. /api/account/delete does the work.
 
 // Everything this browser kept for the account: the feed cache, a pending
@@ -68,7 +68,7 @@ export default function DeleteAccountPage() {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <BackHeader title="Delete account" href={deleted ? '/feed' : '/profile'} />
+      <BackHeader title="Delete account" href={deleted ? '/feed' : '/settings'} />
 
       <main className="px-5 pt-5 pb-20 max-w-md mx-auto space-y-4">
         {deleted ? (

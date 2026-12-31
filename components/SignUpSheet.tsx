@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { emailRefusal } from '@/lib/emailRefusal'
 import {
   normalizeUsername, isValidFullName, isValidUsername, normalizeFullName, FULL_NAME_MAX, NAME_RULES_TEXT, USERNAME_RULES_TEXT,
 } from '@/lib/username'
+import { AgreeLine } from '@/components/AgreeLine'
 import { PhoneCodeForm } from '@/components/PhoneCodeForm'
 import { EmailSignUpSheet } from '@/components/EmailSignUpSheet'
 import { useAuth } from '@/components/AuthProvider'
@@ -279,11 +279,7 @@ function PhoneSignUpSheet({
           </form>
         )}
 
-        {/* New tabs, so reading them doesn't leave the page (and its photos) behind. */}
-        <p className="mt-4 flex justify-center gap-3 text-[11px] text-ink-faint">
-          <Link href="/privacy" target="_blank" className="underline underline-offset-[3px]">Privacy</Link>
-          <Link href="/terms" target="_blank" className="underline underline-offset-[3px]">Terms</Link>
-        </p>
+        <AgreeLine newTab className="mt-4" />
       </div>
     </div>
   )

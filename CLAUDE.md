@@ -200,6 +200,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 - **No table of their own.** `lib/notifications.ts` works the list out on each load from follows, likes (on logs and comments, grouped), comments, @mentions, tags and saved shows (the day before and the day of), over 30 days. Comment likes need the `comment_likes` SQL.
 - The only stored state is `profiles.notifications_seen_at`, set when the bell on You's card is opened (`NotificationsBell`); the dock's badge counts what is newer. Without the column the time is kept in localStorage, and the later of the two wins.
+- **Settings** (`/settings`, the gear on You) turns kinds off: `lib/notificationSettings.ts`, table `notification_settings` (run by hand; until then the choice stays in the browser). Off means out of the bell's list and the dock's count, and push must read the same row. The "How was it?" switch is `profiles.review_texts_off_at`, the same column a STOP reply sets. Only add a switch for something Gigl really sends.
 - The dock's count is cached on `globalThis` for two minutes and updated by a window event, because each route gets its own copy of the module.
 - Blocks are filtered in code with your own `blocks` rows (comments are already filtered by their read policy). In-app only: push would need a record of what was already sent.
 
@@ -224,7 +225,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 ## Moderation and account deletion
 
 - **Reporting, blocking and in-app account deletion are App Store requirements** (Apple guidelines 1.2 and 5.1.1(v)). Don't remove them.
-- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews, `/r/`, the ratings sheet and profiles files `reports` and `blocks`; `/admin` shows open reports. Any new place that shows someone's words needs it. Blocked people in the footer on You (`components/BlockedPeople.tsx`) lists them with Unblock.
+- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews, `/r/`, the ratings sheet and profiles files `reports` and `blocks`; `/admin` shows open reports. Any new place that shows someone's words needs it. Blocked people on `/settings` (`components/BlockedPeople.tsx`) lists them with Unblock.
 - A block hides logs and comments through the read policies on `logged_shows` and `show_comments` (`private.is_blocked_with`), so it applies only to reads made with the viewer's session. Server pages without one (`/u/<name>`, `/artist/<id>`) still show everything.
 - **Blocked words** (`lib/blockedWords.ts`, with a copy in the "Blocked words" SQL block, run by hand: change both). Whole words only. A slur in a review or comment is starred out and the rest posts, because a refused log would sit in the pending queue for good; a name or username is refused. Artist and venue names are never checked.
 - `/delete-account` → `lib/accountDeletion.ts` deletes only files in the user's own storage folders, never paths taken from `media_urls`, which a log's owner can point at anyone's file.
@@ -280,7 +281,7 @@ Before mounting it again:
 - The popup (`app_settings.wrapped_popup`) is meant to be switched on by hand the day Spotify releases Wrapped, and switches itself off after December 31 of that year.
 - It reappears each visit until finished (Share or Done, not dismissing or leaving partway); `?wrapped=1` forces it open, and finishing that counts.
 - "Shown this visit" is `sessionStorage` keyed by season and user id or `guest`, so signing in shows it again. "Finished" is `gigl_wrapped_done` in localStorage plus `wrapped_done` in auth metadata, so it holds across phones with no SQL.
-- Steps: screenshots (or typed names), the reading, then one results screen (Coming up and Were you there?).
+- Steps: screenshots (or typed names), permission to send screenshots to Anthropic (`AiPermission.tsx`, asked once per browser, required by Apple's guideline 5.1.2(i)), the reading, then one results screen (Coming up and Were you there?).
 - Its admin funnel is `site_events` of kind `wrapped`, which needs the constraint in `supabase-schema.sql`.
 - **A Top Songs playlist link can't be read, so it's screenshots** (tried and reverted). Spotify's API won't open its own playlists, anyone but the owner sees it empty, and a site can't borrow their sign-in. Sign in with Spotify caps new apps at five users.
 - Up to four screenshots are read in one request, so a title on one can take its artist from another. `/api/wrapped/match` matches names to the catalogue, correcting spellings (`editDistance`). The example images have their blur baked in, because iPhones draw CSS `blur()` at low resolution.
