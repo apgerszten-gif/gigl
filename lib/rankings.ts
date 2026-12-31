@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { boardCities } from './boardCity'
 import { nameKey } from './nameKey'
+import { nightId, oneLogPerNight } from './openers'
 
 // Everyone's ratings read as leaderboards (/leaders, Top rated): artists as a
 // whole, and venues, rather than one row per show. An artist's place comes
@@ -41,6 +42,7 @@ export interface VenueRanking extends Ranked {
 }
 
 export interface LoggedShowForRanking {
+  user_id:            string
   artist_id:          string
   artist_name:        string | null
   venue:              string | null
@@ -52,7 +54,7 @@ export interface LoggedShowForRanking {
   lng:                number | null
 }
 
-export const RANKINGS_SELECT = 'artist_id, artist_name, venue, stage, performance_rating, venue_rating, city, lat, lng'
+export const RANKINGS_SELECT = 'user_id, artist_id, artist_name, venue, stage, performance_rating, venue_rating, city, lat, lng'
 
 class Tally {
   performance = 0
@@ -153,13 +155,13 @@ function mainTown(venue: VenueTally): { city: string; state: string } {
 // the log for a show the catalogue doesn't have (setlist.fm). A rating whose
 // city nobody knows joins the one city that name is known in, or stays a row
 // of its own when there are several. Festival sets are left out: a stage
-// isn't a venue.
+// isn't a venue. Someone who logged the openers too still rates the room once.
 export function rankVenues(logs: LoggedShowForRanking[], places: Record<string, ListingPlace>): VenueRanking[] {
   const byName = new Map<string, Map<string, VenueTally>>()
   const cityOf = boardCities()
-  for (const log of logs) {
-    if (!rated(log) || log.stage || !log.venue?.trim()) continue
-    const place = places[log.artist_id]
+  for (const log of oneLogPerNight(logs.filter(rated))) {
+    if (log.stage || !log.venue?.trim()) continue
+    const place = places[nightId(log.artist_id)]
     const name = (place?.venue ?? log.venue).trim()
     const town = (place?.city ?? log.city)?.trim() || ''
     const at = place?.lat != null && place.lng != null ? place : log
@@ -246,7 +248,7 @@ export async function loadRankings(client: SupabaseClient, userIds?: string[]): 
   const logs = await readLogs(client, userIds)
   if (!logs) return null
 
-  const ids = Array.from(new Set(logs.filter(l => l.venue && !l.stage).map(l => l.artist_id)))
+  const ids = Array.from(new Set(logs.filter(l => l.venue && !l.stage).map(l => nightId(l.artist_id))))
   const places: Record<string, ListingPlace> = {}
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const { data: listings, error: placeError } = await client

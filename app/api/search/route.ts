@@ -4,6 +4,7 @@ import { artistPhotos } from '@/lib/shows/artistImageSync'
 import { reviewedShows } from '@/lib/shows/history'
 import { ratingsForShows } from '@/lib/showRatings'
 import { supabase } from '@/lib/supabase'
+import { asOpener, searchedAct } from '@/lib/openers'
 
 // GET /api/search?q=fillmore - the Feed's search bar. One request answers
 // every section it shows: artists and venues (each opening its own page of
@@ -63,7 +64,10 @@ export async function GET(req: NextRequest) {
     // A show already listed under Reviews isn't listed again under Past. One
     // left in Past that has ratings still opens its reviews (PastShowRows).
     const reviewedIds = new Set(reviewed.shows.map(s => s.id))
-    const past = stored.filter(s => !reviewedIds.has(s.id))
+    // Found by an opener's name, a night is listed as the opener's own show.
+    const past = stored
+      .map(s => { const act = searchedAct(s, q); return act ? asOpener(s, act) : s })
+      .filter(s => !reviewedIds.has(s.id))
     const pastRatings = await ratingsForShows(supabase, past.map(s => s.id))
     const pastIds = new Set([...stored.map(s => s.id), ...Array.from(reviewedIds)])
     const upcoming = soon.filter(s => !pastIds.has(s.id)).slice(0, SHOW_LIMIT)

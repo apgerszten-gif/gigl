@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Camera, Check, ImagePlus, Loader2, Pencil, Share2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { countNights } from '@/lib/openers'
 import { showScore } from '@/lib/rating'
 import { CENTRED, framingStyle, readFraming, resolveMediaUrls, withFraming, type Framing } from '@/lib/media'
 import { PhotoFramer } from '@/components/PhotoFramer'
@@ -617,7 +618,7 @@ export default function ProfilePage() {
           {/* All four numbers in one row under the name, so the name has the
               full width and stops wrapping. */}
           <div className="grid grid-cols-4 items-center border-y border-ink/10 py-2.5">
-            <Stat value={loadedShows ? shows.length : '—'} label="Gigs" />
+            <Stat value={loadedShows ? countNights(shows) : '—'} label="Gigs" />
             <div className="flex border-l border-ink/10">
               <Stat
                 value={ratedShows.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>}

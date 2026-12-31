@@ -16,6 +16,7 @@
 
 import { supabase } from '../supabase'
 import { festivalOfArtist } from '../festivals'
+import { nightId } from '../openers'
 import { findVenueCity } from '../setlistfm'
 import { findCities } from './repository'
 
@@ -56,7 +57,8 @@ function setlistVenueId(showId: string): string | null {
 // Null when the show can't be placed, undefined when the answer depends on
 // setlist.fm and it couldn't be reached (worth asking again later).
 export async function locateShow(showId: string): Promise<ShowPlace | null | undefined> {
-  const id = showId.trim()
+  // An opener played where their headliner did.
+  const id = nightId(showId.trim())
   if (!id) return null
 
   const { data: row } = await supabase

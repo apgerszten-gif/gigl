@@ -20,6 +20,8 @@ export interface ListedShow {
   id:       string
   artist:   string
   support?: string[]
+  // An opener's own show (lib/openers.ts): who they opened for.
+  headliner?: string
   venue:    string
   city:     string
   state:    string
@@ -49,7 +51,7 @@ export function describeByArtist(show: ListedShow): RowText {
   return {
     title: show.artist,
     place: [show.venue, show.city, show.state].filter(Boolean).join(', '),
-    note:  show.support && show.support.length > 0 ? `with ${show.support.join(', ')}` : null,
+    note:  show.headliner ? `with ${show.headliner}` : show.support && show.support.length > 0 ? `with ${show.support.join(', ')}` : null,
   }
 }
 

@@ -20,8 +20,9 @@ export interface LoggableShow {
 // screen, the Feed's search, an artist or venue page. Returns the function a
 // row's "+ Log" calls.
 // `returnTo` is where the log screen goes once saved (it follows only the
-// paths it lists), and `stars` a performance rating already tapped.
-export function useStartLogging(): (show: LoggableShow, from?: { returnTo?: string; stars?: number }) => void {
+// paths it lists), and `stars` a performance rating already tapped. `replace`
+// leaves the page this was called from out of the history.
+export function useStartLogging(): (show: LoggableShow, from?: { returnTo?: string; stars?: number; replace?: boolean }) => void {
   const router = useRouter()
   const { user } = useAuth()
 
@@ -53,6 +54,8 @@ export function useStartLogging(): (show: LoggableShow, from?: { returnTo?: stri
     const query = new URLSearchParams()
     if (from?.returnTo) query.set('returnTo', from.returnTo)
     if (from?.stars) query.set('stars', String(from.stars))
-    router.push(from ? `/log-start?${query.toString()}` : '/log-start')
+    const href = query.toString() ? `/log-start?${query.toString()}` : '/log-start'
+    if (from?.replace) router.replace(href)
+    else router.push(href)
   }
 }

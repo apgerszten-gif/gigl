@@ -23,12 +23,16 @@ import { NotesWithMentions, WentWithField, usePeopleGraph } from '@/components/T
 import { hasPickedUsername } from '@/lib/usernameSet'
 import { mentionedUsernames, unmention, type TaggedPerson } from '@/lib/tags'
 import {
-  enqueuePendingLog, getPendingLogForArtist, getPendingTagsForArtist, flushPendingLogs, unseenLogWrite, type LogWrite,
+  enqueuePendingLog, getPendingLogForArtist, getPendingLogs, getPendingTagsForArtist, flushPendingLogs, unseenLogWrite, type LogWrite,
   saveGuestDraft, getGuestDraftForArtist, clearGuestDraft, pendingLogAdds, pendingLogIsWhole, joinMedia, type GuestDraft,
 } from '@/lib/pendingLogs'
 import { keepFormDraft, draftToRestore, clearFormDraft, type FormValues } from '@/lib/formDraft'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { deleteLog } from '@/lib/deleteLog'
+import { isOpenerId, openerId, readNight, type Night } from '@/lib/openers'
+import { nameKey } from '@/lib/nameKey'
+import { useStartLogging } from '@/lib/useStartLogging'
+import { NightActs } from '@/components/NightActs'
 import { useArtistImages } from '@/lib/useArtistImages'
 import { uploadShowMedia, type MediaResult, type MediaStage } from '@/lib/mediaUpload'
 import { PhotoFramer } from '@/components/PhotoFramer'
@@ -156,6 +160,14 @@ function LogShowInner() {
   const [performance, setPerformance] = useState(tappedStars.current)
   const [venue, setVenue]             = useState(0)
 
+  // The rest of this act's night (lib/openers.ts): who they opened for, who
+  // else played, and what of it this person has logged. On an opener's log the
+  // venue stars come from their log of another act that night, since the room
+  // was the same: `carried` says whose.
+  const opener = isOpenerId(artistId)
+  const [night, setNight]     = useState<Night | null>(null)
+  const [carried, setCarried] = useState<string | null>(null)
+
   const [thoughts, setThoughts] = useState('')
 
   // Typed and not saved yet is kept on this phone (lib/formDraft.ts).
@@ -172,9 +184,11 @@ function LogShowInner() {
 
   // Called as a load finishes: notes what it put on the form, then puts back
   // anything typed earlier and never saved.
-  function restoreTyped(userId: string | undefined, values: FormValues, seen: boolean) {
+  function restoreTyped(userId: string | undefined, values: FormValues, seen: boolean, venueCarried = false) {
     loaded.current = { values, seen }
     const typed = draftToRestore(userId, artistId, values, seen)
+    // The stars carried over from the night's other log are the ones shown.
+    if (venueCarried) delete typed.venue
     // Stars just tapped on a venue's page are newer than anything typed here.
     if (tappedStars.current) delete typed.performance
     if (typed.performance !== undefined) setPerformance(typed.performance)
@@ -277,6 +291,16 @@ function LogShowInner() {
   // Straight back to the Log tab's search, for a night or a festival with
   // more than one set to log.
   const logAnother = useCallback(() => router.push('/log'), [router])
+  // Another act from the same night, from the "Logged." sheet. It takes this
+  // form's place in the history: closing it shouldn't land on the log just saved.
+  const startLogging = useStartLogging()
+  function logAct(name: string, id?: string) {
+    const known = night?.acts.find(act => nameKey(act.name) === nameKey(name))
+    startLogging({
+      id: id ?? known?.id ?? openerId(artistId, name), artist: name, venue: showVenue,
+      city: night?.city ?? '', state: night?.state ?? '', isoDate: showDate || null, imageUrl: null,
+    }, { replace: true })
+  }
   // The venue page that sent someone here is still underneath: step back to
   // it rather than stacking a copy, or leaving this form behind it.
   const backToVenue = useCallback((url: string) => {
@@ -343,18 +367,23 @@ function LogShowInner() {
         void showTagged(draft.taggedUserIds, draft.review).then(shown => { if (shown) setTagsReady(true) })
       }
       setLoadingExisting(false)
+      if (!stageParam) void readNight(supabase, artistId, null).then(setNight)
       return
     }
 
     async function load(userId: string) {
       const loadStart = Date.now()
       setLoadFailed(false)
-      const { data, error: loadError } = await timeQuery('log-show:logged_shows', supabase
-        .from('logged_shows')
-        .select('id, stage, day, venue, show_date, performance_rating, venue_rating, review, tags, photo_url, media_urls')
-        .eq('user_id', userId)
-        .eq('artist_id', artistId)
-        .maybeSingle())
+      const [{ data, error: loadError }, theNight] = await Promise.all([
+        timeQuery('log-show:logged_shows', supabase
+          .from('logged_shows')
+          .select('id, stage, day, venue, show_date, performance_rating, venue_rating, review, tags, photo_url, media_urls')
+          .eq('user_id', userId)
+          .eq('artist_id', artistId)
+          .maybeSingle()),
+        stageParam ? null : readNight(supabase, artistId, userId, getPendingLogs(userId)),
+      ])
+      setNight(theNight)
 
       if (data) {
         setExistingId(data.id)
@@ -398,13 +427,21 @@ function LogShowInner() {
       const guest = getGuestDraftForArtist(artistId)
       applyDraft(guest && { ...guest, review: guest.review || undefined })
       keepTappedStars()
+      // The venue stars from the headliner's log, or else another act's: an
+      // opener's log takes them as they are, and a new log of the headliner
+      // starts from them.
+      const others = (theNight?.mine ?? []).filter(l => l.artist_id !== artistId && l.venue_rating)
+      const from = others.find(l => !isOpenerId(l.artist_id)) ?? others[0]
+      const carries = !!from && (opener || !(guest ?? pending ?? data)?.venue_rating)
+      if (carries) setVenue(from.venue_rating!)
+      setCarried(carries && opener ? from.artist_name : null)
       if (loadError && !standsIn) setLoadFailed(true)
       else setLoadedFor(userId)
       restoreTyped(userId, {
         performance: guest?.performance_rating ?? pending?.performance_rating ?? data?.performance_rating ?? 0,
-        venue:       guest?.venue_rating ?? pending?.venue_rating ?? data?.venue_rating ?? 0,
+        venue:       (carries ? from.venue_rating : null) ?? guest?.venue_rating ?? pending?.venue_rating ?? data?.venue_rating ?? 0,
         review:      (guest?.review || (pending?.review !== undefined ? pending.review : data?.review)) ?? '',
-      }, !loadError || standsIn)
+      }, !loadError || standsIn, carries && opener)
 
       setLoadingExisting(false)
       timeMark('log-show:prefill total', loadStart)
@@ -660,6 +697,16 @@ function LogShowInner() {
     const how = { unseen: !seen, replaces: shownWaiting.current === userId, unseenPeople: !tagsReady }
     const keptMedia = media.filter(m => !m.file).map(m => framed(m.url, m))
     enqueuePendingLog(writeWith(keptMedia), tagIds, how)
+    // The openers they've logged that night carry these venue stars too.
+    if (!opener) {
+      for (const log of night?.mine ?? []) {
+        if (!isOpenerId(log.artist_id) || !log.performance_rating || log.venue_rating === venue) continue
+        enqueuePendingLog({
+          user_id: userId, artist_id: log.artist_id, artist_name: log.artist_name, performance_rating: log.performance_rating,
+          venue_rating: venue, emoji: deriveLegacyEmoji(computeShowScore(log.performance_rating, venue)),
+        }, undefined, { unseen: true })
+      }
+    }
     // Safely queued under a real account now, so a signed-out draft of it
     // has nothing left to do, nor does the typed one.
     if (getGuestDraftForArtist(artistId)) clearGuestDraft()
@@ -680,7 +727,9 @@ function LogShowInner() {
     }
 
     let isFirstShow = false
-    if (!existingId) {
+    // Someone with another act of the night logged isn't on their first, even
+    // if that one hasn't reached the server yet.
+    if (!existingId && !night?.mine.length) {
       try {
         const { count, error: countError } = await timeQuery('log-show:count-logged_shows', supabase.from('logged_shows').select('id', { count: 'exact', head: true }).eq('user_id', userId))
         isFirstShow = !countError && count === 0
@@ -821,6 +870,7 @@ function LogShowInner() {
             {dateLabel && <Label tone="accent">{dateLabel}</Label>}
             <h2 className="font-display text-base font-bold leading-tight truncate">{artistName}</h2>
             <Place className="mt-0.5">{placeLabel}</Place>
+            {night?.headliner && <p className="mt-0.5 text-[11px] text-ink-faint truncate">with {night.headliner}</p>}
           </div>
         </Card>
 
@@ -844,10 +894,20 @@ function LogShowInner() {
             <Label tone="ink">Your rating</Label>
             {canSave
               ? <Stars score={computeShowScore(performance, venue)} size={16} />
-              : <span className="text-[11px] italic text-ink-faint">Both required</span>}
+              : !carried && <span className="text-[11px] italic text-ink-faint">Both required</span>}
           </div>
           <div data-tour="perf"><StarRatingRow label="Performance" value={performance} onChange={changePerformance} words={RATING_WORDS.performance} /></div>
-          <div data-tour="venue"><StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} /></div>
+          {carried ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-display text-base font-bold">Venue</p>
+                <p className="text-[11px] text-ink-faint truncate">From your {carried.replace(/^the /i, '')} log</p>
+              </div>
+              <Stars score={venue} size={16} />
+            </div>
+          ) : (
+            <div data-tour="venue"><StarRatingRow label="Venue"       value={venue}       onChange={setVenue}       words={RATING_WORDS.venue} /></div>
+          )}
         </Card>
 
         <section
@@ -946,7 +1006,8 @@ function LogShowInner() {
           />
         )}
 
-        <div data-tour="went"><WentWithField tagged={tagged} suggested={suggested} graph={graph} onAdd={addWentWith} onRemove={untag} /></div>
+        {/* Who they went with is on the night's other log already. */}
+        {(!carried || tagged.length > 0) && <div data-tour="went"><WentWithField tagged={tagged} suggested={suggested} graph={graph} onAdd={addWentWith} onRemove={untag} /></div>}
 
         <button
           type="button"
@@ -1044,6 +1105,14 @@ function LogShowInner() {
       {logged && !sharing && (
         <Sheet title="Logged" blurb={`${artistName} is on your profile and the feed.`} onClose={leave}>
           <div className="space-y-2.5">
+            {night && !night.festival && !stage && (
+              <div className="pb-1.5">
+                <NightActs
+                  acts={night.acts.filter(act => act.id !== artistId && !night.mine.some(log => log.artist_id === act.id))}
+                  onLog={logAct}
+                />
+              </div>
+            )}
             {logged.username && (
               <button type="button" onClick={() => setSharing(true)} className={`${btnPrimary} w-full py-3.5 text-xs`}>
                 Text to friends

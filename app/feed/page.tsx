@@ -7,6 +7,7 @@ import { ArrowUpDown, Check, Pencil, Plus, X } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { editLogHref, logThisShowHref, type EditableLog } from '@/lib/editLog'
 import { getPendingLogs } from '@/lib/pendingLogs'
+import { headlinersOf, isOpenerId, nightId } from '@/lib/openers'
 import { NIMINO_SHOW_ID } from '@/lib/niminoShow'
 import { FinishNiminoPrompt } from '@/components/FinishNiminoPrompt'
 import { venueHref } from '@/lib/showLinks'
@@ -94,6 +95,8 @@ interface GlobalLog {
   // Null until the log has been placed; missing on older feed caches.
   lat?:        number | null
   lng?:        number | null
+  // On an opener's log, who they opened for (lib/openers.ts).
+  headliner?:  string
   // Everyone tagged on it (show_tags). Missing on feed caches written
   // before tagging came back.
   tagged?:     { username: string; avatar_url: string | null }[]
@@ -389,7 +392,10 @@ function FeedInner() {
     const taggedIdsOf = (l: { show_tags?: { tagged_user_id: string | null }[] | null }) =>
       (l.show_tags ?? []).map(t => t.tagged_user_id).filter((id): id is string => !!id)
     const userIds = Array.from(new Set([...logs.map(l => l.user_id), ...logs.flatMap(taggedIdsOf)]))
-    const { data: profiles, error } = await timeQuery(`feed:profiles-by-id(${userIds.length} ids)`, supabase.from('profiles').select('id, username, avatar_url').in('id', userIds))
+    const [{ data: profiles, error }, headliners] = await Promise.all([
+      timeQuery(`feed:profiles-by-id(${userIds.length} ids)`, supabase.from('profiles').select('id, username, avatar_url').in('id', userIds)),
+      headlinersOf(supabase, logs.map(l => l.artist_id)),
+    ])
     if (error) return null
 
     const profileMap: Record<string, { username: string; avatar_url: string | null }> = {}
@@ -397,6 +403,7 @@ function FeedInner() {
 
     return logs.map(({ show_tags, show_likes, show_comments, ...l }) => ({
       ...l,
+      headliner:  isOpenerId(l.artist_id) ? headliners[nightId(l.artist_id)] : undefined,
       username:   profileMap[l.user_id]?.username ?? null,
       avatar_url: profileMap[l.user_id]?.avatar_url ?? null,
       tagged:     taggedIdsOf({ show_tags }).flatMap(id => profileMap[id] ? [profileMap[id]] : []),
@@ -685,6 +692,7 @@ function FeedInner() {
                 : item.venue
                   ? <Link href={venueHref({ name: item.venue, city: item.city })} className="block hover:text-accent"><Place compact>{place}</Place></Link>
                   : <Place compact>{place}</Place>)}
+              {item.headliner && <p className="text-[10.2px] text-ink-faint truncate">with {item.headliner}</p>}
             </div>
             <Link href={`/artist/${item.artist_id}`} aria-label={name} className="flex-shrink-0">
               <ArtistPhoto name={name} src={artistImage(name)} className="w-[58px] h-[58px]" iconSize={20}>

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { Pencil, Play } from 'lucide-react'
 import { nameKey } from '@/lib/nameKey'
+import { countNights } from '@/lib/openers'
 import { showScore } from '@/lib/rating'
 import { formatLongDate } from '@/lib/dates'
 import { isVideoUrl } from '@/lib/media'
@@ -205,7 +206,7 @@ export function TimelineList<T extends HistoryLog>({ groups, artistImage, mediaO
             <div className="flex items-baseline gap-2 min-w-0">
               <h2 className="font-slab text-[30px] leading-none">{group.year ?? 'Undated'}</h2>
               <span className="text-[12px] text-ink-muted truncate">
-                {plural(group.items.length, 'show')}{group.venues > 0 ? ` · ${plural(group.venues, 'venue')}` : ''}
+                {plural(countNights(group.items), 'show')}{group.venues > 0 ? ` · ${plural(group.venues, 'venue')}` : ''}
               </span>
             </div>
             {onTop && group.year && group.items.length > 1 && (

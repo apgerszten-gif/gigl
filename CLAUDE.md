@@ -175,12 +175,21 @@ It finds shows from where and when someone's photos were taken (`components/phot
 - Round coordinates to 2 decimals in any URL, and don't store them on the server (the phone keeps its last fix in localStorage).
 - **Pull to refresh** (`components/PullToRefresh.tsx`) fires `gigl:refresh`. A screen that pushes a promise onto `detail.waits` reloads itself (the Feed does); otherwise the page reloads. A screen with a form marks its root `data-no-pull-refresh`, so a pull can't reload it away.
 
+## Openers
+
+- **An opener has a log of their own** (`lib/openers.ts`). The catalogue keeps one row per night, under the headliner, so an opener's `artist_id` is that row's id plus `.opener-<slug>`. There is no `shows` row for it: anything that looks a show up by a log's id must use `nightId()`, and only that file builds or splits these ids.
+- The marker is not arbitrary: storage paths refuse `~`, `/artist/<id>` loses `:`, `..` breaks file cleanup, and `-` and `_` are already in ids.
+- An opener's log copies the venue stars from the person's log of another act that night (shown as "From your Strokes log"), so every score still has both ratings. Changing them on the headliner's log updates the openers'. A room must therefore be averaged through `oneLogPerNight()`.
+- **A night counts once**: Gigs, the Timeline's yearly count and Reviewers use `nightId()`. Festival sets have ids of their own and count one each. The Battle Mode trigger still counts logs.
+- Ways in: "Who else did you see?" on the "Logged." sheet, searching the opener's name, "+ Log" on their own page, and Add a show, which hands back the opener when the listing has them as support. Saves, invites and texts stay on the headliner's id.
+- A setlist.fm set by an act the catalogue has as support is swapped for the opener's id in `/api/shows/past`, or the same set would have two pages.
+
 ## Search, artist and venue pages, setlists
 
 - **Two artist routes, on purpose.** `/artist/<id>` is one show's page of reviews (the id is the show's, from `logged_shows.artist_id`). `/artists?name=…` is every show Gigl has for an artist, and `/venues?name=…&city=…&state=…` the same for a venue (`lib/shows/history.ts`).
 - The Feed's search (`/api/search`, `components/FeedSearch.tsx`) opens both and lists shows to log or save, so the Log button isn't the only way in. Rated shows come first, read from `logged_shows`, so setlist.fm logs and festival sets count. Each opens `/artist/<id>`, with "See the setlist" and "Log it" side by side above the reviews.
 - Names match exactly, ignoring case, so a respelled artist is a different page. Venue pages put tonight's and last night's shows first.
-- An artist is judged on Performance stars and a venue on Venue stars: that's the average under an artist's name and the list behind each page's Ratings count. A show's own score (its page and its rows) averages the two. A night an artist opened is rated as the headliner's set, so it isn't counted on the opener's page.
+- An artist is judged on Performance stars and a venue on Venue stars: that's the average under an artist's name and the list behind each page's Ratings count. A show's own score (its page and its rows) averages the two. A headliner's ratings are never counted on an opener's page; the opener's own logs are.
 - These pages ask setlist.fm straight away only with fewer than five past shows; otherwise it waits for a tap, because each visit can spend several requests of the daily quota.
 - A logged show's setlist is fetched only on "See the setlist" (`components/SetlistPanel.tsx`), never on page view, or every artist page would spend quota.
 

@@ -10,8 +10,10 @@ import { getArtistImages } from '../artistImages'
 import { boardCity } from '../boardCity'
 import { distanceInMiles } from '../geo'
 import { nameKey } from '../nameKey'
+import { isRated } from '../rating'
 import { ratingsForShows, tallyRatings, overallRating, type ShowRating } from '../showRatings'
 import { festivalNameOf } from '../festivals'
+import { asOpener, headlinersOf, isOpenerId, nightId, oneLogPerNight } from '../openers'
 import { showsAtVenue, showsByArtist } from './repository'
 import { gapPattern, holdsPhrase } from './searchTerms'
 import type { ListedShow } from '@/components/ShowRows'
@@ -24,11 +26,12 @@ export interface ShowHistory {
   overall:  ShowRating | null
 }
 
-function listed(show: Show): ListedShow {
+function listed(show: Show & { headliner?: string }): ListedShow {
   return {
     id:       show.id,
     artist:   show.artist,
     support:  show.support,
+    headliner: show.headliner,
     venue:    show.venue,
     city:     show.city,
     state:    show.state,
@@ -88,7 +91,7 @@ function listedFromLog(log: ArtistLog): ListedShow {
 // it, so a show someone logged may be the only record of it Gigl has.
 export async function artistHistory(name: string): Promise<ShowHistory & { name: string; photo: string | null }> {
   const exact = name.trim().replace(/[\\%_]/g, ch => `\\${ch}`)
-  const [catalogue, logs, photoOf] = await Promise.all([
+  const [found, logs, photoOf] = await Promise.all([
     showsByArtist(name),
     supabase
       .from('logged_shows')
@@ -102,8 +105,16 @@ export async function artistHistory(name: string): Promise<ShowHistory & { name:
     getArtistImages(supabase, [name]),
   ])
 
+  // A night they opened is their own show here, with their own ratings and
+  // log (lib/openers.ts). One still to come is saved as the headliner's.
+  const today = windowEndIso()
+  const catalogue: (Show & { headliner?: string })[] = found.map(show => {
+    if (nameKey(show.artist) === nameKey(name) || (show.isoDate != null && show.isoDate > today)) return show
+    return asOpener(show, (show.support ?? []).find(act => nameKey(act) === nameKey(name)) ?? name.trim())
+  })
+
   const catalogueIds = new Set(catalogue.map(s => s.id))
-  const photo = photoOf(name) ?? catalogue.find(s => s.imageUrl)?.imageUrl ?? null
+  const photo = photoOf(name) ?? found.find(s => s.imageUrl)?.imageUrl ?? null
 
   // One row per logged show the catalogue doesn't have, from its first log.
   const loggedOnly = new Map<string, ListedShow>()
@@ -112,18 +123,15 @@ export async function artistHistory(name: string): Promise<ShowHistory & { name:
     loggedOnly.set(log.artist_id, listedFromLog(log))
   }
 
-  // Catalogue rows where this artist was support are rated under the
-  // headliner's name, so those ratings come by id.
-  const ratings = {
-    ...tallyRatings(logs),
-    ...(await ratingsForShows(supabase, catalogue.map(s => s.id))),
-  }
-  for (const show of catalogue) {
-    if (ratings[show.id] && nameKey(show.artist) !== nameKey(name)) ratings[show.id].headliners = true
-  }
+  const [catalogueRatings, headliners] = await Promise.all([
+    ratingsForShows(supabase, catalogue.filter(s => nameKey(s.artist) === nameKey(name)).map(s => s.id)),
+    headlinersOf(supabase, Array.from(loggedOnly.keys())),
+  ])
+  const ratings = { ...tallyRatings(logs), ...catalogueRatings }
+  loggedOnly.forEach(show => { show.headliner = headliners[nightId(show.id)] })
 
   // A listing's own photo is of its headliner, so a show this artist
-  // supported takes their photo instead.
+  // supports takes their photo instead.
   const shows = [...catalogue.map(listed), ...Array.from(loggedOnly.values())]
     .map(s => (s.imageUrl && nameKey(s.artist) === nameKey(name) ? s : { ...s, imageUrl: photo ?? s.imageUrl }))
 
@@ -133,18 +141,18 @@ export async function artistHistory(name: string): Promise<ShowHistory & { name:
   return { name: display, photo, ...split(shows), ratings, overall: overallRating(ratings) }
 }
 
-interface VenueLog extends ArtistLog { city: string | null; lat: number | null; lng: number | null }
+interface VenueLog extends ArtistLog { user_id: string; city: string | null; lat: number | null; lng: number | null }
 
 // A log keeps no city when its place couldn't be looked up as it was saved.
 // The catalogue row it came from still knows.
 async function placed(logs: VenueLog[]): Promise<VenueLog[]> {
-  const ids = Array.from(new Set(logs.filter(l => !l.city).map(l => l.artist_id)))
+  const ids = Array.from(new Set(logs.filter(l => !l.city).map(l => nightId(l.artist_id))))
   if (ids.length === 0) return logs
   const { data, error } = await supabase.from('shows').select('id, city, lat, lng').in('id', ids.slice(0, 100))
   if (error) console.error('venue log places lookup failed:', error.message)
   const place = new Map((data ?? []).map(row => [row.id as string, row]))
   return logs.map(l => {
-    const row = l.city ? null : place.get(l.artist_id)
+    const row = l.city ? null : place.get(nightId(l.artist_id))
     return row ? { ...l, city: row.city, lat: row.lat, lng: row.lng } : l
   })
 }
@@ -182,7 +190,7 @@ export async function venueHistory(name: string, city: string | null, state: str
     showsAtVenue(name, city, state),
     supabase
       .from('logged_shows')
-      .select('artist_id, artist_name, venue, stage, day, show_date, performance_rating, venue_rating, city, lat, lng')
+      .select('user_id, artist_id, artist_name, venue, stage, day, show_date, performance_rating, venue_rating, city, lat, lng')
       .ilike('venue', exact)
       .is('stage', null)
       .limit(1000)
@@ -194,13 +202,16 @@ export async function venueHistory(name: string, city: string | null, state: str
   const logs = city ? logsHere(await placed(allLogs), catalogue, city) : allLogs
 
   // One row per logged show the catalogue doesn't have. A night it has under
-  // another id is already listed; that log's rating still counts.
+  // another id is already listed; that log's rating still counts. An opener's
+  // log is the headliner's night, so it's a row only when nothing else is.
   const catalogueIds = new Set(catalogue.map(s => s.id))
   const night = (artist: string, date: string | null) => `${nameKey(artist)}|${date ?? ''}`
   const listedNights = new Set(catalogue.map(s => night(s.artist, s.isoDate)))
   const loggedOnly = new Map<string, ListedShow>()
-  for (const log of logs) {
-    if (catalogueIds.has(log.artist_id) || loggedOnly.has(log.artist_id)) continue
+  const nightsLogged = new Set<string>()
+  for (const log of [...logs].sort((a, b) => Number(isOpenerId(a.artist_id)) - Number(isOpenerId(b.artist_id)))) {
+    if (catalogueIds.has(nightId(log.artist_id)) || nightsLogged.has(nightId(log.artist_id))) continue
+    nightsLogged.add(nightId(log.artist_id))
     if (log.show_date && listedNights.has(night(log.artist_name, log.show_date))) continue
     loggedOnly.set(log.artist_id, { ...listedFromLog(log), city: log.city ?? '', lat: log.lat, lng: log.lng })
   }
@@ -223,7 +234,8 @@ export async function venueHistory(name: string, city: string | null, state: str
     state: first?.state ?? state ?? '',
     ...split(shows),
     ratings,
-    overall: overallRating(ratings),
+    // A room is rated once a night, however many of its acts someone logged.
+    overall: overallRating({ ...tallyRatings(oneLogPerNight(logs.filter(isRated))), ...catalogueRatings }),
   }
 }
 
@@ -260,7 +272,14 @@ export async function reviewedShows(query: string, limit: number): Promise<{ sho
     has(log.artist_name, term) || has(log.venue, term) || holdsPhrase(log.artist_name, query))
   const ratings = tallyRatings(logs)
   const first = new Map<string, ArtistLog>()
-  logs.forEach(log => { if (ratings[log.artist_id] && !first.has(log.artist_id)) first.set(log.artist_id, log) })
+  const rated = new Set(Object.keys(ratings))
+  logs.forEach(log => {
+    if (!ratings[log.artist_id] || first.has(log.artist_id)) return
+    // Found by its venue, a night is one result: the headliner's.
+    const named = has(log.artist_name, term) || holdsPhrase(log.artist_name, query)
+    if (!named && isOpenerId(log.artist_id) && rated.has(nightId(log.artist_id))) return
+    first.set(log.artist_id, log)
+  })
 
   const picked = Array.from(first.values())
     .sort((a, b) => ratings[b.artist_id].count - ratings[a.artist_id].count
@@ -269,15 +288,18 @@ export async function reviewedShows(query: string, limit: number): Promise<{ sho
   if (picked.length === 0) return { shows: [], ratings: {} }
 
   const { data: listings } = await supabase
-    .from('shows').select('id, venue, city, state, image_url')
-    .in('id', picked.map(log => log.artist_id))
+    .from('shows').select('id, artist, venue, city, state, image_url')
+    .in('id', picked.map(log => nightId(log.artist_id)))
   const listing = new Map((listings ?? []).map(row => [row.id as string, row]))
 
   const shows = picked.map(log => {
-    const row = listing.get(log.artist_id)
+    const row = listing.get(nightId(log.artist_id))
     const show = listedFromLog(log)
     return row
-      ? { ...show, venue: row.venue ?? show.venue, city: row.city ?? '', state: row.state ?? '', imageUrl: row.image_url ?? null }
+      ? {
+          ...show, venue: row.venue ?? show.venue, city: row.city ?? '', state: row.state ?? '',
+          ...(isOpenerId(log.artist_id) ? { headliner: row.artist } : { imageUrl: row.image_url ?? null }),
+        }
       : show
   })
   return { shows, ratings: Object.fromEntries(shows.map(s => [s.id, ratings[s.id]])) }

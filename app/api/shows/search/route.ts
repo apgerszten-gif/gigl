@@ -3,6 +3,7 @@ import { followedUpcoming, searchStoredShows, upcomingShows, type FollowedVenue 
 import { readNearby, readRadius } from '@/lib/shows/nearby'
 import { readGenres } from '@/lib/shows/genre'
 import { splitDates } from '@/lib/shows/searchTerms'
+import { asOpener, searchedAct } from '@/lib/openers'
 import { namedTown } from '@/lib/shows/towns'
 import { artistPhotos } from '@/lib/shows/artistImageSync'
 import { retainStartIso, windowEndIso } from '@/lib/dates'
@@ -74,6 +75,15 @@ async function showsAroundTown(
   if (!town) return null
   const { shows, next } = await upcomingShows(dates, { ...options, nearby: { centre: town, radiusMiles } })
   return shows.length ? { shows, town: { ...town, dates, next } } : null
+}
+
+// Someone who types an opener's name is logging the opener, so a night found
+// by its support act is listed as that act's own show (lib/openers.ts).
+function openersNamed(shows: Show[], q: string): Show[] {
+  return shows.map(show => {
+    const act = searchedAct(show, q)
+    return act ? asOpener(show, act) : show
+  })
 }
 
 // Matches outside Near me returned beside a typed search (see below).
@@ -161,7 +171,7 @@ export async function GET(req: NextRequest) {
     const around = page && !following && !nearby && offset === 0 && page.shows.length === 0 && page.next == null && q.trim()
       ? await showsAroundTown(q, { radiusMiles: readRadius(req.nextUrl.searchParams), home: readHome(req.nextUrl.searchParams), limit: UPCOMING_LIMIT, ...upcomingRange, genres })
       : null
-    const shows = around ? around.shows : page ? page.shows : await searchStoredShows(q, { nearby, range: pastRange, today })
+    const shows = around ? around.shows : page ? page.shows : openersNamed(await searchStoredShows(q, { nearby, range: pastRange, today }), q)
     const next = page ? { next: page.next } : {}
 
     // A typed search with Near me (or a city) on also answers with the
@@ -171,7 +181,7 @@ export async function GET(req: NextRequest) {
     const extra: { elsewhere?: Show[]; around?: Around } = around ? { around: around.town } : {}
     if (!page && nearby && q.trim()) {
       const near = new Set(shows.map(s => s.id))
-      const everywhere = await searchStoredShows(q, { range: pastRange, today, limit: ELSEWHERE_LIMIT + shows.length })
+      const everywhere = openersNamed(await searchStoredShows(q, { range: pastRange, today, limit: ELSEWHERE_LIMIT + shows.length }), q)
       extra.elsewhere = everywhere.filter(s => !near.has(s.id)).slice(0, ELSEWHERE_LIMIT)
     }
 

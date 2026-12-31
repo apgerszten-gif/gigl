@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { boardCities } from './boardCity'
 import { nameKey } from './nameKey'
+import { nightId } from './openers'
 
 // Top reviewers (/leaders): who has reviewed the most shows in words, ever.
 // A log with stars and no words doesn't count. The same reviews make every
@@ -8,6 +9,7 @@ import { nameKey } from './nameKey'
 
 export interface Review {
   userId: string
+  // The night: reviewing the openers too is still one show reviewed.
   showId: string
   // Likes from anyone but the reviewer.
   hearts: number
@@ -83,14 +85,18 @@ export interface BoardOption { board: Exclude<Board, { kind: 'everywhere' }>; co
 export function boardOptions(reviews: Review[]): { cities: BoardOption[]; venues: BoardOption[] } {
   const cities = new Map<string, BoardOption>()
   const venues = new Map<string, BoardOption>()
-  const add = (map: Map<string, BoardOption>, key: string, board: BoardOption['board']) => {
+  const counted = new Set<string>()
+  const add = (map: Map<string, BoardOption>, key: string, board: BoardOption['board'], once: string) => {
+    if (counted.has(`${board.kind}|${key}|${once}`)) return
+    counted.add(`${board.kind}|${key}|${once}`)
     const option = map.get(key) ?? { board, count: 0 }
     option.count += 1
     map.set(key, option)
   }
-  for (const { city, venue } of reviews) {
-    if (city) add(cities, nameKey(city), { kind: 'city', city })
-    if (venue) add(venues, `${nameKey(venue)}|${nameKey(city ?? '')}`, { kind: 'venue', venue, city })
+  for (const { city, venue, userId, showId } of reviews) {
+    const once = `${userId}|${showId}`
+    if (city) add(cities, nameKey(city), { kind: 'city', city }, once)
+    if (venue) add(venues, `${nameKey(venue)}|${nameKey(city ?? '')}`, { kind: 'venue', venue, city }, once)
   }
   const busiest = (map: Map<string, BoardOption>) =>
     Array.from(map.values()).sort((a, b) => b.count - a.count || boardName(a.board).localeCompare(boardName(b.board)))
@@ -177,7 +183,7 @@ export async function loadReviewers(client: SupabaseClient): Promise<ReviewerDat
   // Not a venue: a festival set's `stage`.
   const cityOf = boardCities()
   const reviews: Review[] = logs.map(l => ({
-    userId: l.user_id, showId: l.artist_id, hearts: hearts.get(l.id) ?? 0, at: l.created_at,
+    userId: l.user_id, showId: nightId(l.artist_id), hearts: hearts.get(l.id) ?? 0, at: l.created_at,
     city: cityOf(l), venue: l.stage ? null : l.venue?.trim() || null,
   }))
 
