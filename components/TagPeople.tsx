@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, Search, X } from 'lucide-react'
+import { Check, Plus, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/components/AuthProvider'
 import { hasBlockedWord } from '@/lib/blockedWords'
@@ -301,8 +301,11 @@ export function NotesWithMentions({ value, onChange, placeholder, graph, exclude
 
 // "Went with": everyone tagged, however they were tagged, and the search bar
 // for tagging someone the review doesn't mention.
-export function WentWithField({ tagged, graph, onAdd, onRemove }: {
+// `suggested` is offered as a dashed chip to tap, never tagged on its own: the
+// person whose Feed card this log was started from.
+export function WentWithField({ tagged, suggested, graph, onAdd, onRemove }: {
   tagged:   TaggedPerson[]
+  suggested?: TaggedPerson | null
   graph:    PeopleGraph
   onAdd:    (person: TaggedPerson) => void
   onRemove: (person: TaggedPerson) => void
@@ -310,6 +313,8 @@ export function WentWithField({ tagged, graph, onAdd, onRemove }: {
   const [query, setQuery]     = useState('')
   const [focused, setFocused] = useState(false)
   const taggedIds = new Set(tagged.map(p => p.id))
+  const offer = suggested && suggested.id !== graph.userId && !taggedIds.has(suggested.id) && !graph.blocked.has(suggested.id)
+    ? suggested : null
 
   function pick(person: TaggedPerson, follow: boolean) {
     onAdd(person)
@@ -319,8 +324,8 @@ export function WentWithField({ tagged, graph, onAdd, onRemove }: {
 
   return (
     <section className="space-y-1.5">
-      {tagged.length > 0 && <Label tone="ink">Went with</Label>}
-      {tagged.length > 0 && (
+      {(tagged.length > 0 || offer) && <Label tone="ink">Went with</Label>}
+      {(tagged.length > 0 || offer) && (
         <div className="flex flex-wrap gap-1.5 pb-0.5">
           {tagged.map(person => (
             <span
@@ -334,6 +339,18 @@ export function WentWithField({ tagged, graph, onAdd, onRemove }: {
               </button>
             </span>
           ))}
+          {offer && (
+            <button
+              type="button"
+              onClick={() => onAdd(offer)}
+              aria-label={`Add @${offer.username} to who you went with`}
+              className="inline-flex items-center gap-1.5 rounded-full border-1.5 border-dashed border-accent/60 py-0.5 pl-0.5 pr-2 text-[12px] font-semibold text-accent-light"
+            >
+              <PersonPhoto name={offer.display_name || offer.username} src={offer.avatar_url} className="w-5 h-5 text-[9px] border border-ink/15" />
+              @{offer.username}
+              <Plus className="w-3 h-3" strokeWidth={2.5} />
+            </button>
+          )}
         </div>
       )}
       <label className={`${inputBox} flex items-center gap-2 px-3 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>

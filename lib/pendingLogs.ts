@@ -202,6 +202,12 @@ export function getPendingLogForArtist(userId: string, artistId: string): LogWri
   return readQueue().find(q => q.payload.user_id === userId && q.payload.artist_id === artistId)?.payload ?? null
 }
 
+// Every rating of theirs still waiting to sync, for a list that marks the
+// shows they've logged.
+export function getPendingLogs(userId: string): LogWrite[] {
+  return readQueue().filter(q => q.payload.user_id === userId).map(q => q.payload)
+}
+
 // Forgets everything still waiting locally for a show: a queued save (which
 // the next sync would otherwise write back as a new log), a signed-out draft
 // and anything typed on the log screen. Used once someone deletes that log.

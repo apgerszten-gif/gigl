@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowUpDown, Pencil, Plus, X } from 'lucide-react'
+import { ArrowUpDown, Check, Pencil, Plus, X } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
-import { editLogHref } from '@/lib/editLog'
+import { editLogHref, logThisShowHref, type EditableLog } from '@/lib/editLog'
+import { getPendingLogs } from '@/lib/pendingLogs'
 import { NIMINO_SHOW_ID } from '@/lib/niminoShow'
 import { FinishNiminoPrompt } from '@/components/FinishNiminoPrompt'
 import { venueHref } from '@/lib/showLinks'
@@ -34,7 +35,7 @@ import { ShareReviewSheet, type SharedReview } from '@/components/ShareReviewShe
 import { ReviewPopup } from '@/components/ReviewPopup'
 import { FEED_SEARCH_MIN, FeedSearchBar, FeedSearchResults } from '@/components/FeedSearch'
 import {
-  ArtistPhoto, Card, Chip, DateTag, EmptyState, LoadingLabel, PersonPhoto, Place, PullQuote, Stars, btnPrimary, placeOf,
+  ArtistPhoto, Card, Chip, DateTag, EmptyState, LoadingLabel, PersonPhoto, Place, PullQuote, Stars, btnPrimary, btnQuiet, btnSecondary, placeOf,
 } from '@/components/ui'
 import { useAuth } from '@/components/AuthProvider'
 import { readCache, writeCache } from '@/lib/staleCache'
@@ -110,6 +111,12 @@ type LogRow = Omit<GlobalLog, 'username' | 'avatar_url' | 'tagged' | 'like_user_
   show_comments?: { count: number }[] | null
 }
 
+// The same act on the same night: a show can be listed under more than one id
+// (Ticketmaster's and setlist.fm's, say), and your log may be under the other.
+function nightOf(log: EditableLog): string | null {
+  return log.show_date ? `${log.artist_name?.trim().toLowerCase()}|${log.show_date}` : null
+}
+
 function distanceFrom(centre: { lat: number; lng: number }, log: GlobalLog): number {
   return log.lat != null && log.lng != null ? distanceInMiles(centre, { lat: log.lat, lng: log.lng }) : Infinity
 }
@@ -142,6 +149,9 @@ function FeedInner() {
   // only a failed save takes it back; a re-read of the Feed can't undo it.
   // Comment changes are kept until a read that started after them.
   const [myLikes, setMyLikes]             = useState<Record<string, boolean>>({})
+  // Your own logs, by show id and by night, so other people's cards know
+  // whether to offer "+ Log this show" or say "Logged". Null until read.
+  const [myLogs, setMyLogs]               = useState<{ userId: string; byShow: Map<string, EditableLog> } | null>(null)
   const [commentDeltas, setCommentDeltas] = useState<Record<string, { delta: number; at: number }>>({})
   const [activeComments, setActiveComments] = useState<string | null>(null)
   const [activeLikers, setActiveLikers] = useState<string | null>(null)
@@ -255,6 +265,7 @@ function FeedInner() {
     console.log(`[perf] feed:load start userId=${userId}`)
 
     const request = ++feedRequest.current
+    if (userId) void readMyLogs(userId)
 
     // Stands in for the per-person queries when nobody is signed in.
     const nothing = Promise.resolve({ data: null, error: null })
@@ -303,6 +314,23 @@ function FeedInner() {
     setCommentDeltas(prev => Object.fromEntries(Object.entries(prev).filter(([, d]) => d.at > loadStart)))
     setLoading(false)
     timeMark(`feed:load total (${withUsernames.length} logs)`, loadStart)
+  }
+
+  // Which shows you've logged, with any still waiting to sync. Read beside the
+  // Feed rather than with it, so it never holds the cards up. If it can't be
+  // read, cards offer "+ Log this show" anyway: the log screen finds an
+  // earlier log of yours for itself.
+  async function readMyLogs(userId: string) {
+    const { data, error } = await timeQuery('feed:my-logs', supabase
+      .from('logged_shows').select('artist_id, artist_name, stage, day, venue, show_date').eq('user_id', userId))
+    if (error) console.error('own logs failed:', error.message)
+    const byShow = new Map<string, EditableLog>()
+    for (const log of [...getPendingLogs(userId), ...((data ?? []) as EditableLog[])]) {
+      byShow.set(log.artist_id, log)
+      const night = nightOf(log)
+      if (night) byShow.set(night, log)
+    }
+    setMyLogs({ userId, byShow })
   }
 
   // The 200 logs for a sort. Each one orders in the database, so the 200 are
@@ -524,6 +552,36 @@ function FeedInner() {
     ...(openReview && typeof openReview === 'object' ? [openReview.artist_name ?? ''] : []),
   ])
 
+  // "+ Log this show" on someone else's log, or "Logged" once you have it,
+  // which opens yours to update.
+  function logAction(item: GlobalLog) {
+    if (authLoading || item.user_id === user?.id) return null
+    if (user && myLogs?.userId !== user.id) return null
+    const night = nightOf(item)
+    const mine = user ? myLogs?.byShow.get(item.artist_id) ?? (night ? myLogs?.byShow.get(night) : undefined) : undefined
+    const name = item.artist_name ?? 'this show'
+    return mine ? (
+      <Link
+        href={editLogHref(mine, '/feed')}
+        prefetch={false}
+        aria-label={`Logged. Update your log of ${name}`}
+        className={`${btnQuiet} gap-1 px-3 py-1.5 text-[10px] uppercase tracking-label`}
+      >
+        <Check className="w-3 h-3" strokeWidth={2.5} />
+        Logged
+      </Link>
+    ) : (
+      <Link
+        href={logThisShowHref(item, item.username)}
+        prefetch={false}
+        aria-label={`Log this show: ${name}`}
+        className={`${btnSecondary} px-3 py-1.5 text-[11px]`}
+      >
+        + Log this show
+      </Link>
+    )
+  }
+
   // One log's card: in the Feed, and on its own in the open review.
   function renderCard(item: GlobalLog, key: string, large = false) {
     const name      = item.artist_name ?? 'Unknown'
@@ -657,6 +715,7 @@ function FeedInner() {
           onToggleLike={() => toggleLike(item)}
           onOpenLikers={() => setActiveLikers(item.id)}
           onOpenComments={() => setActiveComments(item.id)}
+          action={logAction(item)}
         />
       </Card>
     )

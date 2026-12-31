@@ -3,7 +3,8 @@
 import { Heart, MessageCircle } from 'lucide-react'
 
 // The row under each Feed card: a heart (show_likes) and a comment button,
-// side by side on the left, each with its count once there is one. The
+// side by side on the left, each with its count once there is one, and
+// `action` on the right ("+ Log this show" on other people's logs). The
 // fire / laugh / wow reactions that used to sit beside the heart are gone
 // from the app; rows already in show_reactions are kept, just not shown.
 
@@ -14,9 +15,10 @@ export interface ReactionBarProps {
   onToggleLike:   () => void
   onOpenLikers:   () => void
   onOpenComments: () => void
+  action?:        React.ReactNode
 }
 
-export function ReactionBar({ likeCount, likedByMe, commentCount, onToggleLike, onOpenLikers, onOpenComments }: ReactionBarProps) {
+export function ReactionBar({ likeCount, likedByMe, commentCount, onToggleLike, onOpenLikers, onOpenComments, action }: ReactionBarProps) {
   return (
     <div className="px-2.5 py-1.5 flex items-center gap-1 border-t border-ink/10">
       {/* The heart likes; the number beside it lists who did. */}
@@ -51,6 +53,8 @@ export function ReactionBar({ likeCount, likedByMe, commentCount, onToggleLike, 
         <MessageCircle className="w-[18px] h-[18px]" strokeWidth={2} />
         {commentCount > 0 && <span className="text-[11px] font-semibold">{commentCount}</span>}
       </button>
+
+      {action && <div className="ml-auto flex flex-shrink-0">{action}</div>}
     </div>
   )
 }

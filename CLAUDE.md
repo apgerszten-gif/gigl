@@ -91,7 +91,7 @@ Read [docs/texts-and-qr.md](docs/texts-and-qr.md) before touching review texts, 
 
 ## Logging a show
 
-`/log` picks the show, `/log-start` hands it on, `/log-show` is the form. `/select-festival` redirects to `/log`; keep that for old links. `lib/useStartLogging.ts` starts a log from any list, and `returnTo` is followed only to the paths `/log-show` lists.
+`/log` picks the show, `/log-start` hands it on, `/log-show` is the form. `/select-festival` redirects to `/log`; keep that for old links. `lib/useStartLogging.ts` starts a log from any list; "+ Log this show" on a Feed card links straight to `/log-show` instead (`logThisShowHref` in `lib/editLog.ts`), so festival sets work too, with `with=<handle>` to offer the poster under "Went with" (never tagged unasked). A card says "Logged" when you have a log of that show id, or of the same act on the same date under another id. `returnTo` is followed only to the paths `/log-show` lists.
 
 ### Saving
 
