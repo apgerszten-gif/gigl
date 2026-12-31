@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { emailRefusal } from '@/lib/emailRefusal'
 import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
 import { signupMetadata } from '@/lib/visitor'
@@ -44,7 +45,7 @@ export function EmailAuthPage() {
       const { data, error: signUpError } = await supabase.auth.signUp({
         email, password, options: { data: signupMetadata() },
       })
-      if (signUpError) { setError(signUpError.message); setLoading(false); return }
+      if (signUpError) { setError(emailRefusal(signUpError, 'Sign-up failed. Please try again.', { phone: false })); setLoading(false); return }
       if (data.user) {
         await supabase.from('profiles').upsert({
           id:           data.user.id,
@@ -55,7 +56,7 @@ export function EmailAuthPage() {
     } else {
       setLoading(true)
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
-      if (signInError) { setError(signInError.message); setLoading(false); return }
+      if (signInError) { setError(emailRefusal(signInError, 'Sign-in failed. Please try again.', { phone: false })); setLoading(false); return }
     }
 
     setLoading(false)

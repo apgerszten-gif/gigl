@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { AuthError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
+import { RETIRED_ACCOUNT } from '@/lib/emailRefusal'
 import { pathAfterSignIn } from '@/lib/afterSignIn'
 import { LoadingLabel } from '@/components/ui'
 
@@ -18,7 +19,7 @@ import { LoadingLabel } from '@/components/ui'
 function whyNot(refused: AuthError | null): string {
   const details = (refused as { details?: { code?: string } | null } | null)?.details
   if (details?.code === 'user_banned' || /banned/i.test(refused?.message ?? '')) {
-    return 'That goes with an older Gigl account, from before phone sign-up. Sign in with your phone number instead.'
+    return RETIRED_ACCOUNT
   }
   if (details?.code === 'otp_expired') return 'That link has expired. Sign in again to get a new one.'
   return "That didn't work. Try again, or sign in with your phone number."
