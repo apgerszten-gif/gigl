@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAuth } from '@/components/AuthProvider'
+import { ContentMenu } from '@/components/ContentMenu'
 import { FollowButton } from '@/components/FollowButton'
 import { LoadFailed } from '@/components/LoadFailed'
 import { Logo } from '@/components/Logo'
@@ -163,9 +164,12 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
                 <PersonPhoto name={author.username} src={author.avatar_url} className="w-8 h-8 text-sm border border-ink/15" />
                 <span className="text-[13px] font-semibold truncate">@{author.username}</span>
               </Link>
-              {hidden
-                ? <span className="font-display text-[15px] font-bold tracking-[0.3em] text-accent" aria-label="Rating hidden until you rate">?????</span>
-                : score != null && <Stars score={score} size={16} />}
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {hidden
+                  ? <span className="font-display text-[15px] font-bold tracking-[0.3em] text-accent" aria-label="Rating hidden until you rate">?????</span>
+                  : score != null && <Stars score={score} size={16} />}
+                <ContentMenu kind="log" targetId={log.id} ownerId={author.id} ownerName={author.username} onBlocked={() => setLog(null)} />
+              </div>
             </div>
 
             <div className="flex items-center gap-3">

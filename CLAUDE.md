@@ -224,8 +224,9 @@ It finds shows from where and when someone's photos were taken (`components/phot
 ## Moderation and account deletion
 
 - **Reporting, blocking and in-app account deletion are App Store requirements** (Apple guidelines 1.2 and 5.1.1(v)). Don't remove them.
-- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews and profiles files `reports` and `blocks`; `/admin` shows open reports. The `/r/` page and the ratings sheet (artist and venue pages) show reviews without the menu.
+- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews, `/r/`, the ratings sheet and profiles files `reports` and `blocks`; `/admin` shows open reports. Any new place that shows someone's words needs it. Blocked people in the footer on You (`components/BlockedPeople.tsx`) lists them with Unblock.
 - A block hides logs and comments through the read policies on `logged_shows` and `show_comments` (`private.is_blocked_with`), so it applies only to reads made with the viewer's session. Server pages without one (`/u/<name>`, `/artist/<id>`) still show everything.
+- **Blocked words** (`lib/blockedWords.ts`, with a copy in the "Blocked words" SQL block, run by hand: change both). Whole words only. A slur in a review or comment is starred out and the rest posts, because a refused log would sit in the pending queue for good; a name or username is refused. Artist and venue names are never checked.
 - `/delete-account` → `lib/accountDeletion.ts` deletes only files in the user's own storage folders, never paths taken from `media_urls`, which a log's owner can point at anyone's file.
 
 ## Screens and features

@@ -10,6 +10,7 @@ import { CENTRED, framingStyle, readFraming, resolveMediaUrls, withFraming, type
 import { PhotoFramer } from '@/components/PhotoFramer'
 import { waitForPendingFlush } from '@/lib/pendingLogs'
 import { clearFormDraft } from '@/lib/formDraft'
+import { BlockedPeople } from '@/components/BlockedPeople'
 import { LoadFailed } from '@/components/LoadFailed'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
@@ -32,7 +33,8 @@ import {
   btnPrimary, btnQuiet, btnSecondary, fieldInput, inputBox,
 } from '@/components/ui'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
-import { USERNAME_RULES_TEXT, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
+import { NAME_RULES_TEXT, USERNAME_RULES_TEXT, isValidFullName, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
+import { starOut } from '@/lib/blockedWords'
 import { USERNAME_SET_EVENT } from '@/lib/usernameSet'
 import { uploadAvatar, removeAvatar } from '@/lib/avatar'
 import { uploadFile } from '@/lib/mediaUpload'
@@ -334,7 +336,7 @@ export default function ProfilePage() {
     setEditError(null)
     // What to say about the photo once the words are known to be in.
     let photoNote: string | null = null
-    const review = editReview.trim() || null
+    const review = starOut(editReview.trim()) || null
     const reworded = review !== (shows.find(s => s.id === showId)?.review ?? null)
     const tags   = editTags.length > 0 ? editTags : null
     let photoUrl: string | null | undefined = undefined
@@ -471,7 +473,9 @@ export default function ProfilePage() {
     const handle = normalizeUsername(handleDraft)
     if (!display) { setNameError('Add your name so friends can find you.'); return }
     if (!handle) { setNameError('Pick a username.'); return }
-    if (!isValidUsername(handle)) { setNameError(USERNAME_RULES_TEXT); return }
+    if (display !== profile.display_name && !isValidFullName(display)) { setNameError(NAME_RULES_TEXT); return }
+    // What they already have stays theirs, whatever has been reserved since.
+    if (handle !== profile.username && !isValidUsername(handle)) { setNameError(USERNAME_RULES_TEXT); return }
     setNameBusy(true)
     setNameError(null)
     const { error } = await supabase
@@ -480,7 +484,10 @@ export default function ProfilePage() {
       .eq('id', user.id)
     setNameBusy(false)
     if (error) {
-      setNameError(error.code === '23505' ? 'That username is taken. Try another.' : "Couldn't save that. Try again.")
+      // 23514: the database's own check on names (end of supabase-schema.sql).
+      setNameError(error.code === '23505' ? 'That username is taken. Try another.'
+        : error.code === '23514' ? error.message
+        : "Couldn't save that. Try again.")
       return
     }
     setProfile(p => p ? { ...p, display_name: display, username: handle } : p)
@@ -519,6 +526,7 @@ export default function ProfilePage() {
   const footer = (
     <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
       <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>
+      <BlockedPeople className="underline underline-offset-[3px]" />
       <Link href="/privacy" className="underline underline-offset-[3px]">Privacy Policy</Link>
       <Link href="/terms" className="underline underline-offset-[3px]">Terms of Service</Link>
       <a href={SUPPORT_MAILTO} className="underline underline-offset-[3px]">Contact us</a>

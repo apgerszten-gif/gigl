@@ -9,6 +9,7 @@ import { ContentMenu } from '@/components/ContentMenu'
 import { LoadFailedLine } from '@/components/LoadFailed'
 import { LikersSheet } from '@/components/LikersSheet'
 import { PeopleResults, usePeopleGraph } from '@/components/TagPeople'
+import { starOut } from '@/lib/blockedWords'
 import { createClient } from '@/lib/supabase/client'
 import { SEND_ONCE_HEADER } from '@/lib/supabaseFetch'
 import { activeMention, mentionedUsernames, splitMentions, type TaggedPerson } from '@/lib/tags'
@@ -179,7 +180,7 @@ export function CommentsModal({
   }, [loggedShowId, attempt])
 
   async function post() {
-    const text = body.trim()
+    const text = starOut(body.trim())
     if (!text || !user || posting) return
     setPosting(true)
     const { data, error } = await supabase
@@ -208,7 +209,7 @@ export function CommentsModal({
   }
 
   async function saveEdit() {
-    const text = editText.trim()
+    const text = starOut(editText.trim())
     if (!editingId || !text || saving) return
     const target = comments.find(c => c.id === editingId)
     if (!target || text === target.body) { setEditingId(null); return }

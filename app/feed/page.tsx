@@ -423,6 +423,7 @@ function FeedInner() {
   // leaves them out anyway, under the logged_shows read policy). The cache
   // too, or a repeat visit would flash them back in before that load.
   function hidePerson(userId: string) {
+    if (openReview && typeof openReview === 'object' && openReview.user_id === userId) closeReview()
     const remaining = globalFeed.filter(item => item.user_id !== userId)
     setGlobalFeed(remaining)
     writeCache(FEED_CACHE_KEY, remaining)

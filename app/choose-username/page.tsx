@@ -7,7 +7,9 @@ import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { useAuth } from '@/components/AuthProvider'
 import { flushStash, hasStash, takeNextAfterSignIn } from '@/lib/wrapped/stash'
 import { pathAfterSignIn } from '@/lib/afterSignIn'
-import { normalizeUsername, isValidUsername, normalizeFullName, FULL_NAME_MAX, USERNAME_RULES_TEXT } from '@/lib/username'
+import {
+  normalizeUsername, isValidFullName, isValidUsername, normalizeFullName, FULL_NAME_MAX, NAME_RULES_TEXT, USERNAME_RULES_TEXT,
+} from '@/lib/username'
 import { Logo } from '@/components/Logo'
 import {
   ArtistPhoto, Card, ErrorNote, Field, Label, PersonPhoto, Place, Stars, btnPrimary, fieldInput,
@@ -25,7 +27,7 @@ export default function ChooseUsernamePage() {
   const [checking, setChecking] = useState(true)
   // Someone who picked a username already and is only here for their name
   // (lib/afterSignIn.ts sends accounts with no name here).
-  const [hadUsername, setHadUsername] = useState(false)
+  const [hadUsername, setHadUsername] = useState<string | null>(null)
   // The account couldn't be read. Showing the empty form then would let
   // someone who already has a name and username overwrite them.
   const [loadFailed, setLoadFailed] = useState(false)
@@ -47,7 +49,7 @@ export default function ChooseUsernamePage() {
       // an email address. A phone sign-up's placeholder (user_1a2b3c4d)
       // isn't worth suggesting.
       if (data?.username && (data.username_set || user.email)) setUsername(data.username)
-      setHadUsername(!!data?.username_set)
+      setHadUsername(data?.username_set ? data.username : null)
       // An email sign-up starts with the part before the @ as its name,
       // which isn't one; anything else they typed themselves.
       const emailPart = user.email?.split('@')[0]
@@ -68,7 +70,9 @@ export default function ChooseUsernamePage() {
     if (!name) { setError('Add your name so friends can find you.'); return }
     const cleaned = normalizeUsername(username)
     if (!cleaned) { setError('Pick a username to continue.'); return }
-    if (!isValidUsername(cleaned)) { setError(USERNAME_RULES_TEXT); return }
+    if (!isValidFullName(name)) { setError(NAME_RULES_TEXT); return }
+    // The one they already have stays theirs, whatever has been reserved since.
+    if (cleaned !== hadUsername && !isValidUsername(cleaned)) { setError(USERNAME_RULES_TEXT); return }
     if (!user) { router.replace('/'); return }
     setLoading(true)
 
