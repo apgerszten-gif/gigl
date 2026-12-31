@@ -12,10 +12,11 @@ import { catalogueShowsAtVenue, ticketmasterGenres, upsertVenueShows, type Venue
 import { RETAIN_DAYS } from '../dates'
 import { guessGenre } from '../shows/guessGenre'
 import { nameKey } from '../nameKey'
-import { FetchError, RobotsDisallowed, fetchIfAllowed, resetFetchState, type Fetched } from './fetch'
+import { RobotsDisallowed, fetchIfAllowed, resetFetchState, type Fetched } from './fetch'
 import {
-  billFor, detectEventsCalendarApi, eventsFromIcs, eventsFromSquarespace, eventsFromTribe, extractJsonLdEvents,
-  findCalendarLinks, findIcsLink, isMusic, looksLikeSquarespace, sameArtist, type VenueEvent,
+  billFor, detectEventsCalendarApi, eventsFromIcs, eventsFromSquarespace, eventsFromSquarespaceHtml, eventsFromTessera,
+  eventsFromTribe, extractJsonLdEvents, findCalendarLinks, findEventLinks, findIcsLink, isMusic, lineupOf,
+  looksLikeSquarespace, sameArtist, type VenueEvent,
 } from './parse'
 import { VENUES, type Venue } from './list'
 import { SYNC_CITIES } from '../shows/cities'
@@ -23,7 +24,7 @@ import type { VenueMethod, VenueResult, VenueSyncMode, VenueSyncReport, VenueSta
 
 // Sites fetched at once. Each site is still one request at a time
 // (lib/venues/fetch.ts), so this only overlaps different venues' waiting.
-const CONCURRENCY = 10
+const CONCURRENCY = 16
 
 // Fetching stops here so the dedupe, the write and the report always happen
 // inside the function's 300s. Venues not reached are reported as such, and
@@ -38,6 +39,19 @@ const TRIBE_PER_PAGE = 50
 const TRIBE_MAX_PAGES = 12
 
 const SAMPLE_SIZE = 3
+
+// A page with fewer events than this may be showing one highlight rather than
+// the calendar, so the search for the calendar goes on.
+const ENOUGH_EVENTS = 4
+
+// Many calendars only link to a page per event, and those pages carry the
+// JSON-LD. Up to this many are read a night: always the soonest, then a
+// different stretch of the rest each day, since a row stays once written.
+const MAX_EVENT_PAGES = 30
+const SOONEST_PAGES   = 12
+// Stop when the first few have nothing readable, or a slow site has had its share.
+const TRY_PAGES       = 3
+const SITE_BUDGET_MS  = 75_000
 
 function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10)
@@ -104,7 +118,12 @@ async function readPage(page: Fetched, venue: Venue, from: string, to: string): 
     } catch {
       // fall through
     }
+    const listed = eventsFromSquarespaceHtml(html, page.url)
+    if (listed.length > 0) return { method: 'squarespace', pageUrl: page.url, events: listed }
   }
+
+  const cards = eventsFromTessera(html, isoDay(new Date()), page.url)
+  if (cards.length > 0) return { method: 'cards', pageUrl: page.url, events: cards }
 
   const jsonLd = extractJsonLdEvents(html, venue.tz, page.url)
   if (jsonLd.length > 0) return { method: 'jsonld', pageUrl: page.url, events: jsonLd }
@@ -129,12 +148,21 @@ class VenueFailure extends Error {
   }
 }
 
-async function fetchPage(url: string): Promise<Fetched> {
+// "www." and the bare name are often set up separately, and one of them is
+// left broken.
+function otherHost(url: string): string {
+  const parsed = new URL(url)
+  parsed.hostname = parsed.hostname.startsWith('www.') ? parsed.hostname.slice(4) : `www.${parsed.hostname}`
+  return parsed.toString()
+}
+
+async function fetchPage(url: string, retry = false): Promise<Fetched> {
   let res: Fetched
   try {
     res = await fetchIfAllowed(url)
   } catch (err) {
     if (err instanceof RobotsDisallowed) throw new VenueFailure('robots', err.message)
+    if (retry) return fetchPage(otherHost(url))
     const message = err instanceof Error ? err.message : String(err)
     throw new VenueFailure('error', message)
   }
@@ -143,22 +171,88 @@ async function fetchPage(url: string): Promise<Fetched> {
   return res
 }
 
-// The venue's events: from the URL on file, or one hop away on a same-site
-// link that looks like its calendar.
-async function discover(venue: Venue, from: string, to: string): Promise<Found | null> {
-  const home = await fetchPage(venue.url)
-  const direct = await readPage(home, venue, from, to)
-  if (direct) return direct
+// Tonight's share of a calendar's event pages.
+function tonightsPages(links: string[]): string[] {
+  if (links.length <= MAX_EVENT_PAGES) return links
+  const rest = links.slice(SOONEST_PAGES)
+  const share = MAX_EVENT_PAGES - SOONEST_PAGES
+  const start = (Math.floor(Date.now() / 86_400_000) * share) % rest.length
+  return links.slice(0, SOONEST_PAGES).concat(rest.concat(rest).slice(start, start + share))
+}
 
-  for (const link of findCalendarLinks(home.body, home.url)) {
+async function readEventPages(links: string[], venue: Venue, stop: () => boolean): Promise<VenueEvent[]> {
+  const events = new Map<string, VenueEvent>()
+  let read = 0
+  for (const link of tonightsPages(links)) {
+    if (stop() || (read >= TRY_PAGES && events.size === 0)) break
+    read++
     try {
-      const found = await readPage(await fetchPage(link), venue, from, to)
-      if (found) return found
+      const page = await fetchPage(link)
+      for (const event of extractJsonLdEvents(page.body, venue.tz, page.url)) {
+        events.set(`${event.isoDate}|${nameKey(event.title)}`, { ...event, eventUrl: event.eventUrl ?? page.url })
+      }
     } catch {
-      // try the next candidate
+      // one page less
     }
   }
-  return null
+  return Array.from(events.values())
+}
+
+// Adds each upcoming event's openers from its own page (`lineups` in the
+// list). An event whose page can't be read is left out for the night rather
+// than written with nobody on it: that would wipe the openers a row has.
+async function withLineups(events: VenueEvent[], today: string, stop: () => boolean): Promise<VenueEvent[]> {
+  const out: VenueEvent[] = []
+  for (const event of events) {
+    if (event.isoDate < today || !event.detailUrl) { out.push(event); continue }
+    if (stop()) break
+    try {
+      out.push({ ...event, lineup: lineupOf((await fetchPage(event.detailUrl)).body) })
+    } catch {
+      // tomorrow
+    }
+  }
+  return out
+}
+
+// The venue's events: from the URL on file, or one hop away on a same-site
+// link that looks like its calendar, or else from the pages a calendar links
+// to, one per event.
+export async function discover(venue: Venue, from: string, to: string, outOfTime: () => boolean): Promise<Found | null> {
+  const startedAt = Date.now()
+  const stop = () => outOfTime() || Date.now() - startedAt > SITE_BUDGET_MS
+  const home = await fetchPage(venue.url, true)
+  const pages = [home]
+  let best = await readPage(home, venue, from, to)
+  const enough = () => !!best && best.events.length >= ENOUGH_EVENTS
+  let trouble: unknown = null
+
+  if (!enough()) {
+    for (const link of findCalendarLinks(home.body, home.url)) {
+      try {
+        const page = await fetchPage(link)
+        pages.push(page)
+        const found = await readPage(page, venue, from, to)
+        if (found && found.events.length > (best?.events.length ?? 0)) best = found
+      } catch (err) {
+        trouble = err
+      }
+      if (enough()) break
+    }
+  }
+
+  if (!enough()) {
+    const lists = pages.map(page => ({ page, links: findEventLinks(page.body, page.url) })).sort((a, b) => b.links.length - a.links.length)
+    if (lists[0].links.length > (best?.events.length ?? 0)) {
+      const events = await readEventPages(lists[0].links, venue, stop)
+      if (events.length > (best?.events.length ?? 0)) best = { method: 'jsonld', pageUrl: lists[0].page.url, events }
+    }
+  }
+
+  // A calendar that wouldn't load isn't an empty one.
+  if (!best && trouble) throw trouble
+  if (best && venue.lineups) best = { ...best, events: await withLineups(best.events, isoDay(new Date()), stop) }
+  return best
 }
 
 // ── Listings to rows ─────────────────────────────────────────────────────────
@@ -285,7 +379,7 @@ export async function syncVenues(mode: VenueSyncMode, venues: Venue[] = VENUES):
     const result = emptyResult(venue, 'no-events')
     results.set(venue.id, result)
     try {
-      const found = await discover(venue, from, to)
+      const found = await discover(venue, from, to, outOfTime)
       if (!found) return
       result.status  = 'ok'
       result.method  = found.method
