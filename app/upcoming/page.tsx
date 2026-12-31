@@ -9,7 +9,7 @@ import { FEED_SEARCH_MIN, FeedSearchBar } from '@/components/FeedSearch'
 import { Logo } from '@/components/Logo'
 import { UpcomingSearchResults } from '@/components/UpcomingSearch'
 import { AppliedLine, PromptButton } from '@/components/PromptButton'
-import { RANGES, UpcomingFilters, type RangeId } from '@/components/UpcomingFilters'
+import { UpcomingFilters } from '@/components/UpcomingFilters'
 import { ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { SignUpSheet } from '@/components/SignUpSheet'
 import { TextReminderNote } from '@/components/TextReminderNote'
@@ -18,6 +18,7 @@ import { SlidersHorizontal } from 'lucide-react'
 import { chipLabels, type GenreId } from '@/lib/shows/genre'
 import { localIso } from '@/lib/dates'
 import { artistHref } from '@/lib/showLinks'
+import { DEFAULT_RANGE, addDays, isDay, rangeDates, rangeLabel, rangeWords, readRange, shortDay, type UpcomingRange } from '@/lib/upcomingRange'
 import { useFollowedNames } from '@/lib/useFollowedNames'
 import { DEFAULT_RADIUS, useNearby } from '@/lib/useNearby'
 import { useSearchCity } from '@/lib/useSearchCity'
@@ -32,8 +33,9 @@ import { useShowSharing } from '@/lib/useShowSharing'
 //
 //   - one Filters button beside the search box (components/UpcomingFilters.tsx)
 //     with three parts, all kept in this page's state:
-//       when:  Tonight, This weekend, Next 7 days, Next 30 days, worked out on
-//              this device, so "tonight" is the phone's tonight
+//       when:  Tonight, This weekend, Next 7 days, Next 30 days, or one day
+//              from a calendar (lib/upcomingRange.ts), worked out on this
+//              device, so "tonight" is the phone's tonight
 //       genre: any of those in lib/shows/genre.ts, read from shows.genre
 //       place: 10, 50 or 100 miles of you (or of a typed city), or anywhere
 //   - whose: Everything, or only the artists and venues you follow
@@ -45,8 +47,9 @@ import { useShowSharing } from '@/lib/useShowSharing'
 // The search box under the Everything / Following switch is the Feed's,
 // narrowed to what's coming up (components/UpcomingSearch.tsx): artists,
 // venues, and their upcoming shows anywhere. Its results stand in for the
-// list while it holds a search, and it's kept in the URL (?q=) like the
-// Feed's, so coming back from an artist page lands on the same results.
+// list while it holds a search. It's kept in the URL (?q=) like the Feed's,
+// and so is "when" (?when=), so coming back from an artist page lands on the
+// same results.
 
 type Scope = 'all' | 'following'
 
@@ -54,35 +57,8 @@ type Scope = 'all' | 'following'
 // home address never lands in a URL or a server log.
 const COORD_PRECISION = 2
 
-function addDays(date: Date, days: number): Date {
-  const next = new Date(date)
-  next.setDate(next.getDate() + days)
-  return next
-}
-
-// The date range a chip means, on this device's calendar. The weekend is
-// Friday to Sunday; from Friday on it has started, so it runs from today.
-function rangeDates(id: RangeId): { from: string; until: string } {
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  switch (id) {
-    case 'tonight':
-      return { from: localIso(today), until: localIso(today) }
-    case 'weekend': {
-      const day = today.getDay() // 0 Sunday … 6 Saturday
-      const start = day === 0 || day >= 5 ? today : addDays(today, 5 - day)
-      const end = day === 0 ? today : addDays(today, 7 - day)
-      return { from: localIso(start), until: localIso(end) }
-    }
-    case 'week':
-      return { from: localIso(today), until: localIso(addDays(today, 6)) }
-    case 'month':
-      return { from: localIso(today), until: localIso(addDays(today, 29)) }
-  }
-}
-
 function dayLabel(iso: string, today: string, tomorrow: string): string {
-  const date = new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+  const date = shortDay(iso)
   if (iso === today) return `Tonight · ${date}`
   if (iso === tomorrow) return `Tomorrow · ${date}`
   return date
@@ -97,7 +73,7 @@ export default function UpcomingPage() {
   const followed = useFollowedNames()
 
   const [scope, setScope] = useState<Scope>('all')
-  const [range, setRange] = useState<RangeId>('week')
+  const [range, setRange] = useState<UpcomingRange>(DEFAULT_RANGE)
   const [genres, setGenres] = useState<GenreId[]>([])
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [askingSignUp, setAskingSignUp] = useState(false)
@@ -105,22 +81,28 @@ export default function UpcomingPage() {
   // Read from the URL after mounting rather than with useSearchParams, which
   // would need a Suspense boundary around the whole page.
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchRestored, setSearchRestored] = useState(false)
+  const [restored, setRestored] = useState(false)
   const searching = searchQuery.trim().length >= FEED_SEARCH_MIN
 
   useEffect(() => {
-    setSearchQuery(new URLSearchParams(window.location.search).get('q') ?? '')
-    setSearchRestored(true)
+    const params = new URLSearchParams(window.location.search)
+    setSearchQuery(params.get('q') ?? '')
+    setRange(readRange(params.get('when')))
+    setRestored(true)
   }, [])
 
-  useEffect(() => {
-    if (!searchRestored) return
+  function writeAddress() {
+    if (!restored) return
     const params = new URLSearchParams(window.location.search)
     if (searchQuery.trim()) params.set('q', searchQuery)
     else params.delete('q')
+    if (range !== DEFAULT_RANGE) params.set('when', range)
+    else params.delete('when')
     const qs = params.toString()
-    window.history.replaceState(null, '', qs ? `/upcoming?${qs}` : '/upcoming')
-  }, [searchQuery, searchRestored])
+    const address = qs ? `/upcoming?${qs}` : '/upcoming'
+    if (address !== window.location.pathname + window.location.search) window.history.replaceState(null, '', address)
+  }
+  useEffect(writeAddress, [searchQuery, range, restored])
 
   const centre = searchCity.city ?? (nearby.active ? nearby.coords : null)
   const lat = centre ? centre.lat.toFixed(COORD_PRECISION) : null
@@ -163,8 +145,9 @@ export default function UpcomingPage() {
 
   useEffect(() => {
     // Hold the first request until the remembered Near me choice is back, so
-    // a local list doesn't flash up as a nationwide one first.
-    if (!nearby.ready) return
+    // a local list doesn't flash up as a nationwide one first, and until the
+    // address has said which dates.
+    if (!nearby.ready || !restored) return
     if (scope === 'following' && !followed.loaded) return
 
     const key = `${scope}|${range}|${genres.join(',')}|${lat}|${lng}|${radius}|${followKey}|${retryToken}`
@@ -202,7 +185,7 @@ export default function UpcomingPage() {
       })
     return () => controller.abort()
     // params() reads exactly the values listed here.
-  }, [scope, range, genres, lat, lng, radius, followKey, followed.loaded, nearby.ready, retryToken])
+  }, [scope, range, genres, lat, lng, radius, followKey, followed.loaded, nearby.ready, restored, retryToken])
 
   async function loadMore() {
     if (next == null || moreLoading) return
@@ -239,24 +222,24 @@ export default function UpcomingPage() {
 
   const today = localIso(new Date())
   const tomorrow = localIso(addDays(new Date(), 1))
-  const rangeLabel = RANGES.find(r => r.id === range)!.label.toLowerCase()
   const placeWords = searchCity.city ? `in ${placeName(searchCity.city)}` : centre ? 'near you' : ''
-  const whenWords = range === 'tonight' ? 'tonight' : range === 'weekend' ? 'this weekend' : `in the ${rangeLabel}`
+  const whenWords = rangeWords(range)
+  const otherTime = isDay(range) ? 'another day' : 'a longer stretch'
   const genreWords = genres.length ? `for ${chipLabels(genres).join(', ')}` : ''
 
   // What the Filters button has applied, in a line under the search box. The
   // defaults (50 miles, the next 7 days, every genre) are what the page opens
   // with, so the button only counts what has been changed from them.
   const placeChanged = searchCity.city != null || nearby.status === 'off' || (nearby.active && radius !== DEFAULT_RADIUS)
-  const filterCount = (range !== 'week' ? 1 : 0) + (genres.length > 0 ? 1 : 0) + (placeChanged ? 1 : 0)
+  const filterCount = (range !== DEFAULT_RANGE ? 1 : 0) + (genres.length > 0 ? 1 : 0) + (placeChanged ? 1 : 0)
   const appliedLine = [
     centre ? `Within ${radius} mi${searchCity.city ? ` of ${placeName(searchCity.city)}` : ''}` : 'Anywhere',
-    RANGES.find(r => r.id === range)!.label,
+    rangeLabel(range),
     genres.length ? chipLabels(genres).join(', ') : null,
   ].filter(Boolean).join(' · ')
 
   function clearFilters() {
-    setRange('week')
+    setRange(DEFAULT_RANGE)
     setGenres([])
     searchCity.clear()
     if (nearby.status === 'off') nearby.enable(DEFAULT_RADIUS)
@@ -275,7 +258,9 @@ export default function UpcomingPage() {
   }
 
   return (
-    <div className="min-h-full bg-paper text-ink pb-6">
+    // Tapping Upcoming in the dock while already here empties the address but
+    // not the filters, so it's put right before a tap leads anywhere else.
+    <div className="min-h-full bg-paper text-ink pb-6" onClickCapture={writeAddress}>
       {/* The same header as Feed and Rankings: the dock already says this is
           Upcoming, and the line under the search box names the place. */}
       <AppHeader>
@@ -294,8 +279,8 @@ export default function UpcomingPage() {
             <FeedSearchBar
               value={searchQuery}
               onChange={setSearchQuery}
-              placeholder="Search artists and venues"
-              label="Search upcoming shows by artist or venue"
+              placeholder="Artist, city or date"
+              label="Search upcoming shows by artist, venue, city or date"
             />
           </div>
           {/* Search looks everywhere, so the filters sit out while it's on.
@@ -321,7 +306,8 @@ export default function UpcomingPage() {
       {searching ? (
         <UpcomingSearchResults
           query={searchQuery}
-          centre={lat && lng ? { lat, lng, radius } : null}
+          centre={lat && lng ? { lat, lng } : null}
+          radius={radius}
           placeLabel={searchCity.city ? placeName(searchCity.city) : 'you'}
           savedIds={savedIds}
           onToggleSave={toggleSave}
@@ -353,7 +339,7 @@ export default function UpcomingPage() {
           <EmptyState>
             {scope === 'following'
               ? `${['Nobody you follow is playing', placeWords, whenWords, genreWords].filter(Boolean).join(' ')}.`
-              : `${['Nothing listed', placeWords, whenWords, genreWords].filter(Boolean).join(' ')}. ${centre ? 'Try a wider radius or a longer stretch.' : 'Try a longer stretch.'}`}
+              : `${['Nothing listed', placeWords, whenWords, genreWords].filter(Boolean).join(' ')}. ${centre ? `Try a wider radius or ${otherTime}.` : `Try ${otherTime}.`}`}
           </EmptyState>
         )}
 

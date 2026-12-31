@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { findCities } from '@/lib/shows/repository'
+import { findPlaces } from '@/lib/shows/towns'
 
-// GET /api/shows/cities?q=portl - the places the city picker on
-// /log offers, for someone filtering by a typed city instead of
+// GET /api/shows/cities?q=portl - the places the city picker
+// (components/CityPicker.tsx) offers, for someone filtering by a typed city instead of
 // sharing their location. Each comes with coordinates, which the page hands
 // to /api/shows/search as an ordinary lat/lng/radius.
 
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q') ?? ''
 
   try {
-    return NextResponse.json({ cities: await findCities(q) })
+    return NextResponse.json({ cities: await findPlaces(q) })
   } catch (err) {
     console.error('shows/cities failed:', err)
     return NextResponse.json({ error: 'City search is temporarily unavailable.' }, { status: 502 })

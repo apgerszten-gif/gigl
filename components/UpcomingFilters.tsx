@@ -1,12 +1,14 @@
 'use client'
 
-import { useState } from 'react'
-import { Building2, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Building2, CalendarDays, X } from 'lucide-react'
 import { Sheet } from '@/components/Sheet'
 import { CityPicker, placeName } from '@/components/CityPicker'
+import { MonthCalendar } from '@/components/MonthCalendar'
 import { Chip, Label, btnPrimary, btnQuiet } from '@/components/ui'
 import { GENRE_CHIPS, type GenreId } from '@/lib/shows/genre'
 import { RADIUS_OPTIONS, type Nearby } from '@/lib/useNearby'
+import { RANGES, dayRangeOf, isDay, pickableDays, shortDay, type UpcomingRange } from '@/lib/upcomingRange'
 import type { useSearchCity } from '@/lib/useSearchCity'
 
 // The Upcoming tab's one Filters sheet: when, which genres, how close. It
@@ -14,15 +16,6 @@ import type { useSearchCity } from '@/lib/useSearchCity'
 // used to sit under the search box. Every change applies at once (the list
 // behind the sheet reloads), so the footer button just reads off how many
 // shows that leaves.
-
-export type RangeId = 'tonight' | 'weekend' | 'week' | 'month'
-
-export const RANGES: { id: RangeId; label: string }[] = [
-  { id: 'tonight', label: 'Tonight' },
-  { id: 'weekend', label: 'This weekend' },
-  { id: 'week',    label: 'Next 7 days' },
-  { id: 'month',   label: 'Next 30 days' },
-]
 
 function Section({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
@@ -47,8 +40,8 @@ function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 export function UpcomingFilters({
   range, onRange, genres, onGenres, nearby, searchCity, count, hasMore, loading, onClear, onClose,
 }: {
-  range:      RangeId
-  onRange:    (id: RangeId) => void
+  range:      UpcomingRange
+  onRange:    (next: UpcomingRange) => void
   genres:     GenreId[]
   onGenres:   (next: GenreId[]) => void
   nearby:     Nearby
@@ -61,6 +54,9 @@ export function UpcomingFilters({
   onClose:    () => void
 }) {
   const [pickingCity, setPickingCity] = useState(false)
+  const [pickingDay, setPickingDay] = useState(false)
+  const dayChip = useRef<HTMLButtonElement>(null)
+  const day = isDay(range) ? range : null
   const city = searchCity.city
   const centred = city != null || nearby.active
 
@@ -87,9 +83,22 @@ export function UpcomingFilters({
   return (
     <Sheet title="Filters" onClose={onClose}>
       <div className="space-y-5">
-        <Section title="Time" hint="Pick one">
-          {RANGES.map(r => <Pick key={r.id} on={range === r.id} onClick={() => onRange(r.id)}>{r.label}</Pick>)}
-        </Section>
+        <div className="space-y-2.5">
+          <Section title="Time" hint="Pick one">
+            {RANGES.map(r => (
+              <Pick key={r.id} on={range === r.id} onClick={() => { onRange(r.id); setPickingDay(false) }}>{r.label}</Pick>
+            ))}
+            <button ref={dayChip} type="button" aria-pressed={day != null} aria-expanded={pickingDay} onClick={() => setPickingDay(open => !open)}>
+              <Chip active={day != null}>
+                <CalendarDays className="w-3 h-3" strokeWidth={2.25} />{day ? shortDay(day) : 'Pick a date'}
+              </Chip>
+            </button>
+          </Section>
+          {/* Closes on a pick, so the button that shows the list stays in reach. */}
+          {pickingDay && (
+            <MonthCalendar value={day} {...pickableDays()} onPick={picked => { onRange(dayRangeOf(picked)); setPickingDay(false); dayChip.current?.focus() }} />
+          )}
+        </div>
 
         <Section title="Genre" hint="Pick any">
           {GENRE_CHIPS.map(c => <Pick key={c.label} on={picked(c.ids)} onClick={() => toggleChip(c.ids)}>{c.label}</Pick>)}
@@ -138,7 +147,7 @@ export function UpcomingFilters({
         </div>
 
         <div className="flex gap-2 pt-1">
-          <button type="button" onClick={onClear} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Clear all</button>
+          <button type="button" onClick={() => { onClear(); setPickingDay(false) }} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Clear all</button>
           <button type="button" onClick={onClose} className={`${btnPrimary} flex-[2] py-2.5 text-[11px]`}>{countLabel}</button>
         </div>
       </div>

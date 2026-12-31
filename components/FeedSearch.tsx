@@ -6,7 +6,7 @@ import { Building2, ChevronRight, Plus, Search, X } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { PersonRow, type Person } from '@/components/PeopleList'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
-import { ArtistPhoto, EmptyState, ErrorNote, Label, Place, inputBox } from '@/components/ui'
+import { ArtistPhoto, EmptyState, ErrorNote, Label, Place } from '@/components/ui'
 import { createClient } from '@/lib/supabase/client'
 import { artistHref, venueHref } from '@/lib/showLinks'
 import { venuePhoto } from '@/lib/venuePhotos'
@@ -39,7 +39,8 @@ interface Results {
 }
 
 // The Upcoming tab uses this bar too (components/UpcomingSearch.tsx), with
-// its own placeholder, since it searches artists and venues only.
+// its own placeholder. It carries the Log screen's orange edge, with a softer
+// glow (.search-glow in app/globals.css).
 export function FeedSearchBar({
   value, onChange, placeholder = 'Artists, venues, shows, people', label = 'Search artists, venues, shows and people',
 }: {
@@ -49,8 +50,8 @@ export function FeedSearchBar({
   label?: string
 }) {
   return (
-    <label className={`${inputBox} shadow-riso flex items-center gap-2 px-3 py-2.5 focus-within:ring-2 focus-within:ring-accent/40`}>
-      <Search className="w-4 h-4 text-ink-muted flex-shrink-0" strokeWidth={1.75} />
+    <label className="search-glow rounded-card bg-cream flex items-center gap-2 px-3 py-2.5">
+      <Search className="w-4 h-4 text-accent flex-shrink-0" strokeWidth={2} />
       <input
         value={value}
         onChange={e => onChange(e.target.value)}

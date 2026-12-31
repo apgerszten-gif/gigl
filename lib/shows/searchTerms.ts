@@ -12,6 +12,24 @@ export interface SearchTerm {
   ranges: DateRange[]
   // The one year this term pins down, when it does.
   year?:  string
+  // A date's words as they were typed, for searching on the date alone.
+  typed?: string
+}
+
+// How people shorten the cities they live in, and the places they mean by it.
+// "la" on its own is the city, not the start of "Las Vegas" or a "La" in a
+// band's name. After another word it can still be the state ("new orleans
+// la"), and with one beside it, part of a name ("la witch").
+export const CITY_NICKNAMES: Record<string, { state: string; cities: string[] }> = {
+  la:  { state: 'CA', cities: ['Los Angeles', 'West Hollywood', 'Hollywood', 'North Hollywood'] },
+  nyc: { state: 'NY', cities: ['New York', 'New York City', 'Manhattan', 'Brooklyn', 'Queens', 'Bronx', 'The Bronx', 'Staten Island'] },
+  sf:  { state: 'CA', cities: ['San Francisco'] },
+}
+
+// "LA", "L.A." and "nyc" -> the key above; null for any other word.
+export function nicknameOf(word: string): string | null {
+  const key = word.toLowerCase().replace(/[.\s]/g, '')
+  return Object.prototype.hasOwnProperty.call(CITY_NICKNAMES, key) ? key : null
 }
 
 const MONTHS: Record<string, number> = {
@@ -32,6 +50,9 @@ export const STATE_NAMES: Record<string, string> = {
   alberta: 'AB', manitoba: 'MB', ontario: 'ON', quebec: 'QC', saskatchewan: 'SK',
 }
 
+// Stands in for "New Year's Eve" while a search is split into words.
+const NEW_YEARS_EVE = '\u0001nye'
+
 const pad = (n: number) => String(n).padStart(2, '0')
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate()
 const yearRange = (y: number): DateRange => ({ from: `${y}-01-01`, to: `${y}-12-31` })
@@ -44,32 +65,45 @@ export function parseTerms(keyword: string, now: Date = new Date()): SearchTerm[
   const cy = now.getUTCFullYear()
   // Without a year, last year, this year and next: the catalogue holds about a year back.
   const guessYears = [cy - 1, cy, cy + 1]
-  const words = keyword.split(/\s+/).filter(Boolean).slice(0, 6)
+  // "New Year's Eve", however it's spelled, becomes the one word "nye" first.
+  const words = keyword.replace(/\bnew\s+year(?:['\u2019`]?s)?\s+eve\b/gi, NEW_YEARS_EVE).split(/\s+/).filter(Boolean).slice(0, 6)
   const terms: SearchTerm[] = []
 
   for (let i = 0; i < words.length; i++) {
     const word = words[i]
-    const lower = word.toLowerCase().replace(/[.,]$/, '')
+    const lower = word.toLowerCase().replace(/[.,!?]+$/, '')
     let m: RegExpExecArray | null
 
     if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(word))) {
       const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
-      if (validDay(y, mo, d)) { terms.push({ text: '', ranges: [dayRange(y, mo, d)], year: String(y) }); continue }
+      if (validDay(y, mo, d)) { terms.push({ text: '', ranges: [dayRange(y, mo, d)], year: String(y), typed: word }); continue }
     }
 
     if ((m = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/.exec(word))) {
       const [mo, d] = [Number(m[1]), Number(m[2])]
       if (m[3]) {
         const y = fullYear(m[3])
-        if (validDay(y, mo, d)) { terms.push({ text: '', ranges: [dayRange(y, mo, d)], year: String(y) }); continue }
+        if (validDay(y, mo, d)) { terms.push({ text: '', ranges: [dayRange(y, mo, d)], year: String(y), typed: word }); continue }
       } else {
         const ranges = guessYears.filter(y => validDay(y, mo, d)).map(y => dayRange(y, mo, d))
-        if (ranges.length) { terms.push({ text: '', ranges }); continue }
+        if (ranges.length) { terms.push({ text: '', ranges, typed: word }); continue }
       }
     }
 
     if (/^(19|20)\d\d$/.test(word)) {
-      terms.push({ text: word, ranges: [yearRange(Number(word))], year: word })
+      terms.push({ text: word, ranges: [yearRange(Number(word))], year: word, typed: word })
+      continue
+    }
+
+    // December 31. "nye 2027" is said of the night that starts 2027 as much as
+    // the one that ends it, so a year allows either. Typed as "nye" it can also
+    // be in a name (as a month can).
+    if (lower === NEW_YEARS_EVE || lower === 'nye') {
+      const yearWord = words[i + 1] ?? ''
+      const y = /^(19|20)\d\d$/.test(yearWord) ? Number(yearWord) : null
+      const years = y ? [y - 1, y] : guessYears
+      terms.push({ text: lower === 'nye' ? 'nye' : '', ranges: years.map(yr => dayRange(yr, 12, 31)), typed: y ? `nye ${y}` : 'nye' })
+      if (y) i += 1
       continue
     }
 
@@ -84,13 +118,13 @@ export function parseTerms(keyword: string, now: Date = new Date()): SearchTerm[
         const d = Number(day[1])
         const ranges = years.filter(yr => validDay(yr, month, d)).map(yr => dayRange(yr, month, d))
         if (ranges.length) {
-          terms.push({ text: '', ranges, year: y ? String(y) : undefined })
+          terms.push({ text: '', ranges, year: y ? String(y) : undefined, typed: words.slice(i, i + (y ? 3 : 2)).join(' ') })
           i += y ? 2 : 1
           continue
         }
       }
       // "oct 2025": the month in that year; a bare month: any recent year.
-      terms.push({ text: word, ranges: years.map(yr => monthRange(yr, month)), year: y ? String(y) : undefined })
+      terms.push({ text: word, ranges: years.map(yr => monthRange(yr, month)), year: y ? String(y) : undefined, typed: y ? `${word} ${y}` : word })
       if (y && !day) i += 1
       continue
     }
@@ -111,10 +145,11 @@ export function matchesDates(isoDate: string | null, terms: SearchTerm[]): boole
 
 // The names left once the dates are taken out ("geese fonda oct 2025" ->
 // "geese fonda"), and the year the search pins down, if one.
-export function splitDates(keyword: string): { text: string; year: string | null; terms: SearchTerm[] } {
+export function splitDates(keyword: string): { text: string; dates: string; year: string | null; terms: SearchTerm[] } {
   const terms = parseTerms(keyword)
   return {
     text: terms.filter(t => t.ranges.length === 0).map(t => t.text).join(' ').trim(),
+    dates: terms.flatMap(t => t.typed ?? []).join(' '),
     year: terms.find(t => t.year)?.year ?? null,
     terms,
   }
@@ -230,11 +265,18 @@ export function nameTermsMatch(row: NameColumns, terms: SearchTerm[]): boolean {
       if (i === words.length) return true
       for (let j = i; j < words.length; j++) {
         const phrase = words.slice(i, j + 1).join(' ')
+        const nickname = nicknameOf(phrase)
+        if (nickname) {
+          const { state: home, cities } = CITY_NICKNAMES[nickname]
+          // It says which city this is, so the city's own name may sit beside
+          // it ("brooklyn nyc").
+          if (state === home && cities.some(c => squash(c) === squash(row.city ?? '')) && matchFrom(j + 1, -1)) return true
+        }
         for (let column = 0; column < 3; column++) {
-          const found = columns[column].includes(` ${phrase}`) || (column === 0 && wholeNames.some(name => name.startsWith(phrase)))
+          const found = !nickname && columns[column].includes(` ${phrase}`) || (!nickname && column === 0 && wholeNames.some(name => name.startsWith(phrase)))
           if (column !== previous && found && matchFrom(j + 1, column)) return true
         }
-        if (j === i && previous !== STATE && state) {
+        if (j === i && previous !== STATE && state && !(nickname && i === 0)) {
           const code = words[i].length === 2 ? words[i].toUpperCase() : STATE_NAMES[words[i]]
           if (code === state && matchFrom(j + 1, STATE)) return true
         }

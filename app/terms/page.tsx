@@ -5,7 +5,7 @@ import { LegalPageShell, LegalH2 as H2, LegalP as P, LegalUl as Ul } from '@/com
 
 export default function TermsPage() {
   return (
-    <LegalPageShell title="Terms of Service" updated="Last updated: December 20, 2026">
+    <LegalPageShell title="Terms of Service" updated="Last updated: December 30, 2026">
       <P>Welcome to Gigl. These Terms of Service (&quot;Terms&quot;) govern your access to and use of the Gigl website and application (the &quot;Service&quot;), operated by Gigl, Inc. (&quot;Gigl,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;). By creating an account or using the Service, you agree to these Terms.</P>
 
       <H2>1. Eligibility</H2>
@@ -42,6 +42,7 @@ export default function TermsPage() {
 
       <H2>6. Third-Party Services</H2>
       <P>The Service uses third-party providers to operate, including Supabase for backend infrastructure, Vercel for hosting, and Prelude for text messages. The <Link href="/privacy" className="text-accent underline underline-offset-[3px]">Privacy Policy</Link> explains what each of them receives.</P>
+      <P>City names and locations come partly from <a href="https://www.geonames.org" className="text-accent underline underline-offset-[3px]">GeoNames</a>, used and adapted under the <a href="https://creativecommons.org/licenses/by/4.0/" className="text-accent underline underline-offset-[3px]">Creative Commons Attribution 4.0 license</a>.</P>
 
       <H2>7. Disclaimers</H2>
       <P>The Service is provided &quot;as is&quot; and &quot;as available,&quot; without warranties of any kind, whether express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, or non-infringement. We do not guarantee the Service will be uninterrupted, error-free, or secure at all times.</P>
