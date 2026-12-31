@@ -24,7 +24,7 @@ const STATUS_LABEL: Record<VenueStatus, string> = {
   'not-reached': 'Not reached',
 }
 
-const METHOD_LABEL = { jsonld: 'Page data', wordpress: 'WordPress', squarespace: 'Squarespace', ical: 'Calendar feed' }
+const METHOD_LABEL = { jsonld: 'Page data', wordpress: 'WordPress', squarespace: 'Squarespace', ical: 'Calendar feed', cards: 'Show cards' }
 
 // What a status usually means, in the words of what to do about it.
 const STATUS_HINT: Partial<Record<VenueStatus, string>> = {

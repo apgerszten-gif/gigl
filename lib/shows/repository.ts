@@ -894,6 +894,28 @@ export async function catalogueShowsAtVenue(
   return (data ?? []) as { artist: string; show_date: string }[]
 }
 
+// Every upcoming act read off a venue's own site, by `date|state`, so the
+// state sweep doesn't list the same night a second time.
+export async function upcomingVenueSiteShows(): Promise<Map<string, string[]>> {
+  const found = new Map<string, string[]>()
+  const PAGE = 1000
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabaseAdmin()
+      .from('shows')
+      .select('artist, state, show_date')
+      .eq('source', 'venue')
+      .gte('show_date', new Date().toISOString().slice(0, 10))
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(`venue show lookup failed: ${error.message}`)
+    for (const row of (data ?? []) as { artist: string; state: string; show_date: string }[]) {
+      const key = `${row.show_date}|${row.state}`
+      found.set(key, [...(found.get(key) ?? []), row.artist])
+    }
+    if ((data ?? []).length < PAGE) return found
+  }
+}
+
 // What Ticketmaster calls each of these acts, for the venue sync, whose
 // sources don't say. Exact names only, and nothing for a name it has filed
 // under two genres, which may be two different acts.

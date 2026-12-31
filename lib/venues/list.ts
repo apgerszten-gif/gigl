@@ -37,6 +37,9 @@ export interface VenueSeed {
   // Nearly every night is that one kind, so it beats what the act is called
   // elsewhere.
   oneKind?: boolean
+  // Its calendar has titles only and each event's own page names the openers
+  // (lineupOf in lib/venues/parse.ts): one more request per upcoming show.
+  lineups?: boolean
 }
 
 interface VenueCity {
@@ -64,6 +67,7 @@ export interface Venue {
   promoter: boolean
   genre: GenreId
   oneKind: boolean
+  lineups: boolean
 }
 
 const VENUE_CITIES: VenueCity[] = [
@@ -102,16 +106,17 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'The Echo', url: 'https://www.theecho.com', genre: 'indie-alt' },
       { name: 'Zebulon', url: 'https://zebulon.la', genre: 'indie-alt' },
       { name: 'The Smell', url: 'https://www.thesmell.org', genre: 'rock' },
-      { name: 'Moroccan Lounge', url: 'https://www.themoroccan.com', genre: 'indie-alt' },
+      { name: 'Moroccan Lounge', url: 'https://themoroccan.com', genre: 'indie-alt' },
       { name: 'Lodge Room', url: 'https://www.lodgeroomhlp.com', genre: 'indie-alt' },
       { name: 'Troubadour', url: 'https://www.troubadour.com', genre: 'indie-alt' },
-      { name: 'The Hi Hat', url: 'https://www.hihat.la', genre: 'indie-alt' },
-      { name: 'Gold-Diggers', url: 'https://www.golddiggers.la', genre: 'indie-alt' },
+      { name: 'Gold-Diggers', url: 'https://gold-diggers.com', genre: 'indie-alt' },
       { name: 'Hotel Cafe', url: 'https://www.hotelcafe.com', genre: 'indie-alt' },
       { name: 'The Mint', url: 'https://www.themintla.com', genre: 'indie-alt' },
+      { name: 'Sam First', url: 'https://www.samfirstbar.com/upcoming-shows', genre: 'jazz-blues', oneKind: true },
+      { name: 'Whisky a Go Go', url: 'https://www.whiskyagogo.com', city: 'West Hollywood', genre: 'rock' },
       // Promoters. Framework books Reframe Studios (several thousand, DICE
       // only) and other rooms; its site runs The Events Calendar.
-      { name: 'Framework', url: 'https://thisisframework.com', promoter: true, genre: 'electronic', oneKind: true },
+      { name: 'Framework', url: 'https://thisisframework.com', promoter: true, genre: 'electronic', oneKind: true, lineups: true },
       // Dance clubs, largest rooms first (by capacity).
       { name: 'Exchange LA', url: 'https://www.exchangela.com', genre: 'electronic' },
       { name: 'Academy LA', url: 'https://academyla.com', genre: 'electronic', oneKind: true },
@@ -119,9 +124,7 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Sound Nightclub', url: 'https://www.soundnightclub.com', genre: 'electronic', oneKind: true },
       { name: 'The Belasco', url: 'https://thebelasco.com', genre: 'rock' },
       { name: 'Create Nightclub', url: 'https://www.createnightclub.com', genre: 'electronic' },
-      { name: 'Union', url: 'https://www.unionla.com', genre: 'electronic' },
-      { name: 'Los Globos', url: 'https://www.losglobos.com', genre: 'latin' },
-      { name: 'Hollywood Palladium', url: 'https://www.palladiumhollywood.com', genre: 'electronic' },
+      { name: 'Los Globos', url: 'https://www.clublosglobos.com', genre: 'latin' },
       { name: 'Level', url: 'https://www.levelnightclub.com', genre: 'electronic' },
     ],
   },
@@ -356,7 +359,6 @@ const VENUE_CITIES: VenueCity[] = [
       { name: 'Hoosier Dome', url: 'https://indyhoosierdome.com', genre: 'rock' },
       { name: 'Black Circle Brewing', url: 'https://www.blackcirclebrewing.com', genre: 'rock' },
       { name: 'Square Cat Vinyl', url: 'https://www.squarecatvinyl.com', genre: 'indie-alt' },
-      { name: 'White Rabbit Cabaret', url: 'https://www.whiterabbitcabaret.com', genre: 'pop' },
       { name: 'Mousetrap', url: 'https://trapindy.com', genre: 'rock' },
       { name: 'The Vogue', url: 'https://www.thevogue.com', genre: 'rock' },
     ],
@@ -458,6 +460,7 @@ export const VENUES: Venue[] = VENUE_CITIES.flatMap(group =>
       promoter: !!seed.promoter,
       genre:    seed.genre,
       oneKind:  !!seed.oneKind,
+      lineups:  !!seed.lineups,
     }
   }),
 )

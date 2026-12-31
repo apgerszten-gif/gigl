@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { EXTRA_CITIES, SWEEP_GROUPS, SWEEP_REGIONS, type SweepRegion, type SyncCity } from '@/lib/shows/cities'
 import { fetchCityShowsPage, isRetryable, monthlyWindows, splitWindow, TM_RESULT_CAP, type FetchOptions, type SyncShow } from '@/lib/ticketmaster'
-import { deleteShowsById, upsertShows } from '@/lib/shows/repository'
+import { deleteShowsById, upcomingVenueSiteShows, upsertShows } from '@/lib/shows/repository'
+import { isListedNonMusic, looksNonMusic } from '@/lib/shows/nonMusic'
 import { saveHeadlinerImages } from '@/lib/shows/artistImageSync'
+import { sameArtist } from '@/lib/venues/parse'
 import { createRateGate, pool } from '@/lib/shows/pacing'
 import { recordSyncFinish, recordSyncStart } from '@/lib/shows/syncStatus'
 import { readSweepMode, saveSweepReport, type SweepReport } from '@/lib/shows/sweepSettings'
@@ -159,6 +161,9 @@ export async function GET(req: NextRequest) {
   const isOwn = (metro: string | null) => !!metro && (metro.startsWith('State sweep') || ownMetros.has(metro))
 
   let newToCatalogue: number | null = null
+  let newNotMusic = 0
+  let newFromVenues = 0
+  let newByRegion: Record<string, number> = {}
   let sample: string[] = []
   let upserted = 0
   let failed = 0
@@ -173,10 +178,23 @@ export async function GET(req: NextRequest) {
       if (error) throw new Error(error.message)
       for (const row of data ?? []) known.set(row.id as string, (row.metro as string | null) ?? null)
     })
-    const fresh = shows.filter(s => !known.has(s.id))
+    // The same test upsertShows applies to a new row, so a dry run counts what
+    // a live one would write.
+    const unseen = shows.filter(s => !known.has(s.id))
+    const music = unseen.filter(s => !s.notMusic && !isListedNonMusic(s) && !looksNonMusic(s))
+    // Nothing retires a venue-site row when Ticketmaster has the show too, so
+    // one already read off the venue's own site stays the only one.
+    const fromVenues = await upcomingVenueSiteShows()
+    const fresh = music.filter(s => !fromVenues.get(`${s.isoDate}|${s.state}`)?.some(artist => sameArtist(artist, s.artist)))
+    const adding = new Set(fresh.map(s => s.id))
     newToCatalogue = fresh.length
-    sample = fresh.slice(0, SAMPLE_SIZE).map(s => `${s.artist} · ${s.venue} · ${s.city}, ${s.state} · ${s.isoDate ?? 'no date'}`)
-    toWrite = shows.filter(s => !known.has(s.id) || isOwn(known.get(s.id) ?? null))
+    newNotMusic = unseen.length - music.length
+    newFromVenues = music.length - fresh.length
+    for (const s of fresh) newByRegion[s.state] = (newByRegion[s.state] ?? 0) + 1
+    // Spread across the run: the first few are all one state.
+    const step = Math.max(1, Math.floor(fresh.length / SAMPLE_SIZE))
+    sample = fresh.filter((_, i) => i % step === 0).slice(0, SAMPLE_SIZE).map(s => `${s.artist} · ${s.venue} · ${s.city}, ${s.state} · ${s.isoDate ?? 'no date'}`)
+    toWrite = shows.filter(s => adding.has(s.id) || isOwn(known.get(s.id) ?? null))
   } catch (err) {
     // Without knowing what is already there, write nothing: better a night
     // without the sweep than overwriting rows it should leave alone.
@@ -202,6 +220,9 @@ export async function GET(req: NextRequest) {
     extraCities: EXTRA_CITIES.length,
     fetched: shows.length,
     newToCatalogue,
+    newNotMusic,
+    newFromVenues,
+    newByRegion,
     cancelled: cancelledIds.length,
     upserted,
     failed,
