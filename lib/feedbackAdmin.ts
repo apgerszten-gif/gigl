@@ -39,7 +39,7 @@ export const KIND_LABEL: Record<FeedbackKind, string> = { bug: 'Bug', idea: 'Ide
 
 // The tab a pathname belongs to ("Feed"), or the path itself.
 const PAGE_NAMES: [string, string][] = [
-  ['/feed', 'Feed'],
+  ['/feed', 'Discovery'],
   ['/upcoming', 'Upcoming'],
   ['/leaders', 'Leaders'],
   ['/rankings', 'Rankings'],

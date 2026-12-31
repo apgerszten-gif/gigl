@@ -23,8 +23,12 @@ export type DockTab = 'feed' | 'upcoming' | 'log' | 'leaders' | 'profile'
 // keeps the middle and Feed is only the stream. Leaders took Rankings' place
 // (Dec 2026): the top reviewers, with the artists and
 // venues one tap inside it.
+//
+// Feed reads "Discovery" since Dec 2026: the tab is the stream and the search
+// for every artist, venue and show. Its address and its name in the code are
+// still feed.
 const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?: string }[] = [
-  { id: 'feed',     label: 'Feed',     href: '/feed',            Icon: Newspaper },
+  { id: 'feed',     label: 'Discovery', href: '/feed',           Icon: Newspaper },
   { id: 'upcoming', label: 'Upcoming', href: '/upcoming',        Icon: CalendarDays },
   { id: 'log',      label: 'Log',      href: '/log', Icon: Plus },
   { id: 'leaders',  label: 'Leaders',  href: '/leaders',         Icon: Trophy },
@@ -126,7 +130,7 @@ export function DockBar({
           const isActive = active === id
           // 10px rather than 11 with five tabs, so "Upcoming" and "Leaders"
           // fit a fifth of a 320px phone.
-          const labelClass = `text-[10px] font-bold uppercase tracking-label ${isActive ? 'text-accent' : 'text-ink-faint'}`
+          const labelClass = `text-[10px] font-bold uppercase tracking-label max-[359px]:text-[9px] max-[359px]:tracking-normal ${isActive ? 'text-accent' : 'text-ink-faint'}`
 
           if (id === 'log') {
             return (
@@ -149,7 +153,7 @@ export function DockBar({
                     <Icon className="w-5 h-5" strokeWidth={2.75} />
                     {logExtras}
                   </span>
-                  <span className={`text-[10px] font-bold uppercase tracking-label ${isActive ? 'text-accent' : 'text-accent-light'}`}>{label}</span>
+                  <span className={`text-[10px] font-bold uppercase tracking-label max-[359px]:text-[9px] max-[359px]:tracking-normal ${isActive ? 'text-accent' : 'text-accent-light'}`}>{label}</span>
                 </Tab>
               </div>
             )

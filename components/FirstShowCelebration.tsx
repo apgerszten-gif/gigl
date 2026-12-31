@@ -49,7 +49,7 @@ export function FirstShowCelebration({ username, onShareReview }: { username: st
           Log another show
         </button>
         <button type="button" onClick={() => router.push('/feed')} className="p-2 text-xs text-ink-muted underline underline-offset-[3px]">
-          Back to feed
+          Back to Discovery
         </button>
       </Card>
     </div>
