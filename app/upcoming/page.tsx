@@ -6,6 +6,7 @@ import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
 import { placeName } from '@/components/CityPicker'
 import { FEED_SEARCH_MIN, FeedSearchBar } from '@/components/FeedSearch'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Logo } from '@/components/Logo'
 import { UpcomingSearchResults } from '@/components/UpcomingSearch'
 import { AppliedLine, PromptButton } from '@/components/PromptButton'
@@ -118,6 +119,7 @@ export default function UpcomingPage() {
   const [loading, setLoading]         = useState(true)
   const [error, setError]             = useState(false)
   const [moreLoading, setMoreLoading] = useState(false)
+  const [moreFailed, setMoreFailed]   = useState(false)
   const [retryToken, setRetryToken]   = useState(0)
   // Which search the list on screen belongs to, so a "Show more" page that
   // lands after the filters changed is dropped rather than appended.
@@ -154,6 +156,7 @@ export default function UpcomingPage() {
     current.current = key
     setNext(null)
     setMoreLoading(false)
+    setMoreFailed(false)
 
     if (scope === 'following' && followed.follows.length === 0) {
       setShows([])
@@ -191,11 +194,14 @@ export default function UpcomingPage() {
     if (next == null || moreLoading) return
     const key = current.current
     setMoreLoading(true)
+    setMoreFailed(false)
     try {
       const res = await fetch(`/api/shows/search?${params(next).toString()}`)
       const data = res.ok ? await res.json() : null
       if (current.current !== key) return
-      if (data) {
+      if (!data) {
+        setMoreFailed(true)
+      } else {
         setShows(shown => {
           const ids = new Set(shown.map(s => s.id))
           return [...shown, ...(data.shows ?? []).filter((s: ListedShow) => !ids.has(s.id))]
@@ -204,10 +210,13 @@ export default function UpcomingPage() {
       }
     } catch (err) {
       console.error('more upcoming shows failed:', err)
+      if (current.current === key) setMoreFailed(true)
     } finally {
       if (current.current === key) setMoreLoading(false)
     }
   }
+
+  const followsFailed = scope === 'following' && followed.loadFailed && followed.follows.length === 0
 
   const days = useMemo(() => {
     const byDay = new Map<string, ListedShow[]>()
@@ -329,7 +338,9 @@ export default function UpcomingPage() {
           </EmptyState>
         )}
 
-        {!loading && !error && scope === 'following' && followed.follows.length === 0 && (
+        {!loading && followsFailed && <LoadFailed what="who you follow" onRetry={followed.reload} />}
+
+        {!loading && !error && !followsFailed && scope === 'following' && followed.follows.length === 0 && (
           <EmptyState>
             You&apos;re not following any artists or venues yet. Search for one above, open their page and tap Follow: their shows will collect here.
           </EmptyState>
@@ -363,7 +374,7 @@ export default function UpcomingPage() {
             disabled={moreLoading}
             className={`${btnSecondary} w-full py-2.5 text-[11px]`}
           >
-            {moreLoading ? 'Loading…' : 'Show more'}
+            {moreLoading ? 'Loading…' : moreFailed ? 'Couldn’t load more. Try again' : 'Show more'}
           </button>
         )}
 
@@ -382,7 +393,7 @@ export default function UpcomingPage() {
           searchCity={searchCity}
           count={shows.length}
           hasMore={next != null}
-          loading={loading}
+          loading={loading || error || followsFailed}
           onClear={clearFilters}
           onClose={() => setFiltersOpen(false)}
         />

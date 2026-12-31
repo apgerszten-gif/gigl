@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAuth } from '@/components/AuthProvider'
 import { FollowButton } from '@/components/FollowButton'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Logo } from '@/components/Logo'
 import { MediaGrid } from '@/components/MediaGrid'
 import { SetlistPanel } from '@/components/SetlistPanel'
@@ -63,20 +64,25 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
   const [mine, setMine]       = useState<Log | null>(null)
   const [tagged, setTagged]   = useState<TaggedPerson[]>([])
   const [sharing, setSharing] = useState(false)
+  // A read that failed, which isn't the review being gone.
+  const [failed, setFailed]   = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data: profile } = await supabase.from('profiles').select('id, username, display_name, avatar_url').eq('username', username).maybeSingle()
+      const { data: profile, error: profileError } = await supabase.from('profiles').select('id, username, display_name, avatar_url').eq('username', username).maybeSingle()
       if (cancelled) return
+      if (profileError) { setFailed(true); return }
       setAuthor(profile ?? null)
       if (!profile) { setLog(null); return }
       // With the viewer's session, so a block hides it here as on Feed. The
       // people tagged on it come along in the same read, as on Feed.
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('logged_shows').select(`${LOG_COLUMNS}, show_tags(tagged_user_id)`)
         .eq('user_id', profile.id).eq('artist_id', showId).maybeSingle()
       if (cancelled) return
+      if (error) { setFailed(true); return }
       if (!data) { setLog(null); return }
       const { show_tags, ...row } = data as unknown as Log & { show_tags?: { tagged_user_id: string | null }[] | null }
 
@@ -95,7 +101,7 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
     }
     load()
     return () => { cancelled = true }
-  }, [username, showId])
+  }, [username, showId, attempt])
 
   useEffect(() => {
     if (!user || !author || user.id === author.id) { setMine(null); return }
@@ -109,6 +115,13 @@ export function ReviewLanding({ username, showId, blind }: { username: string; s
 
   const artistImage = useArtistImages(log ? [log.artist_name] : [])
 
+  if (failed) {
+    return (
+      <Shell>
+        <LoadFailed what="this review" onRetry={() => { setFailed(false); setAttempt(n => n + 1) }} />
+      </Shell>
+    )
+  }
   if (author === undefined || log === undefined || authLoading) {
     return <Shell><LoadingLabel /></Shell>
   }

@@ -6,12 +6,13 @@ import { Heart, Send } from 'lucide-react'
 import { useAuth } from '@/components/AuthProvider'
 import { useMyProfile } from '@/lib/useMyProfile'
 import { ContentMenu } from '@/components/ContentMenu'
+import { LoadFailedLine } from '@/components/LoadFailed'
 import { LikersSheet } from '@/components/LikersSheet'
 import { PeopleResults, usePeopleGraph } from '@/components/TagPeople'
 import { createClient } from '@/lib/supabase/client'
 import { SEND_ONCE_HEADER } from '@/lib/supabaseFetch'
 import { activeMention, mentionedUsernames, splitMentions, type TaggedPerson } from '@/lib/tags'
-import { BackHeader, LoadingLabel, PersonPhoto, btnSecondary } from '@/components/ui'
+import { BackHeader, ErrorNote, LoadingLabel, PersonPhoto, btnSecondary } from '@/components/ui'
 
 interface CommentRow {
   id:           string
@@ -59,6 +60,8 @@ export function CommentsModal({
 
   const [comments, setComments] = useState<CommentRow[]>([])
   const [loading, setLoading]   = useState(true)
+  const [failed, setFailed]     = useState(false)
+  const [attempt, setAttempt]   = useState(0)
   const [body, setBody]         = useState('')
   const [posting, setPosting]   = useState(false)
   // Your own comments can be edited or deleted. editingId is the one open
@@ -67,6 +70,8 @@ export function CommentsModal({
   const [editText, setEditText]   = useState('')
   const [saving, setSaving]       = useState(false)
   const [deleteId, setDeleteId]   = useState<string | null>(null)
+  // An edit or a delete that didn't go through, shown on that comment.
+  const [changeError, setChangeError] = useState<{ id: string; text: string } | null>(null)
 
   // Likes on each comment: who liked it, by comment id (comment_likes, end of
   // supabase-schema.sql, run by hand). Until that table exists the read fails
@@ -126,21 +131,24 @@ export function CommentsModal({
 
   useEffect(() => {
     let cancelled = false
+    setLoading(true)
+    setFailed(false)
     async function load() {
-      const { data: rows } = await supabase
+      const { data: rows, error: rowsError } = await supabase
         .from('show_comments')
         .select('id, body, created_at, user_id')
         .eq('logged_show_id', loggedShowId)
         .order('created_at', { ascending: true })
 
       if (cancelled) return
-      if (!rows) { setLoading(false); return }
+      if (rowsError || !rows) { setFailed(true); setLoading(false); return }
 
       const userIds = rows.map(r => r.user_id).filter((id, i, arr) => arr.indexOf(id) === i)
-      const { data: profiles } = userIds.length
+      const { data: profiles, error: peopleError } = userIds.length
         ? await supabase.from('profiles').select('id, username, display_name, avatar_url').in('id', userIds)
-        : { data: [] }
+        : { data: [], error: null }
       if (cancelled) return
+      if (peopleError) { setFailed(true); setLoading(false); return }
 
       const profileMap: Record<string, { username: string; display_name: string | null; avatar_url: string | null }> = {}
       profiles?.forEach(p => { profileMap[p.id] = p })
@@ -168,7 +176,7 @@ export function CommentsModal({
     }
     load()
     return () => { cancelled = true }
-  }, [loggedShowId])
+  }, [loggedShowId, attempt])
 
   async function post() {
     const text = body.trim()
@@ -205,9 +213,14 @@ export function CommentsModal({
     const target = comments.find(c => c.id === editingId)
     if (!target || text === target.body) { setEditingId(null); return }
     setSaving(true)
+    setChangeError(null)
     const { error } = await supabase.from('show_comments').update({ body: text }).eq('id', editingId)
     setSaving(false)
-    if (error) { console.error('show_comments update failed:', error.message); return }
+    if (error) {
+      console.error('show_comments update failed:', error.message)
+      setChangeError({ id: editingId, text: "Couldn't save that. Try again." })
+      return
+    }
     setComments(prev => prev.map(c => c.id === editingId ? { ...c, body: text } : c))
     void learnNames([text])
     setEditingId(null)
@@ -235,8 +248,13 @@ export function CommentsModal({
 
   async function remove(id: string) {
     setDeleteId(null)
+    setChangeError(null)
     const { error } = await supabase.from('show_comments').delete().eq('id', id)
-    if (error) { console.error('show_comments delete failed:', error.message); return }
+    if (error) {
+      console.error('show_comments delete failed:', error.message)
+      setChangeError({ id, text: "Couldn't delete that. Try again." })
+      return
+    }
     setComments(prev => prev.filter(c => c.id !== id))
     onCountChange(-1)
   }
@@ -258,7 +276,8 @@ export function CommentsModal({
 
       <div className="flex-1 overflow-y-auto px-5 pt-4 pb-6">
         {loading && <LoadingLabel />}
-        {!loading && comments.length === 0 && (
+        {!loading && failed && <LoadFailedLine what="comments" onRetry={() => setAttempt(n => n + 1)} className="py-2 text-center" />}
+        {!loading && !failed && comments.length === 0 && (
           <p className="py-2 text-center text-xs text-ink-faint">No comments yet. Be the first.</p>
         )}
         <div className="flex flex-col gap-3.5">
@@ -303,7 +322,7 @@ export function CommentsModal({
                     />
                     <div className="flex gap-3 text-[11px] font-semibold">
                       <button type="button" onClick={() => void saveEdit()} disabled={!editText.trim() || saving} className="text-accent disabled:opacity-50">Save</button>
-                      <button type="button" onClick={() => setEditingId(null)} className="text-ink-muted">Cancel</button>
+                      <button type="button" onClick={() => { setEditingId(null); setChangeError(null) }} className="text-ink-muted">Cancel</button>
                     </div>
                   </div>
                 ) : (
@@ -313,6 +332,7 @@ export function CommentsModal({
                       : <span key={i}>{part.text}</span>)}
                   </p>
                 )}
+                {changeError?.id === c.id && <div className="mt-1.5"><ErrorNote>{changeError.text}</ErrorNote></div>}
                 {editingId !== c.id && (likesAvailable || user?.id === c.user_id) && (
                   <div className="mt-1 flex items-center gap-3 text-[11px] font-semibold text-ink-muted">
                     {likesAvailable && (() => {
@@ -346,7 +366,7 @@ export function CommentsModal({
                     })()}
                     {user?.id === c.user_id && (
                       <>
-                        <button type="button" onClick={() => { setEditingId(c.id); setEditText(c.body); setDeleteId(null) }}>Edit</button>
+                        <button type="button" onClick={() => { setEditingId(c.id); setEditText(c.body); setDeleteId(null); setChangeError(null) }}>Edit</button>
                         {deleteId === c.id ? (
                           <>
                             <button type="button" onClick={() => void remove(c.id)} className="text-danger">Delete comment?</button>

@@ -26,7 +26,7 @@ export default async function LeadersPage() {
   console.log(`[perf] leaders:page start cold=${cold}`)
 
   const [reviewers, rankings] = await Promise.all([loadReviewers(supabase), loadRankings(supabase)])
-  const images = await fetchArtistImagesByKey(supabase, rankings.artists.filter(a => a.count >= MIN_RATINGS).map(a => a.key))
+  const images = await fetchArtistImagesByKey(supabase, (rankings?.artists ?? []).filter(a => a.count >= MIN_RATINGS).map(a => a.key))
   timeMark('leaders:page total', pageStart)
 
   return (

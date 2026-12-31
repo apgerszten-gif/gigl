@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import type { NamedPlace } from '@/lib/geo'
+import { LoadFailedLine } from '@/components/LoadFailed'
 import { fieldInput, inputBox } from '@/components/ui'
 
 const LOOKUP_DEBOUNCE_MS = 250
@@ -22,31 +23,36 @@ export function CityPicker({ onPick, onClose }: {
   const [query, setQuery]     = useState('')
   const [matches, setMatches] = useState<NamedPlace[]>([])
   const [settled, setSettled] = useState(false)
+  // The lookup didn't come back, which isn't the city not being listed.
+  const [failed, setFailed]   = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   const trimmed = query.trim()
 
   useEffect(() => {
     setSettled(false)
+    setFailed(false)
     if (trimmed.length < MIN_QUERY) { setMatches([]); return }
 
     const controller = new AbortController()
     const timeoutId = setTimeout(async () => {
       try {
         const res = await fetch(`/api/shows/cities?q=${encodeURIComponent(trimmed)}`, { signal: controller.signal })
-        const data = res.ok ? await res.json() : { cities: [] }
+        if (!res.ok) throw new Error(`city lookup: ${res.status}`)
+        const data = await res.json()
         setMatches(data.cities ?? [])
         setSettled(true)
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
           console.error('city lookup failed:', err)
           setMatches([])
-          setSettled(true)
+          setFailed(true)
         }
       }
     }, LOOKUP_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [trimmed])
+  }, [trimmed, attempt])
 
   return (
     <div className="pt-2.5">
@@ -84,6 +90,8 @@ export function CityPicker({ onPick, onClose }: {
           ))}
         </div>
       )}
+
+      {failed && <LoadFailedLine what="cities" onRetry={() => setAttempt(n => n + 1)} className="pt-1.5" />}
 
       {settled && matches.length === 0 && (
         <p className="pt-1.5 text-[11px] leading-snug text-ink-faint">

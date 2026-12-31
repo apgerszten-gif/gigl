@@ -3,6 +3,7 @@
 import { Check, Plus } from 'lucide-react'
 import { useFollowedNames } from '@/lib/useFollowedNames'
 import type { FollowedName } from '@/lib/followedNames'
+import { LoadFailedLine } from '@/components/LoadFailed'
 import { btnPrimary } from '@/components/ui'
 
 // Follow an artist or a venue, on their page (/artists, /venues). Their
@@ -10,8 +11,13 @@ import { btnPrimary } from '@/components/ui'
 // matches following a person (components/FollowButton.tsx): a primary
 // "Follow", and once followed an ink-bordered "Following".
 export function FollowNameButton({ follow }: { follow: FollowedName }) {
-  const { loaded, failed, isFollowing, toggle, signUpSheet } = useFollowedNames()
+  const { loaded, loadFailed, reload, failed, isFollowing, toggle, signUpSheet } = useFollowedNames()
   const on = isFollowing(follow)
+
+  // Without the list there's no telling whether they already follow it.
+  if (loadFailed) {
+    return <LoadFailedLine what="who you follow" onRetry={reload} />
+  }
 
   return (
     <>

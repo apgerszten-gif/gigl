@@ -85,11 +85,12 @@ export async function GET(req: NextRequest) {
       shows: shows.map(s => ({ ...s, imageUrl: photo(s.artist) })),
       elsewhere: elsewhere.map(s => ({ ...s, imageUrl: photo(s.artist) })),
       next: past.next,
+      ...(past.failed ? { failed: true } : {}),
     })
   } catch (err) {
-    // Never an error the page has to show: these results only ever add to
-    // the catalogue's.
+    // Still a 200, since these only ever add to the catalogue's results, but
+    // marked, so the page doesn't take the empty list for "nothing found".
     console.error('shows/past failed:', err)
-    return NextResponse.json({ shows: [], elsewhere: [], next: null })
+    return NextResponse.json({ shows: [], elsewhere: [], next: null, failed: true })
   }
 }

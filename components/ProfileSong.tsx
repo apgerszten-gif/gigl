@@ -5,7 +5,7 @@ import { Music2, Pause, Pencil, Play, Plus } from 'lucide-react'
 import { Sheet } from '@/components/Sheet'
 import { createClient } from '@/lib/supabase/client'
 import { parseSong, type ProfileSong } from '@/lib/profileSong'
-import { fieldInput, inputBox } from '@/components/ui'
+import { ErrorNote, fieldInput, inputBox } from '@/components/ui'
 
 // The slim strip at the foot of a profile card: cover, title, artist, and a
 // tap-to-play 30-second preview (never autoplays). On your own profile
@@ -17,6 +17,7 @@ export function ProfileSongStrip({ song: initial, userId, compact = false }: { s
   const [song, setSong] = useState(initial)
   const [playing, setPlaying] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const audio = useRef<HTMLAudioElement | null>(null)
 
   useEffect(() => () => { audio.current?.pause() }, [])
@@ -34,9 +35,15 @@ export function ProfileSongStrip({ song: initial, userId, compact = false }: { s
 
   async function choose(next: ProfileSong | null) {
     audio.current?.pause(); audio.current = null; setPlaying(false)
-    setSong(next); setPicking(false)
-    if (userId) await createClient().from('profiles').update({ song: next }).eq('id', userId)
+    const before = song
+    setSong(next); setPicking(false); setSaveFailed(false)
+    if (!userId) return
+    const { error } = await createClient().from('profiles').update({ song: next }).eq('id', userId)
+    // Back to what's stored, with the picker open again to say so.
+    if (error) { console.error('saving the profile song failed:', error.message); setSong(before); setSaveFailed(true); setPicking(true) }
   }
+
+  function closePicker() { setPicking(false); setSaveFailed(false) }
 
   if (!song && !userId) return null
 
@@ -90,12 +97,12 @@ export function ProfileSongStrip({ song: initial, userId, compact = false }: { s
           <Plus className="w-4 h-4" strokeWidth={2.5} /> Add a profile song
         </button>
       )}
-      {picking && <SongPicker current={song} onPick={choose} onClose={() => setPicking(false)} />}
+      {picking && <SongPicker current={song} saveFailed={saveFailed} onPick={choose} onClose={closePicker} />}
     </>
   )
 }
 
-function SongPicker({ current, onPick, onClose }: { current: ProfileSong | null; onPick: (s: ProfileSong | null) => void; onClose: () => void }) {
+function SongPicker({ current, saveFailed, onPick, onClose }: { current: ProfileSong | null; saveFailed: boolean; onPick: (s: ProfileSong | null) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [results, setResults] = useState<ProfileSong[]>([])
   const [error, setError] = useState(false)
@@ -119,6 +126,7 @@ function SongPicker({ current, onPick, onClose }: { current: ProfileSong | null;
       <label className={`${inputBox} block px-4 py-2.5 mt-3 focus-within:ring-2 focus-within:ring-accent/40`}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search a song or artist" autoFocus className={fieldInput} />
       </label>
+      {saveFailed && <div className="mt-3"><ErrorNote>Couldn&apos;t save that. Try again.</ErrorNote></div>}
       {error && <p className="mt-2 text-xs text-danger">Search is unavailable right now.</p>}
       <ul className="mt-2">
         {results.map(s => (
@@ -144,7 +152,12 @@ export function MyProfileSong({ userId, compact = false }: { userId: string; com
   useEffect(() => {
     let live = true
     createClient().from('profiles').select('song').eq('id', userId).single()
-      .then(({ data, error }) => { if (live) setSong(error ? null : parseSong((data as { song?: unknown } | null)?.song)) })
+      .then(({ data, error }) => {
+        // Unread isn't "no song": leave the tile out rather than offer to add
+        // one. 42703 is the column not being there yet.
+        if (!live || (error && error.code !== '42703')) return
+        setSong(parseSong((data as { song?: unknown } | null)?.song))
+      })
     return () => { live = false }
   }, [userId])
   return song === undefined ? null : <ProfileSongStrip song={song} userId={userId} compact={compact} />

@@ -8,6 +8,7 @@ import { formatShowDate } from '@/lib/dates'
 import { isRated } from '@/lib/rating'
 import { useArtistImages } from '@/lib/useArtistImages'
 import type { RankMetric } from '@/lib/rankings'
+import { LoadFailed } from '@/components/LoadFailed'
 import { ShimmerRows } from '@/components/ShowRows'
 import { ArtistPhoto, DateTag, EmptyState, PersonPhoto, PullQuote, Stars, placeOf } from '@/components/ui'
 
@@ -80,6 +81,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
   const [logs, setLogs]     = useState<Log[] | null>(null)
   const [people, setPeople] = useState<Record<string, Person>>({})
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const t = setTimeout(() => setShown(true), 10)
@@ -92,6 +94,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
   // these lists the way they do on Feed.
   useEffect(() => {
     let cancelled = false
+    setFailed(false)
     async function load() {
       const supabase = createClient()
       const found: Log[] = []
@@ -109,7 +112,8 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
       const userIds = Array.from(new Set(rated.map(l => l.user_id)))
       const map: Record<string, Person> = {}
       if (mode === 'ratings' && userIds.length > 0) {
-        const { data } = await supabase.from('profiles').select('id, username, avatar_url').in('id', userIds)
+        const { data, error } = await supabase.from('profiles').select('id, username, avatar_url').in('id', userIds)
+        if (error) { console.error('ranking detail people failed:', error.message); if (!cancelled) setFailed(true); return }
         data?.forEach(p => { map[p.id] = { username: p.username, avatar_url: p.avatar_url } })
       }
       if (cancelled) return
@@ -118,7 +122,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
     }
     load()
     return () => { cancelled = true }
-  }, [showIds, mode, onlyUsers])
+  }, [showIds, mode, onlyUsers, attempt])
 
   // One row per show, ranked on the stars Rankings is set to.
   const shows: RatedShow[] = []
@@ -191,7 +195,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
 
         <div className="mt-4">
           {failed ? (
-            <EmptyState>Couldn&apos;t load these right now. Try again in a moment.</EmptyState>
+            <LoadFailed what={mode === 'shows' ? 'these shows' : 'the ratings'} onRetry={() => setAttempt(n => n + 1)} />
           ) : logs == null ? (
             <ShimmerRows count={3} />
           ) : count === 0 ? (

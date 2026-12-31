@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { FollowButton } from '@/components/FollowButton'
+import { LoadFailed } from '@/components/LoadFailed'
 import { BackHeader, Card, EmptyState, PersonPhoto } from '@/components/ui'
 
 export interface Person {
@@ -33,7 +34,8 @@ export function PeopleListPage({
 }: {
   title:     string
   backHref:  string
-  people:    Person[]
+  // Null when they couldn't be read.
+  people:    Person[] | null
   emptyText: string
 }) {
   return (
@@ -41,7 +43,9 @@ export function PeopleListPage({
       <BackHeader title={title} href={backHref} />
 
       <div className="px-5 pt-4 pb-10">
-        {people.length === 0 ? (
+        {people === null ? (
+          <LoadFailed what="this list" />
+        ) : people.length === 0 ? (
           <EmptyState>{emptyText}</EmptyState>
         ) : (
           <div className="flex flex-col gap-2">

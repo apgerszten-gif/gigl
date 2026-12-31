@@ -7,6 +7,7 @@ import { formatShowDate } from '@/lib/dates'
 import { resolveMediaUrls } from '@/lib/media'
 import { Logo } from '@/components/Logo'
 import { ContentMenu } from '@/components/ContentMenu'
+import { LoadFailedPage } from '@/components/LoadFailed'
 import { SetlistPanel } from '@/components/SetlistPanel'
 import { LogThisShow } from '@/components/LogThisShow'
 import { ShowRatingsCard } from '@/components/ShowRatingsCard'
@@ -47,11 +48,15 @@ export default async function ArtistPage({ params }: { params: { artistId: strin
   const { cold } = markInvocation()
   console.log(`[perf] artist:page start cold=${cold} artistId=${params.artistId}`)
 
-  const { data: logs } = await timeQuery(`artist:logged_shows(${params.artistId})`, supabase
+  const { data: logs, error: logsError } = await timeQuery(`artist:logged_shows(${params.artistId})`, supabase
     .from('logged_shows')
     .select('id, user_id, performance_rating, venue_rating, review, tags, photo_url, media_urls, artist_name, stage, day, venue, show_date, city')
     .eq('artist_id', params.artistId))
 
+  if (logsError) {
+    console.error('[artist] logs read failed:', logsError.message)
+    return <LoadFailedPage what="this show" />
+  }
   if (!logs || logs.length === 0) notFound()
 
   const userIds = Array.from(new Set(logs.map(l => l.user_id)))

@@ -16,6 +16,7 @@ import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
 import { Logo } from '@/components/Logo'
 import BottomNav from '@/components/BottomNav'
+import { LoadFailed } from '@/components/LoadFailed'
 import { PastShowRows, ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { Chip, EmptyState, ErrorNote, Label, btnSecondary } from '@/components/ui'
 
@@ -200,6 +201,10 @@ export default function SelectShowPage() {
   const [pastLoading, setPastLoading] = useState(false)
   const [pastNext, setPastNext]       = useState<string | null>(null)
   const [moreLoading, setMoreLoading] = useState(false)
+  // setlist.fm's half of the search, and its "Show earlier shows", not
+  // coming back: said on the page, so neither reads as "nothing matched".
+  const [pastFailed, setPastFailed]   = useState(false)
+  const [moreFailed, setMoreFailed]   = useState(false)
 
   // The search the list on screen belongs to, so an older load that lands
   // after the query has changed is dropped rather than appended.
@@ -224,6 +229,8 @@ export default function SelectShowPage() {
     setPast([])
     setPastNext(null)
     setMoreLoading(false)
+    setPastFailed(false)
+    setMoreFailed(false)
     // setlist.fm only knows shows that already happened.
     if (view !== 'past' || trimmed.length < PAST_MIN_QUERY) { setPastLoading(false); return }
 
@@ -232,30 +239,35 @@ export default function SelectShowPage() {
     const timeoutId = setTimeout(async () => {
       try {
         const res = await fetch(pastUrl(trimmed), { signal: controller.signal })
-        const data = res.ok ? await res.json() : { shows: [], next: null }
+        const data = res.ok ? await res.json() : null
+        setPastLoading(false)
+        if (!data || data.failed) { setPastFailed(true); return }
         setPast(data.shows ?? [])
         setPastNext(data.next ?? null)
-        setPastLoading(false)
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
           console.error('past show search failed:', err)
           setPastLoading(false)
+          setPastFailed(true)
         }
       }
     }, PAST_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [typed.text, typed.year, view, nearLat, nearLng, radiusMiles])
+  }, [typed.text, typed.year, view, nearLat, nearLng, radiusMiles, retryToken])
 
   async function loadEarlier() {
     if (!pastNext || moreLoading) return
     const search = pastSearch.current
     setMoreLoading(true)
+    setMoreFailed(false)
     try {
       const res = await fetch(pastUrl(typed.text, pastNext))
       const data = res.ok ? await res.json() : null
       if (pastSearch.current !== search) return
-      if (data) {
+      if (!data || data.failed) {
+        setMoreFailed(true)
+      } else {
         setPast(shown => {
           const ids = new Set(shown.map(s => s.id))
           return [...shown, ...(data.shows ?? []).filter((s: Show) => !ids.has(s.id))]
@@ -264,6 +276,7 @@ export default function SelectShowPage() {
       }
     } catch (err) {
       console.error('earlier past shows failed:', err)
+      if (pastSearch.current === search) setMoreFailed(true)
     } finally {
       if (pastSearch.current === search) setMoreLoading(false)
     }
@@ -275,7 +288,7 @@ export default function SelectShowPage() {
   const pastShown = past.filter(s => matchesDates(s.isoDate, typed.terms))
   // `pastNext` alone keeps the section up too: a first load can be all
   // announced dates with older shows still to come.
-  const showPast = view === 'past' && typed.text.length >= PAST_MIN_QUERY && (pastLoading || pastShown.length > 0 || pastNext != null)
+  const showPast = view === 'past' && typed.text.length >= PAST_MIN_QUERY && (pastLoading || pastFailed || pastShown.length > 0 || pastNext != null)
   // Nothing typed: the search card and the two other ways in. The dormant
   // Upcoming list browses without a search.
   const searching = trimmedQuery.length > 0 || view === 'upcoming'
@@ -394,16 +407,7 @@ export default function SelectShowPage() {
             {loading && <ShimmerRows count={4} />}
 
             {!loading && error && (
-              <EmptyState>
-                Couldn&apos;t load shows right now.
-                <button
-                  type="button"
-                  onClick={() => setRetryToken(t => t + 1)}
-                  className="block mx-auto mt-2.5 text-xs font-bold uppercase tracking-label text-accent"
-                >
-                  Try again
-                </button>
-              </EmptyState>
+              <LoadFailed what="shows" onRetry={() => setRetryToken(t => t + 1)} />
             )}
 
             {/* Held back while setlist.fm is still looking or has found
@@ -438,7 +442,7 @@ export default function SelectShowPage() {
 
             {/* setlist.fm's terms ask for a credit wherever its data appears,
                 with a link search engines can follow - so no rel="nofollow". */}
-            {!loading && showPast && (
+            {!loading && showPast && !(error && pastFailed) && (
               <section>
                 <div className="flex items-baseline justify-between gap-3 pt-1 pb-2">
                   <Label>More shows</Label>
@@ -453,6 +457,8 @@ export default function SelectShowPage() {
                 </div>
                 {pastLoading
                   ? <ShimmerRows count={2} />
+                  : pastFailed
+                  ? <LoadFailed what="older shows" onRetry={() => setRetryToken(t => t + 1)} />
                   : pastShown.length > 0
                   ? <PastShowRows shows={pastShown} onLog={select} loggedIds={loggedIds} />
                   : <p className="text-[12px] text-ink-muted">Nothing that matches in what&apos;s loaded yet.</p>}
@@ -463,7 +469,7 @@ export default function SelectShowPage() {
                     disabled={moreLoading}
                     className={`${btnSecondary} w-full mt-3 py-2.5 text-[11px]`}
                   >
-                    {moreLoading ? 'Loading…' : 'Show earlier shows'}
+                    {moreLoading ? 'Loading…' : moreFailed ? 'Couldn’t load more. Try again' : 'Show earlier shows'}
                   </button>
                 )}
               </section>
