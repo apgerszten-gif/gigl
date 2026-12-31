@@ -45,7 +45,8 @@ export function readRange(value: string | null): UpcomingRange {
   const preset = RANGES.find(r => r.id === value)
   if (preset) return preset.id
   const { min, max } = pickableDays()
-  return isDay(value) && value >= min && value <= max ? dayRangeOf(value) : DEFAULT_RANGE
+  const real = isDay(value) && localIso(new Date(`${value}T00:00:00`)) === value
+  return isDay(value) && real && value >= min && value <= max ? dayRangeOf(value) : DEFAULT_RANGE
 }
 
 // 'Thu, Dec 31'

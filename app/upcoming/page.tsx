@@ -91,7 +91,7 @@ export default function UpcomingPage() {
     setRestored(true)
   }, [])
 
-  useEffect(() => {
+  function writeAddress() {
     if (!restored) return
     const params = new URLSearchParams(window.location.search)
     if (searchQuery.trim()) params.set('q', searchQuery)
@@ -99,8 +99,10 @@ export default function UpcomingPage() {
     if (range !== DEFAULT_RANGE) params.set('when', range)
     else params.delete('when')
     const qs = params.toString()
-    window.history.replaceState(null, '', qs ? `/upcoming?${qs}` : '/upcoming')
-  }, [searchQuery, range, restored])
+    const address = qs ? `/upcoming?${qs}` : '/upcoming'
+    if (address !== window.location.pathname + window.location.search) window.history.replaceState(null, '', address)
+  }
+  useEffect(writeAddress, [searchQuery, range, restored])
 
   const centre = searchCity.city ?? (nearby.active ? nearby.coords : null)
   const lat = centre ? centre.lat.toFixed(COORD_PRECISION) : null
@@ -256,7 +258,9 @@ export default function UpcomingPage() {
   }
 
   return (
-    <div className="min-h-full bg-paper text-ink pb-6">
+    // Tapping Upcoming in the dock while already here empties the address but
+    // not the filters, so it's put right before a tap leads anywhere else.
+    <div className="min-h-full bg-paper text-ink pb-6" onClickCapture={writeAddress}>
       {/* The same header as Feed and Rankings: the dock already says this is
           Upcoming, and the line under the search box names the place. */}
       <AppHeader>

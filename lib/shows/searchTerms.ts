@@ -71,7 +71,7 @@ export function parseTerms(keyword: string, now: Date = new Date()): SearchTerm[
 
   for (let i = 0; i < words.length; i++) {
     const word = words[i]
-    const lower = word.toLowerCase().replace(/[.,]$/, '')
+    const lower = word.toLowerCase().replace(/[.,!?]+$/, '')
     let m: RegExpExecArray | null
 
     if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(word))) {
@@ -98,11 +98,11 @@ export function parseTerms(keyword: string, now: Date = new Date()): SearchTerm[
     // December 31. "nye 2027" is said of the night that starts 2027 as much as
     // the one that ends it, so a year allows either. Typed as "nye" it can also
     // be in a name (as a month can).
-    if (word === NEW_YEARS_EVE || lower === 'nye') {
+    if (lower === NEW_YEARS_EVE || lower === 'nye') {
       const yearWord = words[i + 1] ?? ''
       const y = /^(19|20)\d\d$/.test(yearWord) ? Number(yearWord) : null
       const years = y ? [y - 1, y] : guessYears
-      terms.push({ text: lower === 'nye' ? word : '', ranges: years.map(yr => dayRange(yr, 12, 31)), typed: y ? `nye ${y}` : 'nye' })
+      terms.push({ text: lower === 'nye' ? 'nye' : '', ranges: years.map(yr => dayRange(yr, 12, 31)), typed: y ? `nye ${y}` : 'nye' })
       if (y) i += 1
       continue
     }
@@ -268,7 +268,9 @@ export function nameTermsMatch(row: NameColumns, terms: SearchTerm[]): boolean {
         const nickname = nicknameOf(phrase)
         if (nickname) {
           const { state: home, cities } = CITY_NICKNAMES[nickname]
-          if (previous !== 2 && state === home && cities.some(c => squash(c) === squash(row.city ?? '')) && matchFrom(j + 1, 2)) return true
+          // It says which city this is, so the city's own name may sit beside
+          // it ("brooklyn nyc").
+          if (state === home && cities.some(c => squash(c) === squash(row.city ?? '')) && matchFrom(j + 1, -1)) return true
         }
         for (let column = 0; column < 3; column++) {
           const found = !nickname && columns[column].includes(` ${phrase}`) || (!nickname && column === 0 && wholeNames.some(name => name.startsWith(phrase)))

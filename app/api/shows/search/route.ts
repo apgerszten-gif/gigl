@@ -6,7 +6,7 @@ import { splitDates } from '@/lib/shows/searchTerms'
 import { namedTown } from '@/lib/shows/towns'
 import { artistPhotos } from '@/lib/shows/artistImageSync'
 import { retainStartIso, windowEndIso } from '@/lib/dates'
-import type { Coords } from '@/lib/geo'
+import type { Coords, NamedPlace } from '@/lib/geo'
 import type { Show } from '@/lib/ticketmaster'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -54,6 +54,10 @@ function readFollowed(params: URLSearchParams): { artists: string[]; venues: Fol
   return { artists, venues }
 }
 
+// The town a search named, and what loads more of the shows around it: its
+// point, the search's date words, and where the next page starts.
+interface Around extends NamedPlace { dates: string; next: number | null }
+
 function readHome(params: URLSearchParams): Coords | null {
   const [lat, lng] = (params.get('home') ?? '').split(',').map(part => (part.trim() ? Number(part) : NaN))
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null
@@ -64,12 +68,12 @@ function readHome(params: URLSearchParams): Coords | null {
 async function showsAroundTown(
   q: string,
   { radiusMiles, home, ...options }: { radiusMiles: number; home: Coords | null; limit: number; from?: string; until?: string; genres?: ReturnType<typeof readGenres> },
-): Promise<{ shows: Show[]; town: { city: string; state: string } } | null> {
+): Promise<{ shows: Show[]; town: Around } | null> {
   const { text, dates } = splitDates(q)
   const town = text ? await namedTown(text, home) : null
   if (!town) return null
-  const { shows } = await upcomingShows(dates, { ...options, nearby: { centre: town, radiusMiles } })
-  return shows.length ? { shows, town: { city: town.city, state: town.state } } : null
+  const { shows, next } = await upcomingShows(dates, { ...options, nearby: { centre: town, radiusMiles } })
+  return shows.length ? { shows, town: { ...town, dates, next } } : null
 }
 
 // Matches outside Near me returned beside a typed search (see below).
@@ -164,7 +168,7 @@ export async function GET(req: NextRequest) {
     // matches outside it, a handful, which the Log screen lists apart as
     // "Elsewhere": a festival out of town is otherwise invisible to someone
     // searching for it from home, and Near me is on by default.
-    const extra: { elsewhere?: Show[]; around?: { city: string; state: string } } = around ? { around: around.town } : {}
+    const extra: { elsewhere?: Show[]; around?: Around } = around ? { around: around.town } : {}
     if (!page && nearby && q.trim()) {
       const near = new Set(shows.map(s => s.id))
       const everywhere = await searchStoredShows(q, { range: pastRange, today, limit: ELSEWHERE_LIMIT + shows.length })

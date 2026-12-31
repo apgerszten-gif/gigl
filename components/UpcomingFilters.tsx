@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Building2, CalendarDays, X } from 'lucide-react'
 import { Sheet } from '@/components/Sheet'
 import { CityPicker, placeName } from '@/components/CityPicker'
@@ -55,6 +55,7 @@ export function UpcomingFilters({
 }) {
   const [pickingCity, setPickingCity] = useState(false)
   const [pickingDay, setPickingDay] = useState(false)
+  const dayChip = useRef<HTMLButtonElement>(null)
   const day = isDay(range) ? range : null
   const city = searchCity.city
   const centred = city != null || nearby.active
@@ -87,7 +88,7 @@ export function UpcomingFilters({
             {RANGES.map(r => (
               <Pick key={r.id} on={range === r.id} onClick={() => { onRange(r.id); setPickingDay(false) }}>{r.label}</Pick>
             ))}
-            <button type="button" aria-pressed={day != null} aria-expanded={pickingDay} onClick={() => setPickingDay(open => !open)}>
+            <button ref={dayChip} type="button" aria-pressed={day != null} aria-expanded={pickingDay} onClick={() => setPickingDay(open => !open)}>
               <Chip active={day != null}>
                 <CalendarDays className="w-3 h-3" strokeWidth={2.25} />{day ? shortDay(day) : 'Pick a date'}
               </Chip>
@@ -95,7 +96,7 @@ export function UpcomingFilters({
           </Section>
           {/* Closes on a pick, so the button that shows the list stays in reach. */}
           {pickingDay && (
-            <MonthCalendar value={day} {...pickableDays()} onPick={picked => { onRange(dayRangeOf(picked)); setPickingDay(false) }} />
+            <MonthCalendar value={day} {...pickableDays()} onPick={picked => { onRange(dayRangeOf(picked)); setPickingDay(false); dayChip.current?.focus() }} />
           )}
         </div>
 

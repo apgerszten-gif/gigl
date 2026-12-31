@@ -43,7 +43,8 @@ const stateCode = (text: string): string | null => {
   return CODES.has(code) ? code : STATES[key] ?? null
 }
 
-interface Typed { name: string; state: string | null }
+// `odd` marks words after a comma that name no state ("tyler, the creator").
+interface Typed { name: string; state: string | null; odd?: boolean }
 
 // What someone may have meant, likeliest first: the whole text as a name, then
 // the text with a state taken off its end ("santa monica ca", "portland
@@ -52,7 +53,8 @@ function readings(input: string): Typed[] {
   const [before, ...rest] = input.split(',')
   if (rest.length) {
     const after = rest.join(' ').trim()
-    return [{ name: before.trim(), state: after ? stateCode(after) : null }]
+    const state = after ? stateCode(after) : null
+    return [{ name: before.trim(), state, odd: after !== '' && !state }]
   }
   const words = input.trim().split(/\s+/)
   const all: Typed[] = [{ name: words.join(' '), state: null }]
@@ -117,6 +119,7 @@ export async function findPlaces(input: string): Promise<NamedPlace[]> {
 // towns with the name it's the one nearest `home`, or else the likeliest.
 export async function namedTown(input: string, home: Coords | null): Promise<NamedPlace | null> {
   for (const typed of readings(input)) {
+    if (typed.odd) continue
     const named = (await placesFor(typed)).filter(p => townKey(p.city) === townKey(typed.name))
     if (home) named.sort((a, b) => distanceInMiles(home, a) - distanceInMiles(home, b))
     if (named.length) return named[0]

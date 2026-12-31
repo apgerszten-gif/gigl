@@ -122,6 +122,10 @@ export function apostropheVariants(keyword: string): string[] {
 // city or a state, or (for a date word) falls in the dates it names. Chained
 // .or() calls are ANDed, so every word of "geese fonda oct 2025" has to land
 // somewhere, and a word may land in a different column from the last.
+// `word` standing alone somewhere in a name, rather than inside another word.
+const wholeWord = (column: string, word: string): string[] =>
+  [word, `${word} %`, `% ${word}`, `% ${word} %`].map(pattern => `${column}.ilike.${pattern}`)
+
 function termFilters(keyword: string): string[] {
   const terms = parseTerms(keyword)
   const words = terms.filter(term => term.ranges.length === 0).length
@@ -133,13 +137,15 @@ function termFilters(keyword: string): string[] {
       // "%la%" would fill the page with Atlanta and Dallas before a Los
       // Angeles show was reached.
       const { state, cities } = CITY_NICKNAMES[nickname]
-      parts.push(`and(state.eq.${state},city.in.(${cities.map(c => `"${c}"`).join(',')}))`)
+      // Some rows have a space after the city's name.
+      parts.push(`and(state.eq.${state},or(${cities.flatMap(c => [`city.ilike.${c}`, `city.ilike.${c} %`]).join(',')}))`)
       for (const v of words > 1 ? Array.from(new Set([term.text, nickname])) : []) {
-        for (const column of ['artist', 'venue']) {
-          parts.push(`${column}.ilike.${v}`, `${column}.ilike.${v} %`, `${column}.ilike.% ${v}`, `${column}.ilike.% ${v} %`)
-        }
+        parts.push(...wholeWord('artist', v), ...wholeWord('venue', v))
       }
       if (words > 1 && nickname.length === 2) parts.push(`state.ilike.${nickname}`)
+    } else if (term.text.toLowerCase() === 'nye') {
+      // Not the end of "Kanye".
+      parts.push(...wholeWord('artist', 'nye'), ...wholeWord('venue', 'nye'))
     } else if (term.text) {
       for (const v of [term.text, ...apostropheVariants(term.text)]) {
         parts.push(`artist.ilike.%${v}%`, `venue.ilike.%${v}%`, `city.ilike.%${v}%`)

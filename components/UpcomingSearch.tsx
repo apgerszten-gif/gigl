@@ -35,6 +35,8 @@ interface Results {
   near:    ListedShow[]
   // The town `near` is around, when the search named one.
   around:  string | null
+  // How to load more of `near`, and where from.
+  nearFrom: { query: string; centre: SearchCentre; next: number } | null
   shows:   ListedShow[]
   next:    number | null
 }
@@ -74,12 +76,14 @@ export function UpcomingSearchResults({ query, centre, radius, placeLabel, saved
   const [failed, setFailed]           = useState(false)
   const [moreLoading, setMoreLoading] = useState(false)
   const [allNear, setAllNear]         = useState(false)
+  const [nearLoading, setNearLoading] = useState(false)
   const latest = useRef(trimmed)
   const centreKey = centre ? `${centre.lat}|${centre.lng}` : ''
 
   useEffect(() => {
     latest.current = trimmed
     setMoreLoading(false)
+    setNearLoading(false)
     setAllNear(false)
     if (trimmed.length < FEED_SEARCH_MIN) return
 
@@ -109,6 +113,9 @@ export function UpcomingSearchResults({ query, centre, radius, placeLabel, saved
           venues:  names.venues ?? [],
           near,
           around,
+          nearFrom: around
+            ? shows.around.next == null ? null : { query: shows.around.dates, centre: { lat: String(shows.around.lat), lng: String(shows.around.lng) }, next: shows.around.next }
+            : centre && nearData?.next != null ? { query: trimmed, centre, next: nearData.next } : null,
           shows:   (shows.shows ?? []).filter((s: ListedShow) => !nearIds.has(s.id)),
           next:    shows.next ?? null,
         })
@@ -145,6 +152,35 @@ export function UpcomingSearchResults({ query, centre, radius, placeLabel, saved
     }
   }
 
+  async function loadMoreNear() {
+    const from = results?.nearFrom
+    if (!from || nearLoading) return
+    const forQuery = trimmed
+    setNearLoading(true)
+    try {
+      const res = await fetch(showsUrl(from.query, radius, { offset: from.next, near: from.centre }))
+      const data = res.ok ? await res.json() : null
+      if (latest.current !== forQuery || !data) return
+      setResults(shown => {
+        // A new place or radius has since answered: this page isn't its.
+        if (!shown || shown.nearFrom !== from) return shown
+        const ids = new Set(shown.near.map(s => s.id))
+        const added: ListedShow[] = (data.shows ?? []).filter((s: ListedShow) => !ids.has(s.id))
+        const addedIds = new Set(added.map(s => s.id))
+        return {
+          ...shown,
+          near:     [...shown.near, ...added],
+          shows:    shown.shows.filter(s => !addedIds.has(s.id)),
+          nearFrom: data.next == null ? null : { ...from, next: data.next },
+        }
+      })
+    } catch (err) {
+      console.error('more shows nearby failed:', err)
+    } finally {
+      if (latest.current === forQuery) setNearLoading(false)
+    }
+  }
+
   const settled = answered === trimmed
   const empty = results != null && results.artists.length === 0 && results.venues.length === 0 && results.near.length === 0 && results.shows.length === 0
 
@@ -168,13 +204,23 @@ export function UpcomingSearchResults({ query, centre, radius, placeLabel, saved
                 onShare={onShare}
                 hrefOf={show => artistHref(show.artist)}
               />
+              {allNear && settled && results.nearFrom && (
+                <button
+                  type="button"
+                  onClick={loadMoreNear}
+                  disabled={nearLoading}
+                  className={`${btnSecondary} w-full py-2.5 text-[11px] mt-3`}
+                >
+                  {nearLoading ? 'Loading…' : `Show more near ${results.around ?? placeLabel}`}
+                </button>
+              )}
               {results.near.length > NEAR_FIRST && (
                 <button
                   type="button"
                   onClick={() => setAllNear(all => !all)}
                   className={`${btnSecondary} w-full py-2.5 text-[11px] mt-3`}
                 >
-                  {allNear ? 'Show fewer' : `Show all ${results.near.length} near ${results.around ?? placeLabel}`}
+                  {allNear ? 'Show fewer' : `${results.nearFrom ? 'Show' : 'Show all'} ${results.near.length}${results.nearFrom ? '+' : ''} near ${results.around ?? placeLabel}`}
                 </button>
               )}
             </section>
