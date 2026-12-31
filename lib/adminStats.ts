@@ -16,6 +16,8 @@ export interface AdminLog {
   review: string | null
   photos: number
   createdAt: string
+  // On a saved copy only: the log has been deleted since.
+  deleted?: boolean
 }
 
 export interface AdminSignup {
@@ -26,6 +28,8 @@ export interface AdminSignup {
   // A phone number that asked for a code and never typed it in.
   unfinished: boolean
   createdAt: string
+  // On a saved copy only: the account has been deleted since.
+  deleted?: boolean
 }
 
 export interface AdminStats {

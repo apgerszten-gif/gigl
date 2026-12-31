@@ -1,6 +1,7 @@
 'use client'
 
 import { createClient } from '@/lib/supabase/client'
+import { starOut } from '@/lib/blockedWords'
 import { computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { syncShowTags } from '@/lib/tags'
 import { resolveMediaUrls } from '@/lib/media'
@@ -259,7 +260,7 @@ export async function flushPendingLogs(): Promise<void> {
       if (!write) continue
       const { data, error } = await supabase
         .from('logged_shows')
-        .upsert(write.payload, { onConflict: 'user_id,artist_id' })
+        .upsert({ ...write.payload, ...(write.payload.review ? { review: starOut(write.payload.review) } : {}) }, { onConflict: 'user_id,artist_id' })
         .select('id')
         .single()
 

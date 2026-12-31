@@ -8,6 +8,8 @@ import { formatShowDate } from '@/lib/dates'
 import { isRated } from '@/lib/rating'
 import { useArtistImages } from '@/lib/useArtistImages'
 import type { RankMetric } from '@/lib/rankings'
+import { ContentMenu } from '@/components/ContentMenu'
+import { LoadFailed } from '@/components/LoadFailed'
 import { ShimmerRows } from '@/components/ShowRows'
 import { ArtistPhoto, DateTag, EmptyState, PersonPhoto, PullQuote, Stars, placeOf } from '@/components/ui'
 
@@ -80,6 +82,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
   const [logs, setLogs]     = useState<Log[] | null>(null)
   const [people, setPeople] = useState<Record<string, Person>>({})
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const t = setTimeout(() => setShown(true), 10)
@@ -92,6 +95,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
   // these lists the way they do on Feed.
   useEffect(() => {
     let cancelled = false
+    setFailed(false)
     async function load() {
       const supabase = createClient()
       const found: Log[] = []
@@ -109,7 +113,8 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
       const userIds = Array.from(new Set(rated.map(l => l.user_id)))
       const map: Record<string, Person> = {}
       if (mode === 'ratings' && userIds.length > 0) {
-        const { data } = await supabase.from('profiles').select('id, username, avatar_url').in('id', userIds)
+        const { data, error } = await supabase.from('profiles').select('id, username, avatar_url').in('id', userIds)
+        if (error) { console.error('ranking detail people failed:', error.message); if (!cancelled) setFailed(true); return }
         data?.forEach(p => { map[p.id] = { username: p.username, avatar_url: p.avatar_url } })
       }
       if (cancelled) return
@@ -118,7 +123,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
     }
     load()
     return () => { cancelled = true }
-  }, [showIds, mode, onlyUsers])
+  }, [showIds, mode, onlyUsers, attempt])
 
   // One row per show, ranked on the stars Rankings is set to.
   const shows: RatedShow[] = []
@@ -191,7 +196,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
 
         <div className="mt-4">
           {failed ? (
-            <EmptyState>Couldn&apos;t load these right now. Try again in a moment.</EmptyState>
+            <LoadFailed what={mode === 'shows' ? 'these shows' : 'the ratings'} onRetry={() => setAttempt(n => n + 1)} />
           ) : logs == null ? (
             <ShimmerRows count={3} />
           ) : count === 0 ? (
@@ -237,7 +242,7 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
                 )
                 // The show line's link is stretched over the whole card, so a
                 // tap anywhere opens the show, while the rater's photo and name
-                // sit above it (z-10) as a link to their profile; an <a> inside
+                // (a link to their profile) and the ••• menu sit above it (z-10); an <a> inside
                 // another <a> isn't allowed. The stretch gets z-[1] so it also
                 // covers the review, whose quote is `relative` and would
                 // otherwise sit on top of it and swallow the tap.
@@ -251,7 +256,17 @@ export function RankingDetailSheet({ list, mode, name, showIds, metric, userIds:
                       ) : (
                         <span className="flex items-center gap-2 min-w-0">{rater}</span>
                       )}
-                      <Stars score={scoreOf(log, metric)} size={12} />
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <Stars score={scoreOf(log, metric)} size={12} />
+                        <ContentMenu
+                          kind="log"
+                          targetId={log.id}
+                          ownerId={log.user_id}
+                          ownerName={person?.username ?? null}
+                          onBlocked={id => setLogs(prev => prev && prev.filter(l => l.user_id !== id))}
+                          className="relative z-10"
+                        />
+                      </div>
                     </div>
                     <p className="text-[11px] text-ink-muted truncate">
                       <Link href={`/artist/${encodeURIComponent(log.artist_id)}`} className="after:absolute after:inset-0 after:z-[1]">

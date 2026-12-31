@@ -10,6 +10,8 @@ import { CENTRED, framingStyle, readFraming, resolveMediaUrls, withFraming, type
 import { PhotoFramer } from '@/components/PhotoFramer'
 import { waitForPendingFlush } from '@/lib/pendingLogs'
 import { clearFormDraft } from '@/lib/formDraft'
+import { BlockedPeople } from '@/components/BlockedPeople'
+import { LoadFailed } from '@/components/LoadFailed'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
 import { SavedShowsSection } from '@/components/SavedShowsSection'
@@ -31,7 +33,8 @@ import {
   btnPrimary, btnQuiet, btnSecondary, fieldInput, inputBox,
 } from '@/components/ui'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
-import { USERNAME_RULES_TEXT, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
+import { NAME_RULES_TEXT, USERNAME_RULES_TEXT, isValidFullName, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
+import { starOut } from '@/lib/blockedWords'
 import { USERNAME_SET_EVENT } from '@/lib/usernameSet'
 import { uploadAvatar, removeAvatar } from '@/lib/avatar'
 import { uploadFile } from '@/lib/mediaUpload'
@@ -110,14 +113,21 @@ interface ProfileCache {
   withPeople: Record<string, HistoryPerson[]>
 }
 
+const NO_SHOWS: Show[] = []
+
 export default function ProfilePage() {
   const router = useRouter()
   const supabase = createClient()
   const { user, loading: authLoading } = useAuth()
 
   const [profile, setProfile]               = useState<Profile | null>(null)
-  const [shows, setShows]                   = useState<Show[]>([])
+  // Null until they've been read (or painted from last visit), so a read that
+  // failed is never shown as no shows.
+  const [loadedShows, setShows]             = useState<Show[] | null>(null)
+  const shows = loadedShows ?? NO_SHOWS
   const [loading, setLoading]               = useState(true)
+  // Bumped by Try again, which reads everything afresh.
+  const [attempt, setAttempt]               = useState(0)
   const [copied, setCopied]                 = useState(false)
   const [editingId, setEditingId]           = useState<string | null>(null)
   const [sharing, setSharing]               = useState<SharedReview | null>(null)
@@ -127,6 +137,7 @@ export default function ProfilePage() {
   // Logs whose edit is being saved. A big upload can run for minutes, and other
   // logs may be opened and saved meanwhile.
   const [savingIds, setSavingIds]           = useState<Set<string>>(new Set())
+  const [editError, setEditError]           = useState<string | null>(null)
   // Counts editors opened, so a late save only closes the one it came from.
   const editorOpened                        = useRef(0)
   const [editPhotoFile, setEditPhotoFile]   = useState<File | null>(null)
@@ -143,8 +154,9 @@ export default function ProfilePage() {
   const [battleMap, setBattleMap] = useState<Record<string, { wins: number; losses: number }>>({})
   // The /admin switch (lib/battleMode.ts): off hides the win-loss badges.
   const battleMode = useBattleMode()
-  const [followerCount, setFollowerCount]   = useState(0)
-  const [followingCount, setFollowingCount] = useState(0)
+  // Null until read: a dash, not a 0.
+  const [followerCount, setFollowerCount]   = useState<number | null>(null)
+  const [followingCount, setFollowingCount] = useState<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const [avatarBusy, setAvatarBusy]         = useState(false)
@@ -163,13 +175,16 @@ export default function ProfilePage() {
 
   // Taking yourself off someone else's log. If their review still has your
   // @name, saving that log again would tag you again.
+  const [untagError, setUntagError]         = useState<string | null>(null)
   async function untagMe(log: TaggedInLog) {
     if (!user) return
+    setUntagError(null)
     setTaggedIn(prev => prev.filter(t => t.logId !== log.logId))
     const { error } = await supabase.from('show_tags').delete().eq('logged_show_id', log.logId).eq('tagged_user_id', user.id)
     if (error) {
       console.error('untagging yourself failed:', error.message)
       setTaggedIn(prev => [...prev, log])
+      setUntagError(`Couldn't take you off that ${log.artistName} log. Try again.`)
     }
   }
 
@@ -202,7 +217,7 @@ export default function ProfilePage() {
       const showsQ = timeQuery('profile:logged_shows', supabase.from('logged_shows').select('*').eq('user_id', userId))
       const followersQ = timeQuery('profile:followers', supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', userId))
       const followingQ = timeQuery('profile:following', supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId))
-      const taggedQ = loadTaggedIn(supabase, userId).catch(() => [] as TaggedInLog[])
+      const taggedQ = loadTaggedIn(supabase, userId).catch(() => null)
       // Who you went with needs the log ids, so it starts as soon as the logs
       // arrive, alongside everything else.
       const peopleQ = showsQ.then(({ data }) => loadWithPeople((data || []).map(s => s.id))).catch(() => ({}))
@@ -212,27 +227,30 @@ export default function ProfilePage() {
 
       // The page shows as soon as the profile and the logs are in; the rest
       // fills in behind it.
-      const [{ data: prof }, { data: showData }] = await Promise.all([profileQ, showsQ])
+      // A read that failed changes nothing: what was on screen stays, and
+      // with nothing there the page says it couldn't load.
+      const [{ data: prof }, { data: showData, error: showsError }] = await Promise.all([profileQ, showsQ])
       if (!live) return
-      const sorted = (showData || []).slice().sort((a, b) => showScore(b) - showScore(a))
-      setProfile(prof)
-      setShows(sorted)
+      const sorted = showsError ? null : (showData || []).slice().sort((a, b) => showScore(b) - showScore(a))
+      if (prof) setProfile(prof)
+      if (sorted) setShows(sorted)
       setLoading(false)
-      timeMark(`profile:first paint (${sorted.length} shows)`, loadStart)
+      timeMark(`profile:first paint (${sorted ? `${sorted.length} shows` : 'shows failed'})`, loadStart)
 
-      const [{ count: followers }, { count: following }, tagged, people, { data: battleRows }] =
+      const [{ count: followers, error: followersError }, { count: following, error: followingError }, tagged, people, { data: battleRows }] =
         await Promise.all([followersQ, followingQ, taggedQ, peopleQ, battleQ])
       if (!live) return
       const map: Record<string, { wins: number; losses: number }> = {}
       battleRows?.forEach(r => { map[r.artist_id] = { wins: r.wins, losses: r.losses } })
       setBattleMap(map)
-      setFollowerCount(followers ?? 0)
-      setFollowingCount(following ?? 0)
-      setTaggedIn(tagged)
-      setWithPeople(people)
-      timeMark(`profile:load total (${sorted.length} shows)`, loadStart)
+      if (!followersError) setFollowerCount(followers ?? 0)
+      if (!followingError) setFollowingCount(following ?? 0)
+      if (tagged) setTaggedIn(tagged)
+      if (sorted) setWithPeople(people)
+      timeMark('profile:load total', loadStart)
 
-      if (prof) {
+      // Only a whole read is kept for next time.
+      if (prof && sorted && tagged && !followersError && !followingError) {
         writeCache<ProfileCache>(cacheKey, {
           profile: prof, shows: sorted, followers: followers ?? 0, following: following ?? 0,
           taggedIn: tagged, withPeople: people,
@@ -241,7 +259,12 @@ export default function ProfilePage() {
     }
     load(user.id)
     return () => { live = false }
-  }, [authLoading, user, router])
+  }, [authLoading, user, router, attempt])
+
+  function retry() {
+    setLoading(true)
+    setAttempt(n => n + 1)
+  }
 
   // The people tagged on each of your logs, with their handles and photos.
   async function loadWithPeople(logIds: string[]): Promise<Record<string, HistoryPerson[]>> {
@@ -295,6 +318,13 @@ export default function ProfilePage() {
     setEditFraming(readFraming(opened ?? ''))
     setAdjusting(false)
     setConfirmDeleteId(null)
+    setEditError(null)
+  }
+
+  // Counts as a new editor, so a save still running speaks up if it fails.
+  function closeEditor() {
+    editorOpened.current += 1
+    setEditingId(null)
   }
 
   // The shape the photo takes on its Feed card (MediaGrid).
@@ -303,7 +333,10 @@ export default function ProfilePage() {
   async function saveEdit(showId: string, artistId: string) {
     const editor = editorOpened.current
     setSavingIds(ids => new Set(ids).add(showId))
-    const review = editReview.trim() || null
+    setEditError(null)
+    // What to say about the photo once the words are known to be in.
+    let photoNote: string | null = null
+    const review = starOut(editReview.trim()) || null
     const reworded = review !== (shows.find(s => s.id === showId)?.review ?? null)
     const tags   = editTags.length > 0 ? editTags : null
     let photoUrl: string | null | undefined = undefined
@@ -313,7 +346,7 @@ export default function ProfilePage() {
       if (user) {
         // The words go first: closing the app mid-upload mustn't lose them.
         wordsSaved = !(await supabase.from('logged_shows').update({ review, tags }).eq('id', showId)).error
-        if (wordsSaved) setShows(prev => prev.map(s => (s.id === showId ? { ...s, review, tags } : s)))
+        if (wordsSaved) setShows(prev => prev && prev.map(s => (s.id === showId ? { ...s, review, tags } : s)))
         const ext  = editPhotoFile.name.split('.').pop()
         const path = `${user.id}/${artistId}-${Date.now()}.${ext}`
         const uploadError = await uploadFile(supabase, 'show-photos', path, editPhotoFile, editPhotoFile.type)
@@ -322,7 +355,7 @@ export default function ProfilePage() {
           photoUrl = isVideoFile(editPhotoFile) ? urlData.publicUrl : withFraming(urlData.publicUrl, editFraming)
         } else {
           console.error('profile: photo upload failed:', uploadError)
-          alert("Your changes are saved, but the photo didn't upload. Check your connection and try again; very large files (over 50 MB) can't be uploaded.")
+          photoNote = "Your changes are saved, but the photo didn't upload. Check your connection and try again; very large files (over 50 MB) can't be uploaded."
         }
       }
     } else if (editPhotoPreview === null && editOpened) {
@@ -341,10 +374,10 @@ export default function ProfilePage() {
       const shown = editOpened && withFraming(editOpened, CENTRED)
       const others = stored.filter(url => withFraming(url, CENTRED) !== shown)
       if (!row) {
-        alert("Your words are saved, but the photo wasn't changed. Check your connection and try again.")
+        photoNote = "Your words are saved, but the photo wasn't changed. Check your connection and try again."
       } else if (shown && others.length === stored.length) {
         // The one shown here has gone since this list was loaded.
-        alert("Your words are saved, but the photo wasn't changed: it isn't the one on the log now. Reload and try again.")
+        photoNote = "Your words are saved, but the photo wasn't changed: it isn't the one on the log now. Reload and try again."
       } else {
         const media = photoUrl ? [photoUrl, ...others] : others
         update.photo_url  = media[0] ?? null
@@ -362,7 +395,7 @@ export default function ProfilePage() {
         update.photo_url  = withFraming(first, editFraming)
         update.media_urls = [update.photo_url, ...rest]
       } else {
-        alert("Your changes are saved, but the photo's new framing wasn't. Reload and try again.")
+        photoNote = "Your changes are saved, but the photo's new framing wasn't. Reload and try again."
       }
     }
 
@@ -372,13 +405,22 @@ export default function ProfilePage() {
     if (!error) {
       // Notes typed on the log screen and never saved are older than these.
       if (user && reworded) clearFormDraft(user.id, artistId)
-      setShows(prev => prev.map(s =>
+      setShows(prev => prev && prev.map(s =>
         s.id === showId
           ? { ...s, ...(update as Partial<Show>), ...(wordsSaved ? {} : { review, tags }) }
           : s
       ))
       // startEdit clears the picked file for whichever editor comes next.
       if (editorOpened.current === editor) setEditingId(null)
+      if (photoNote) alert(photoNote)
+    } else {
+      console.error('profile: saving an edit failed:', error.message)
+      const failure = wordsSaved
+        ? "Your words are saved, but the photo wasn't changed. Try again."
+        : "Couldn't save that. Try again."
+      // In the editor it came from, or over whatever has been opened since.
+      if (editorOpened.current === editor) setEditError(failure)
+      else alert(failure)
     }
     setSavingIds(ids => { const next = new Set(ids); next.delete(showId); return next })
   }
@@ -391,7 +433,7 @@ export default function ProfilePage() {
     const failure = await deleteLog(user.id, show.id, show.artist_id)
     setDeletingShow(false)
     if (failure) { alert(failure); return }
-    setShows(prev => prev.filter(s => s.id !== show.id))
+    setShows(prev => prev && prev.filter(s => s.id !== show.id))
     setEditingId(null)
     setConfirmDeleteId(null)
   }
@@ -431,7 +473,9 @@ export default function ProfilePage() {
     const handle = normalizeUsername(handleDraft)
     if (!display) { setNameError('Add your name so friends can find you.'); return }
     if (!handle) { setNameError('Pick a username.'); return }
-    if (!isValidUsername(handle)) { setNameError(USERNAME_RULES_TEXT); return }
+    if (display !== profile.display_name && !isValidFullName(display)) { setNameError(NAME_RULES_TEXT); return }
+    // What they already have stays theirs, whatever has been reserved since.
+    if (handle !== profile.username && !isValidUsername(handle)) { setNameError(USERNAME_RULES_TEXT); return }
     setNameBusy(true)
     setNameError(null)
     const { error } = await supabase
@@ -440,7 +484,10 @@ export default function ProfilePage() {
       .eq('id', user.id)
     setNameBusy(false)
     if (error) {
-      setNameError(error.code === '23505' ? 'That username is taken. Try another.' : "Couldn't save that. Try again.")
+      // 23514: the database's own check on names (end of supabase-schema.sql).
+      setNameError(error.code === '23505' ? 'That username is taken. Try another.'
+        : error.code === '23514' ? error.message
+        : "Couldn't save that. Try again.")
       return
     }
     setProfile(p => p ? { ...p, display_name: display, username: handle } : p)
@@ -475,6 +522,31 @@ export default function ProfilePage() {
   )
 
   const name = profile?.display_name || profile?.username || ''
+
+  const footer = (
+    <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
+      <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>
+      <BlockedPeople className="underline underline-offset-[3px]" />
+      <Link href="/privacy" className="underline underline-offset-[3px]">Privacy Policy</Link>
+      <Link href="/terms" className="underline underline-offset-[3px]">Terms of Service</Link>
+      <a href={SUPPORT_MAILTO} className="underline underline-offset-[3px]">Contact us</a>
+      <Link href="/delete-account" className="underline underline-offset-[3px]">Delete account</Link>
+    </footer>
+  )
+
+  // Signing out has to work whatever didn't load.
+  if (!profile) return (
+    <div className="min-h-full bg-paper text-ink pb-6">
+      <AppHeader showProfile={false}>
+        <Logo href="/feed" />
+      </AppHeader>
+      <div className="px-5 pt-7 space-y-4">
+        <LoadFailed what="your profile" note="Nothing's been lost." onRetry={retry} />
+        {footer}
+      </div>
+      <BottomNav />
+    </div>
+  )
 
   return (
     <div className="min-h-full bg-paper text-ink pb-6">
@@ -545,7 +617,7 @@ export default function ProfilePage() {
           {/* All four numbers in one row under the name, so the name has the
               full width and stops wrapping. */}
           <div className="grid grid-cols-4 items-center border-y border-ink/10 py-2.5">
-            <Stat value={shows.length} label="Gigs" />
+            <Stat value={loadedShows ? shows.length : '—'} label="Gigs" />
             <div className="flex border-l border-ink/10">
               <Stat
                 value={ratedShows.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>}
@@ -553,10 +625,10 @@ export default function ProfilePage() {
               />
             </div>
             <Link href={profile ? `/u/${profile.username}/followers` : '#'} className="flex border-l border-ink/10">
-              <Stat value={followerCount} label="Followers" />
+              <Stat value={followerCount ?? '—'} label="Followers" />
             </Link>
             <Link href={profile ? `/u/${profile.username}/following` : '#'} className="flex border-l border-ink/10">
-              <Stat value={followingCount} label="Following" />
+              <Stat value={followingCount ?? '—'} label="Following" />
             </Link>
           </div>
 
@@ -602,7 +674,9 @@ export default function ProfilePage() {
         <section className="space-y-3">
           <Label>My shows</Label>
 
-          {shows.length === 0 ? (
+          {!loadedShows ? (
+            <LoadFailed what="your shows" note="Nothing's been lost." onRetry={retry} />
+          ) : shows.length === 0 ? (
             <EmptyState>
               <p className="mb-4">No shows logged yet</p>
               <Link href="/log" className={`${btnPrimary} px-6 py-3 text-xs`}>Log your first show →</Link>
@@ -689,7 +763,7 @@ export default function ProfilePage() {
                       )}
                       <button
                         type="button"
-                        onClick={() => isEditing ? setEditingId(null) : startEdit(show)}
+                        onClick={() => isEditing ? closeEditor() : startEdit(show)}
                         aria-label={isEditing ? 'Close editor' : 'Edit this log'}
                         className={`relative z-10 p-1.5 flex-shrink-0 ${isEditing ? 'text-accent' : 'text-ink-faint'}`}
                       >
@@ -790,8 +864,9 @@ export default function ProfilePage() {
                             )
                           })}
                         </div>
+                        {editError && <ErrorNote>{editError}</ErrorNote>}
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => setEditingId(null)} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Cancel</button>
+                          <button type="button" onClick={closeEditor} className={`${btnQuiet} flex-1 py-2.5 text-[11px]`}>Cancel</button>
                           <button
                             type="button"
                             onClick={() => saveEdit(show.id, show.artist_id)}
@@ -843,13 +918,9 @@ export default function ProfilePage() {
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} onRemove={untagMe} />
 
-        <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
-          <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>
-          <Link href="/privacy" className="underline underline-offset-[3px]">Privacy Policy</Link>
-          <Link href="/terms" className="underline underline-offset-[3px]">Terms of Service</Link>
-          <a href={SUPPORT_MAILTO} className="underline underline-offset-[3px]">Contact us</a>
-          <Link href="/delete-account" className="underline underline-offset-[3px]">Delete account</Link>
-        </footer>
+        {untagError && <ErrorNote>{untagError}</ErrorNote>}
+
+        {footer}
       </div>
 
       {sharing && <ShareReviewSheet review={sharing} onClose={closeShare} />}

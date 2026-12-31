@@ -187,15 +187,15 @@ async function findArtists(query: string, { exactOnly = false } = {}): Promise<A
 // PAGES_PER_LOAD pages of `path` from `from` on, keeping the setlists inside
 // [since, until]. `next` is the page a later load starts from, null once a page comes back short or runs
 // past `since`. A request that failed outright leaves a `next`, so asking
-// again can still get there.
+// again can still get there, and says `failed`.
 async function readPages(
   path: string, params: Record<string, string>, from: number, since: string, until: string,
-): Promise<{ setlists: Setlist[]; next: number | null }> {
+): Promise<{ setlists: Setlist[]; next: number | null; failed?: boolean }> {
   const found: Setlist[] = []
   let page = from
   while (page < from + PAGES_PER_LOAD) {
     const body = await call<{ setlist?: Setlist[] }>(path, { ...params, p: String(page) })
-    if (body === null) return { setlists: found, next: page }
+    if (body === null) return { setlists: found, next: page, failed: true }
     if (body === 'empty') return { setlists: found, next: null }
     const setlists = body.setlist ?? []
 
@@ -259,6 +259,9 @@ export interface PastShowPage {
   elsewhere: Show[]
   // Pass back as `cursor` for older shows; null when there are none.
   next:  string | null
+  // setlist.fm couldn't answer and there's nothing to show for it, so an
+  // empty list here doesn't mean nothing was found.
+  failed?: boolean
 }
 
 // 'a:3' is page 3 of the artist's setlists, 'v:3' page 3 of the venue
@@ -288,6 +291,7 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
   let setlists: Setlist[] = []
   let next: string | null = null
   let splitFound = false
+  let failed = false
 
   if (!cursor || cursor.kind === 'a') {
     const from = cursor?.page ?? 1
@@ -309,6 +313,7 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
         ? await readPages('/search/setlists', { artistMbid: artist.mbid, ...filters }, from, since, until)
         : await readPages(`/artist/${artist.mbid}/setlists`, {}, from, since, until)
       setlists.push(...read.setlists)
+      failed ||= !!read.failed
       if (read.next != null) furthest = Math.max(furthest ?? 0, read.next)
     }
     if (furthest != null) next = `a:${furthest}`
@@ -335,6 +340,7 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
     const read = await readPages('/search/setlists', params, from, since, until)
     const atVenue = read.setlists.filter(s => looseName(s.venue.name).startsWith(typed))
     setlists = cursor ? atVenue : [...setlists, ...atVenue]
+    failed ||= !!read.failed
     next = read.next != null ? `v:${read.next}` : null
   }
 
@@ -375,7 +381,8 @@ export async function searchPastShows(query: string, options: PastShowSearch = {
       distanceMiles,
     })
   }
-  return { shows, elsewhere, next }
+  // With no key at all (a local copy) these shows are simply not on offer.
+  return { shows, elsewhere, next, failed: failed && setlists.length === 0 && !!process.env.SETLISTFM_API_KEY }
 }
 
 // ── Shows on a night in a city ───────────────────────────────────────────────

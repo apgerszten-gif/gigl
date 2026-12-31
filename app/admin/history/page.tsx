@@ -237,7 +237,7 @@ function SnapshotView({ snapshot }: { snapshot: AdminSnapshot }) {
               <p className="flex-1 min-w-0 text-[13px] truncate">
                 {s.username
                   ? <Link href={`/u/${s.username}`} className="font-semibold">@{s.username}</Link>
-                  : <span className="text-ink-muted">No username yet</span>}
+                  : <span className="text-ink-muted">{s.deleted ? 'Deleted account' : 'No username yet'}</span>}
               </p>
               <Chip compact>{s.method}</Chip>
               {s.fromQr && <Chip compact active>QR</Chip>}
@@ -259,7 +259,7 @@ function SnapshotView({ snapshot }: { snapshot: AdminSnapshot }) {
               <p className="text-[11px] text-ink-muted truncate">
                 {log.username
                   ? <Link href={`/u/${log.username}`} className="font-semibold text-ink">@{log.username}</Link>
-                  : 'No username'}
+                  : log.deleted ? 'Deleted' : 'No username'}
                 {' · '}{at(log.createdAt)}
                 {log.photos > 0 && ` · ${plural(log.photos, 'photo')}`}
               </p>

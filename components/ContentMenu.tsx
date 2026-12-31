@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Ban, Ellipsis, Flag, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/components/AuthProvider'
@@ -28,7 +29,8 @@ export function ContentMenu({
   ownerId:   string
   ownerName: string | null
   // Lets a list drop the blocked person's posts straight away, rather than
-  // on its next load.
+  // on its next load. Called as the menu closes, since dropping the post it
+  // sits on takes the menu with it.
   onBlocked?: (userId: string) => void
   className?: string
 }) {
@@ -47,7 +49,9 @@ export function ContentMenu({
       >
         <Ellipsis className="w-4 h-4" strokeWidth={2} />
       </button>
-      {open && (
+      {/* On the body: a sheet it's opened from (the ratings, the comments)
+          slides in on a transform, which would pin this to that sheet. */}
+      {open && createPortal(
         <ContentMenuSheet
           kind={kind}
           targetId={targetId}
@@ -56,7 +60,8 @@ export function ContentMenu({
           viewerId={user.id}
           onBlocked={onBlocked}
           onClose={() => setOpen(false)}
-        />
+        />,
+        document.body,
       )}
     </>
   )
@@ -102,6 +107,11 @@ function ContentMenuSheet({
     setStep(next)
   }
 
+  function close() {
+    onClose()
+    if (step === 'blocked') onBlocked?.(ownerId)
+  }
+
   async function sendReport() {
     if (!reason || busy) return
     setBusy(true)
@@ -136,7 +146,6 @@ function ContentMenuSheet({
     }
     setBlocked(true)
     go('blocked')
-    onBlocked?.(ownerId)
   }
 
   async function unblock() {
@@ -170,7 +179,7 @@ function ContentMenuSheet({
       <button
         type="button"
         aria-label="Close"
-        onClick={onClose}
+        onClick={close}
         className={`absolute inset-0 bg-scrim transition-opacity duration-[280ms] ${shown ? 'opacity-100' : 'opacity-0'}`}
       />
 
@@ -186,7 +195,7 @@ function ContentMenuSheet({
           <h2 className="flex-1 min-w-0 font-display text-xl font-bold tracking-tight leading-tight break-words">
             {title}<span className="text-accent">{step === 'block' ? '' : '.'}</span>
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-ink-muted">
+          <button type="button" onClick={close} aria-label="Close" className="-mr-1 p-1 text-ink-muted">
             <X className="w-5 h-5" strokeWidth={2} />
           </button>
         </div>
@@ -256,7 +265,7 @@ function ContentMenuSheet({
                 Block {who} too
               </button>
             )}
-            <button type="button" onClick={onClose} className={`${btnQuiet} w-full py-3 text-xs`}>Done</button>
+            <button type="button" onClick={close} className={`${btnQuiet} w-full py-3 text-xs`}>Done</button>
           </div>
         )}
 
@@ -268,7 +277,7 @@ function ContentMenuSheet({
             </p>
             {error && <ErrorNote>{error}</ErrorNote>}
             <div className="flex gap-2">
-              <button type="button" onClick={onClose} disabled={busy} className={`${btnQuiet} flex-1 py-3 text-xs`}>Cancel</button>
+              <button type="button" onClick={close} disabled={busy} className={`${btnQuiet} flex-1 py-3 text-xs`}>Cancel</button>
               <button type="button" onClick={block} disabled={busy} className={`${btnDanger} flex-1 py-3 text-xs`}>
                 {busy ? 'Blocking…' : 'Block'}
               </button>
@@ -280,10 +289,10 @@ function ContentMenuSheet({
           <div className="mt-2 space-y-3">
             <p className="text-[13px] leading-snug text-ink-muted">
               {step === 'blocked'
-                ? `Their logs and comments are hidden from you. You can unblock ${ownerName ? `@${ownerName}` : 'them'} from their profile.`
+                ? `Their logs and comments are hidden from you. You can unblock ${ownerName ? `@${ownerName}` : 'them'} under Blocked people on You.`
                 : 'You can see each other’s logs and comments again. Neither of you is following the other any more.'}
             </p>
-            <button type="button" onClick={onClose} className={`${btnQuiet} w-full py-3 text-xs`}>Done</button>
+            <button type="button" onClick={close} className={`${btnQuiet} w-full py-3 text-xs`}>Done</button>
           </div>
         )}
 

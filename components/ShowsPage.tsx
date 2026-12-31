@@ -146,6 +146,9 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
   const [earlierNext, setEarlierNext]       = useState<string | null>(kind === 'artist' ? 'a:1' : 'v:1')
   const [earlierLoading, setEarlierLoading] = useState(false)
   const [earlierAsked, setEarlierAsked]     = useState(false)
+  // The last load didn't come back. Where it was to start from is kept, so
+  // its button stays and tries again.
+  const [earlierFailed, setEarlierFailed]   = useState(false)
   const loadingRef = useRef(false)
 
   async function loadEarlier() {
@@ -153,11 +156,13 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
     loadingRef.current = true
     setEarlierLoading(true)
     setEarlierAsked(true)
+    setEarlierFailed(false)
     try {
       const params = new URLSearchParams({ q: kind === 'artist' ? name : setlistVenueName(name), cursor: earlierNext })
       if (kind === 'venue' && city) params.set('city', city)
       const res = await fetch(`/api/shows/past?${params.toString()}`)
-      const data = res.ok ? await res.json() : { shows: [], next: null }
+      const data = res.ok ? await res.json() : null
+      if (!data || data.failed) { setEarlierFailed(true); return }
       setEarlier(shown => {
         const known = new Set([...past, ...shown].map(s => s.id))
         // A night the page already lists is the same show: setlist.fm files
@@ -176,6 +181,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
       setEarlierNext(data.next ?? null)
     } catch (err) {
       console.error('earlier shows failed:', err)
+      setEarlierFailed(true)
     } finally {
       loadingRef.current = false
       setEarlierLoading(false)
@@ -380,7 +386,7 @@ export function ShowsPage({ kind, name, city, state, photo, upcoming, past, rati
                     </button>
                   ) : !earlierLoading && earlierNext ? (
                     <button type="button" onClick={loadEarlier} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
-                      {earlierAsked ? 'Show earlier shows' : 'Look for older shows'}
+                      {earlierFailed ? 'Couldn’t load older shows. Try again' : earlierAsked ? 'Show earlier shows' : 'Look for older shows'}
                     </button>
                   ) : null}
                 </div>

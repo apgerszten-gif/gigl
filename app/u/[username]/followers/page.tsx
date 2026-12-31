@@ -7,24 +7,30 @@ import { PeopleListPage } from '@/components/PeopleList'
 export const fetchCache = 'default-no-store'
 
 export default async function FollowersPage({ params }: { params: { username: string } }) {
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('id, username, display_name')
     .eq('username', params.username)
-    .single()
+    .maybeSingle()
 
+  if (profileError) {
+    return <PeopleListPage title="Followers" backHref={`/u/${params.username}`} people={null} emptyText="" />
+  }
   if (!profile) notFound()
 
-  const { data: followRows } = await supabase.from('follows').select('follower_id').eq('following_id', profile.id)
+  const { data: followRows, error: followsError } = await supabase.from('follows').select('follower_id').eq('following_id', profile.id)
   const ids = (followRows ?? []).map(r => r.follower_id)
 
-  const people = ids.length > 0
-    ? (await supabase.from('profiles').select('id, username, display_name, avatar_url').in('id', ids)).data ?? []
-    : []
+  // Null, from either read, means it failed rather than that there's nobody.
+  const people = followsError
+    ? null
+    : ids.length > 0
+      ? (await supabase.from('profiles').select('id, username, display_name, avatar_url').in('id', ids)).data
+      : []
 
   return (
     <PeopleListPage
-      title={`${profile.display_name}'s followers`}
+      title={`${profile.display_name || `@${profile.username}`}'s followers`}
       backHref={`/u/${profile.username}`}
       people={people}
       emptyText="No followers yet"

@@ -213,14 +213,15 @@ const PAGE = 1000
 
 // Everyone's logs, or only those by `userIds` (the Following view: you and
 // the people you follow), read a chunk of people at a time.
-async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<LoggedShowForRanking[]> {
+// Null when a read fails: half the ratings would rank as confidently as all
+// of them, and none at all would read as nothing rated.
+async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<LoggedShowForRanking[] | null> {
   if (!userIds) {
     const all: LoggedShowForRanking[] = []
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await client
         .from('logged_shows').select(RANKINGS_SELECT).order('id').range(from, from + PAGE - 1)
-      // A failed read must not look like "no ratings yet" with nothing logged.
-      if (error) { console.error('[rankings] logged_shows query failed:', error.message); break }
+      if (error) { console.error('[rankings] logged_shows query failed:', error.message); return null }
       all.push(...((data ?? []) as LoggedShowForRanking[]))
       if ((data ?? []).length < PAGE) break
     }
@@ -230,7 +231,7 @@ async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<Log
   for (let i = 0; i < userIds.length; i += ID_CHUNK) {
     const { data, error } = await client
       .from('logged_shows').select(RANKINGS_SELECT).in('user_id', userIds.slice(i, i + ID_CHUNK))
-    if (error) { console.error('[rankings] logged_shows query failed:', error.message); break }
+    if (error) { console.error('[rankings] logged_shows query failed:', error.message); return null }
     logs.push(...((data ?? []) as LoggedShowForRanking[]))
   }
   return logs
@@ -238,11 +239,12 @@ async function readLogs(client: SupabaseClient, userIds?: string[]): Promise<Log
 
 // Everything the page needs, read the same way by the server render
 // (app/leaders/page.tsx) and the live refresh (LeadersClient). `userIds`
-// narrows it to those people's ratings.
+// narrows it to those people's ratings. Null when the ratings can't be read.
 export interface Rankings { artists: ArtistRanking[]; venues: VenueRanking[] }
 
-export async function loadRankings(client: SupabaseClient, userIds?: string[]): Promise<Rankings> {
+export async function loadRankings(client: SupabaseClient, userIds?: string[]): Promise<Rankings | null> {
   const logs = await readLogs(client, userIds)
+  if (!logs) return null
 
   const ids = Array.from(new Set(logs.filter(l => l.venue && !l.stage).map(l => l.artist_id)))
   const places: Record<string, ListingPlace> = {}

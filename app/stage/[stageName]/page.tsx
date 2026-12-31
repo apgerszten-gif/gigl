@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { notFound } from 'next/navigation'
 import { computeShowScore } from '@/lib/rating'
 import { getArtistImages } from '@/lib/artistImages'
+import { LoadFailedPage } from '@/components/LoadFailed'
 import { Logo } from '@/components/Logo'
 import { ArtistPhoto, BackHeader, Card, Chip, Label, Stars } from '@/components/ui'
 
@@ -18,11 +19,15 @@ function dayLabel(d: string) {
 export default async function StagePage({ params }: { params: { stageName: string } }) {
   const stageName = decodeURIComponent(params.stageName)
 
-  const { data: logs } = await supabase
+  const { data: logs, error: logsError } = await supabase
     .from('logged_shows')
     .select('artist_id, artist_name, performance_rating, venue_rating, day')
     .eq('stage', stageName)
 
+  if (logsError) {
+    console.error('[stage] logs read failed:', logsError.message)
+    return <LoadFailedPage what="this stage" />
+  }
   if (!logs || logs.length === 0) notFound()
 
   const map: Record<string, { name: string; scores: number[]; day: string }> = {}

@@ -6,6 +6,7 @@ import { Bookmark, X } from 'lucide-react'
 import { TextBubble } from '@/components/icons/TextBubble'
 import { useAuth } from '@/components/AuthProvider'
 import { InviteSheet } from '@/components/InviteSheet'
+import { LoadFailed } from '@/components/LoadFailed'
 import { TicketPill } from '@/components/TicketPill'
 import { fetchTicketUrls } from '@/lib/ticketLinks'
 import { createClient } from '@/lib/supabase/client'
@@ -14,7 +15,7 @@ import { loadShowCrews, type CrewMember } from '@/lib/crews'
 import { formatShowDate } from '@/lib/dates'
 import { loadInviteRsvps } from '@/lib/invites'
 import { loadSavedShows, unsaveShow, type SavableShow, type SavedShow } from '@/lib/savedShows'
-import { ArtistPhoto, DateTag, Label, Place, btnSecondary } from '@/components/ui'
+import { ArtistPhoto, DateTag, ErrorNote, Label, Place, btnSecondary } from '@/components/ui'
 import { artistHref, venueHref } from '@/lib/showLinks'
 
 // Your own upcoming plans, on You. The upcoming ones also show on your public
@@ -25,6 +26,9 @@ const PREVIEW = 3
 export function SavedShowsSection() {
   const { user } = useAuth()
   const [shows, setShows]   = useState<SavedShow[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [removeFailed, setRemoveFailed] = useState(false)
   // Everyone going with you, by show id (lib/crews.ts, lib/invites.ts).
   const [crews, setCrews]         = useState<Record<string, CrewMember[]>>({})
   const [inviting, setInviting]   = useState<SavableShow | null>(null)
@@ -42,6 +46,7 @@ export function SavedShowsSection() {
     loadSavedShows(user.id)
       .then(result => {
         if (cancelled) return
+        setFailed(false)
         setShows(result.upcoming)
         fetchTicketUrls(result.upcoming.map(show => show.show_id))
           .then(found => { if (!cancelled) setTickets(found) })
@@ -49,7 +54,7 @@ export function SavedShowsSection() {
       })
       .catch(err => {
         console.error('saved shows failed:', err)
-        if (!cancelled) setShows([])
+        if (!cancelled) setFailed(true)
       })
     // Everyone going with you, drawn as photos whoever they follow: friends
     // who said "I'm in" through an invite link, and the crew (lib/crews.ts)
@@ -69,18 +74,25 @@ export function SavedShowsSection() {
       setCrews(merged)
     })
     return () => { cancelled = true }
-  }, [user?.id])
+  }, [user?.id, attempt])
 
   function remove(show: SavedShow) {
     if (!user) return
+    setRemoveFailed(false)
     setShows(current => current?.filter(s => s.id !== show.id) ?? null)
     unsaveShow(user.id, show.show_id).catch(err => {
       console.error('removing a saved show failed:', err)
+      setRemoveFailed(true)
       setShows(current => current ? [...current, show].sort((a, b) => a.show_date.localeCompare(b.show_date)) : current)
     })
   }
 
-  if (shows === null) return null
+  if (shows === null) return !failed ? null : (
+    <section>
+      <Label className="mb-2.5">Saved shows</Label>
+      <LoadFailed what="your saved shows" note="Nothing's been lost." onRetry={() => setAttempt(n => n + 1)} />
+    </section>
+  )
 
   return (
     <section>
@@ -98,6 +110,7 @@ export function SavedShowsSection() {
         )}
       </div>
       <p className="mb-2.5 text-[11px] leading-snug text-ink-faint">Shown on your profile until the day of the show.</p>
+      {removeFailed && <div className="mb-2.5"><ErrorNote>Couldn&apos;t remove that show. Try again.</ErrorNote></div>}
 
       {shows.length > 0 && !hidden && (
         <div className="mb-3">

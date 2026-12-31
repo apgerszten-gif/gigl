@@ -21,6 +21,7 @@ import { useBattleMode } from '@/lib/battleMode'
 import { ReactionBar } from '@/components/ReactionBar'
 import { CommentsModal } from '@/components/CommentsModal'
 import { LikersSheet } from '@/components/LikersSheet'
+import { LoadFailed } from '@/components/LoadFailed'
 import { ContentMenu } from '@/components/ContentMenu'
 import { ReviewText, WithLine } from '@/components/TagDisplay'
 import { AppHeader } from '@/components/AppHeader'
@@ -120,6 +121,10 @@ function FeedInner() {
 
   const [globalFeed, setGlobalFeed]       = useState<GlobalLog[]>([])
   const [loading, setLoading]             = useState(true)
+  // The last read of the stream, or of who you follow, didn't come back. What
+  // was already on screen stays; with nothing there, the page says so.
+  const [feedFailed, setFeedFailed]       = useState(false)
+  const [followsFailed, setFollowsFailed] = useState(false)
   const [battleModeUnlocked, setBattleModeUnlocked]   = useState(false)
   const [battleCardDismissed, setBattleCardDismissed] = useState(false)
   // The /admin switch (lib/battleMode.ts): off hides the card for everyone.
@@ -149,7 +154,8 @@ function FeedInner() {
   const [openReviewId, setOpenReviewId]   = useState<string | null>(searchParams.get('review'))
   const closeReview = useCallback(() => setOpenReviewId(null), [])
   // That review read on its own, when it isn't among the logs loaded here.
-  const [loneReview, setLoneReview]       = useState<GlobalLog | 'missing' | null>(null)
+  const [loneReview, setLoneReview]       = useState<GlobalLog | 'missing' | 'failed' | null>(null)
+  const [reviewRetry, setReviewRetry]     = useState(0)
   // Signed-out visitors can read everything here. Reacting, commenting or
   // filtering to Following opens the sign-up sheet in this mode instead.
   const [signUpMode, setSignUpMode]       = useState<'signup' | 'signin' | null>(null)
@@ -253,7 +259,7 @@ function FeedInner() {
     // Stands in for the per-person queries when nobody is signed in.
     const nothing = Promise.resolve({ data: null, error: null })
 
-    const [{ data: profileRow }, { data: logs }, { data: followRows }] = await Promise.all([
+    const [{ data: profileRow }, { data: logs, error: logsError }, { data: followRows, error: followsError }] = await Promise.all([
       userId
         ? timeQuery('feed:profiles', supabase.from('profiles').select('username_set, battle_mode_unlocked, battle_card_dismissed').eq('id', userId).single())
         : nothing,
@@ -273,7 +279,8 @@ function FeedInner() {
       return
     }
 
-    setFollowingIds(new Set((followRows ?? []).map(r => r.following_id)))
+    if (!followsError) setFollowingIds(new Set((followRows ?? []).map(r => r.following_id)))
+    setFollowsFailed(!!followsError)
 
     if (profileRow) {
       setBattleModeUnlocked(!!profileRow.battle_mode_unlocked)
@@ -285,17 +292,17 @@ function FeedInner() {
       setBattleCardDismissed(prev => prev || !!profileRow.battle_card_dismissed)
     }
 
-    if (!logs) { setLoading(false); timeMark('feed:load total (no logs)', loadStart); return }
-
-    const withUsernames = await withPeople(logs as unknown as LogRow[])
+    const withUsernames = logs && !logsError ? await withPeople(logs as unknown as LogRow[]) : null
     if (request !== feedRequest.current) return
+    setFeedFailed(!withUsernames)
+    if (!withUsernames) { setLoading(false); timeMark('feed:load total (failed)', loadStart); return }
     setGlobalFeed(withUsernames)
     // Only the default order is cached, which is what a repeat visit opens on.
     if (readSort === DEFAULT_SORT) writeCache(FEED_CACHE_KEY, withUsernames)
     // Comment changes made before this read began are in it now.
     setCommentDeltas(prev => Object.fromEntries(Object.entries(prev).filter(([, d]) => d.at > loadStart)))
     setLoading(false)
-    timeMark(`feed:load total (${logs.length} logs)`, loadStart)
+    timeMark(`feed:load total (${withUsernames.length} logs)`, loadStart)
   }
 
   // The 200 logs for a sort. Each one orders in the database, so the 200 are
@@ -327,7 +334,7 @@ function FeedInner() {
 
       case 'tagged': {
         if (!userId) return { data: [], error: null }
-        const { data: tagRows } = await timeQuery('feed:tagged-ids', supabase
+        const { data: tagRows, error: tagsError } = await timeQuery('feed:tagged-ids', supabase
           .from('show_tags')
           .select('logged_show_id')
           .eq('tagged_user_id', userId)
@@ -335,6 +342,7 @@ function FeedInner() {
           // The ids go back in a URL: a hundred keeps it well short of the
           // limit on a request line.
           .limit(100))
+        if (tagsError) return { data: null, error: tagsError }
         const ids = (tagRows ?? []).map(r => r.logged_show_id as string)
         if (ids.length === 0) return { data: [], error: null }
         return timeQuery('feed:logged_shows(tagged)', logs().in('id', ids).order('created_at', newest).limit(200))
@@ -346,12 +354,15 @@ function FeedInner() {
   }
 
   // Each log's poster and the people they tagged (one profiles read), with
-  // its likes and comment count, in the shape the cards read.
-  async function withPeople(logs: LogRow[]): Promise<GlobalLog[]> {
+  // its likes and comment count, in the shape the cards read. Null when the
+  // names can't be read: a stream of "@anonymous" isn't the Feed.
+  async function withPeople(logs: LogRow[]): Promise<GlobalLog[] | null> {
+    if (logs.length === 0) return []
     const taggedIdsOf = (l: { show_tags?: { tagged_user_id: string | null }[] | null }) =>
       (l.show_tags ?? []).map(t => t.tagged_user_id).filter((id): id is string => !!id)
     const userIds = Array.from(new Set([...logs.map(l => l.user_id), ...logs.flatMap(taggedIdsOf)]))
-    const { data: profiles } = await timeQuery(`feed:profiles-by-id(${userIds.length} ids)`, supabase.from('profiles').select('id, username, avatar_url').in('id', userIds))
+    const { data: profiles, error } = await timeQuery(`feed:profiles-by-id(${userIds.length} ids)`, supabase.from('profiles').select('id, username, avatar_url').in('id', userIds))
+    if (error) return null
 
     const profileMap: Record<string, { username: string; avatar_url: string | null }> = {}
     profiles?.forEach(p => { profileMap[p.id] = p })
@@ -412,6 +423,7 @@ function FeedInner() {
   // leaves them out anyway, under the logged_shows read policy). The cache
   // too, or a repeat visit would flash them back in before that load.
   function hidePerson(userId: string) {
+    if (openReview && typeof openReview === 'object' && openReview.user_id === userId) closeReview()
     const remaining = globalFeed.filter(item => item.user_id !== userId)
     setGlobalFeed(remaining)
     writeCache(FEED_CACHE_KEY, remaining)
@@ -454,6 +466,9 @@ function FeedInner() {
     ? [...byPeople].sort((a, b) => distanceFrom(centre, a) - distanceFrom(centre, b))
     : byPeople
 
+  // What didn't load, for when there's nothing to show in its place.
+  const failedRead = feedFailed ? 'the feed' : activeFilter === 'following' && followsFailed ? 'who you follow' : null
+
   // Picking a sort. Tagged-in needs an account, like Following; Closest to me
   // needs a position, which is asked for here if it isn't already on.
   function pickSort(next: FeedSortId) {
@@ -490,21 +505,23 @@ function FeedInner() {
     if (!openReviewId || loading || reviewInFeed) return
     let cancelled = false
     ;(async () => {
-      const { data } = await supabase.from('logged_shows').select(LOG_COLUMNS).eq('id', openReviewId).maybeSingle()
+      const { data, error } = await supabase.from('logged_shows').select(LOG_COLUMNS).eq('id', openReviewId).maybeSingle()
       if (cancelled) return
+      // 22P02: the link's id isn't an id at all, so there's no such review.
+      if (error && error.code !== '22P02') { setLoneReview('failed'); return }
       if (!data) { setLoneReview('missing'); return }
-      const [review] = await withPeople([data as unknown as LogRow])
-      if (!cancelled) setLoneReview(review)
+      const found = await withPeople([data as unknown as LogRow])
+      if (!cancelled) setLoneReview(found?.[0] ?? 'failed')
     })()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openReviewId, loading, !!reviewInFeed])
+  }, [openReviewId, loading, !!reviewInFeed, reviewRetry])
 
   const openReview = reviewInFeed ?? loneReview
 
   const artistImage = useArtistImages([
     ...visibleFeed.map(item => item.artist_name ?? ''),
-    ...(openReview && openReview !== 'missing' ? [openReview.artist_name ?? ''] : []),
+    ...(openReview && typeof openReview === 'object' ? [openReview.artist_name ?? ''] : []),
   ])
 
   // One log's card: in the Feed, and on its own in the open review.
@@ -741,7 +758,11 @@ function FeedInner() {
           <BattleModeCard onDismiss={dismissBattleCard} onEnter={() => router.push('/battle')} />
         )}
 
-        {!loading && visibleFeed.length === 0 && (
+        {!loading && visibleFeed.length === 0 && failedRead && (
+          <LoadFailed what={failedRead} onRetry={() => fetchFeed(user?.id ?? null)} />
+        )}
+
+        {!loading && visibleFeed.length === 0 && !failedRead && (
           <EmptyState>
             {sort === 'tagged'
               ? 'Nobody has tagged you in a show yet. When someone does, it lands here.'
@@ -775,6 +796,8 @@ function FeedInner() {
             <Card><LoadingLabel /></Card>
           ) : openReview === 'missing' ? (
             <EmptyState>This review isn&apos;t on Gigl any more.</EmptyState>
+          ) : openReview === 'failed' ? (
+            <LoadFailed what="this review" onRetry={() => setReviewRetry(n => n + 1)} />
           ) : (
             renderCard(openReview, `open-${openReview.id}`, true)
           )}

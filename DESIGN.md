@@ -116,6 +116,7 @@ Use the component rather than retyping its classes. The class lists are here so 
 | Progress bar | — | Track `h-2 rounded-full bg-paper border border-ink/15`, fill `bg-accent` |
 | Divider | — | `border-ink/10` |
 | Empty state | `EmptyState` | `rounded-card border-1.5 border-dashed border-ink/30 bg-cream text-[13px] text-ink-muted`, centred |
+| Failed read | `LoadFailed` (`components/LoadFailed.tsx`) | The empty state's card with one plain line, "Couldn't load the feed right now.", and "Try again" as a text button (`text-xs font-bold uppercase tracking-label text-accent`). On You a second line says "Nothing's been lost." A small spot (comments, a picker) gets `LoadFailedLine`: "Couldn't load comments. Try again", no card. A failed save is an `ErrorNote`. Every read that can fail ends in the list, its empty state, or this; a count that couldn't be read is a dash, never 0. `LoadFailedPage` is the same for a page the server draws |
 | Loading | `LoadingLabel` | Centred 11px uppercase `ink-faint` text; `.shimmer` rows while lists load |
 | Form error | `ErrorNote` | `rounded-card border border-danger/30 bg-danger/10 text-xs text-danger` |
 | Back header | `BackHeader` | Sticky `headerClass` with a back chevron and a title |

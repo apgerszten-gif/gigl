@@ -15,17 +15,26 @@ export function useFollowedNames() {
   const [follows, setFollows] = useState<FollowedName[]>([])
   const [loaded, setLoaded]   = useState(false)
   const [failed, setFailed]   = useState(false)
+  // The list itself couldn't be read, which isn't following nobody.
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt]       = useState(0)
   const [pending, setPending] = useState<FollowedName | null>(null)
 
   useEffect(() => {
     if (authLoading) return
+    setLoadFailed(false)
     if (!user) { setFollows([]); setLoaded(true); return }
     setLoaded(false)
     fetchFollowedNames(user.id)
       .then(list => setFollows(list))
-      .catch(err => console.error('followed artists and venues failed:', err))
+      .catch(err => {
+        console.error('followed artists and venues failed:', err)
+        setLoadFailed(true)
+      })
       .finally(() => setLoaded(true))
-  }, [authLoading, user?.id])
+  }, [authLoading, user?.id, attempt])
+
+  const reload = () => setAttempt(n => n + 1)
 
   const keys = new Set(follows.map(followKey))
   const isFollowing = (follow: FollowedName) => keys.has(followKey(follow))
@@ -62,5 +71,5 @@ export function useFollowedNames() {
     />
   )
 
-  return { follows, loaded, failed, isFollowing, toggle, signUpSheet }
+  return { follows, loaded, loadFailed, reload, failed, isFollowing, toggle, signUpSheet }
 }

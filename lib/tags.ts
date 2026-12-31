@@ -136,16 +136,18 @@ export interface TaggedInLog {
 
 // The logs `userId` is tagged on, newest show first. With a signed-in
 // client, logs by someone either of you blocked are left out by the
-// logged_shows read policy.
-export async function loadTaggedIn(client: SupabaseClient, userId: string, limit = 20): Promise<TaggedInLog[]> {
+// logged_shows read policy. Null when it can't be read.
+export async function loadTaggedIn(client: SupabaseClient, userId: string, limit = 20): Promise<TaggedInLog[] | null> {
   const { data: tags, error } = await client
     .from('show_tags').select('logged_show_id').eq('tagged_user_id', userId)
     .order('created_at', { ascending: false }).limit(limit)
-  if (error || !tags || tags.length === 0) return []
+  if (error) { console.error('tagged in read failed:', error.message); return null }
+  if (!tags || tags.length === 0) return []
 
-  const { data: logs } = await client
+  const { data: logs, error: logsError } = await client
     .from('logged_shows').select('id, user_id, artist_id, artist_name, venue, stage, day, show_date')
     .in('id', tags.map(t => t.logged_show_id))
+  if (logsError) { console.error('tagged in logs failed:', logsError.message); return null }
   if (!logs || logs.length === 0) return []
 
   const { data: owners } = await client

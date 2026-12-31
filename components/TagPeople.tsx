@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/components/AuthProvider'
+import { hasBlockedWord } from '@/lib/blockedWords'
 import { Label, PersonPhoto, btnSecondary, inputBox } from '@/components/ui'
 import { activeMention, splitMentions, type TaggedPerson } from '@/lib/tags'
 
@@ -293,6 +294,7 @@ export function NotesWithMentions({ value, onChange, placeholder, graph, exclude
       {mention && (
         <PeopleResults query={mention.query} graph={graph} exclude={exclude} onPick={pick} />
       )}
+      {hasBlockedWord(value) && <p className="text-[12px] leading-snug text-danger">Gigl will star out a word in this.</p>}
     </div>
   )
 }

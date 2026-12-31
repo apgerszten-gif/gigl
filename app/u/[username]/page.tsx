@@ -16,9 +16,10 @@ import { loadTagsForLogs, loadTaggedIn } from '@/lib/tags'
 import { Logo } from '@/components/Logo'
 import { MyProfileLink } from '@/components/MyProfileLink'
 import { JoinGiglPrompt } from '@/components/JoinGiglPrompt'
+import { LoadFailed, LoadFailedPage } from '@/components/LoadFailed'
 import { ProfileSongStrip } from '@/components/ProfileSong'
 import { parseSong } from '@/lib/profileSong'
-import { BackHeader, Card, PersonPhoto, Stars, Stat } from '@/components/ui'
+import { BackHeader, Card, Label, PersonPhoto, Stars, Stat } from '@/components/ui'
 
 // Read fresh on every visit: Next 14 would otherwise keep the first answer
 // to every Supabase read here forever (see app/rankings/page.tsx).
@@ -32,19 +33,24 @@ function resolvePhotoUrl(url: string): string {
 }
 
 export default async function PublicProfile({ params }: { params: { username: string } }) {
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('id, username, display_name, avatar_url')
     .eq('username', params.username)
-    .single()
+    .maybeSingle()
 
+  // Only a read that worked can say there's nobody here.
+  if (profileError) {
+    console.error('[profile] read failed:', profileError.message)
+    return <LoadFailedPage what="this profile" />
+  }
   if (!profile) notFound()
 
   // Its own read: the column is added by hand, and naming a missing one would fail the profile.
   const { data: songRow } = await supabase.from('profiles').select('song').eq('id', profile.id).single()
   const song = parseSong((songRow as { song?: unknown } | null)?.song)
 
-  const [{ data: showsRaw }, { count: followerCount }, { count: followingCount }, taggedIn, savedShows, crews] = await Promise.all([
+  const [{ data: showsRaw, error: showsError }, { count: followerCount, error: followersError }, { count: followingCount, error: followingError }, taggedInRead, savedShows, crews] = await Promise.all([
     supabase.from('logged_shows').select('*').eq('user_id', profile.id),
     supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', profile.id),
     supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', profile.id),
@@ -55,6 +61,8 @@ export default async function PublicProfile({ params }: { params: { username: st
     loadShowCrews(supabase, profile.id),
   ])
 
+  if (showsError) console.error('[profile] logs read failed:', showsError.message)
+  const taggedIn = taggedInRead ?? []
   const shows = (showsRaw ?? []).slice().sort((a, b) => showScore(b) - showScore(a))
   const artistNames = [...shows.map(s => s.artist_name as string), ...taggedIn.map(t => t.artistName)]
   const [artistImage, tagged] = await Promise.all([
@@ -111,7 +119,7 @@ export default async function PublicProfile({ params }: { params: { username: st
 
           <div className="flex border-t border-ink/10 pt-3">
             <div className="flex-1 flex">
-              <Stat value={shows.length} label="Gigs" />
+              <Stat value={showsError ? '—' : shows.length} label="Gigs" />
               <div className="flex-1 flex border-l border-ink/10">
                 <Stat
                   value={ratedShows.length > 0 ? <Stars score={avgScore} size={11} /> : <span className="text-accent">—</span>}
@@ -121,10 +129,10 @@ export default async function PublicProfile({ params }: { params: { username: st
             </div>
             <div className="flex-1 flex border-l-1.5 border-ink">
               <Link href={`/u/${profile.username}/followers`} className="flex-1 flex">
-                <Stat value={followerCount ?? 0} label="Followers" />
+                <Stat value={followersError ? '—' : followerCount ?? 0} label="Followers" />
               </Link>
               <Link href={`/u/${profile.username}/following`} className="flex-1 flex border-l border-ink/10">
-                <Stat value={followingCount ?? 0} label="Following" />
+                <Stat value={followingError ? '—' : followingCount ?? 0} label="Following" />
               </Link>
             </div>
           </div>
@@ -133,7 +141,14 @@ export default async function PublicProfile({ params }: { params: { username: st
 
         <PublicSavedShows shows={savedShows} crews={crews ?? {}} profileId={profile.id} />
 
-        <PublicShowHistory logs={logs} artistImages={artistImages} />
+        {showsError ? (
+          <section className="space-y-3">
+            <Label>Their shows</Label>
+            <LoadFailed what="their shows" />
+          </section>
+        ) : (
+          <PublicShowHistory logs={logs} artistImages={artistImages} />
+        )}
 
         <TaggedInList logs={taggedIn} artistImage={artistImage} />
 

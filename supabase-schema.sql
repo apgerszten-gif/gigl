@@ -1632,3 +1632,202 @@ language sql stable security definer set search_path = public as $$
   limit 8
 $$;
 grant execute on function public.get_invite_going(text) to anon, authenticated;
+
+-- ── Names in the saved copies of /admin ──────────────────────────────────────
+-- Deleting an account or a log says it's gone straight away, but each night's
+-- copy in admin_snapshots kept the usernames and reviews in its latest lists.
+-- New copies hold only ids (lib/adminSnapshots.ts), and the app never shows
+-- what older ones hold; this takes the words out of those. Run it once the
+-- change is live in production, not before, or the next night's copy has them
+-- again. Safe to run twice.
+update public.admin_snapshots a
+set snapshot = jsonb_set(
+  jsonb_set(a.snapshot, '{stats,latestLogs}', (
+    select coalesce(jsonb_agg(l.item || '{"username": null, "review": null}'::jsonb order by l.n), '[]'::jsonb)
+    from jsonb_array_elements(a.snapshot #> '{stats,latestLogs}') with ordinality as l(item, n)
+  )),
+  '{stats,latestSignups}', (
+    select coalesce(jsonb_agg(s.item || '{"username": null}'::jsonb order by s.n), '[]'::jsonb)
+    from jsonb_array_elements(a.snapshot #> '{stats,latestSignups}') with ordinality as s(item, n)
+  ))
+where jsonb_typeof(a.snapshot #> '{stats,latestLogs}') = 'array'
+  and jsonb_typeof(a.snapshot #> '{stats,latestSignups}') = 'array';
+
+-- ── Blocked words and reserved usernames ─────────────────────────────────────
+-- The same check as lib/blockedWords.ts, for anything that reaches the
+-- database without going through the app. Change the two lists together; the
+-- reasons for what is and isn't on them are in that file.
+--
+--   - a review or a comment has the word starred out and is saved, so nobody
+--     loses a log over one (a refused log would sit in the phone's queue,
+--     trying again forever)
+--   - a name or username someone picks is refused, with a message the app shows
+--   - the placeholder username a new account starts with (made from an email
+--     address by handle_new_user) is swapped for user_<id>, so signing up
+--     never fails over one
+--
+-- Only what's written from now on is checked: names and posts already there
+-- are left as they are. A change made here in the SQL editor isn't checked
+-- either, so the team can still give an account the username "gigl".
+--
+-- Until this runs the app's own check is the only one. All of it is one
+-- transaction that ends by trying itself out on temporary tables, so if any
+-- part is wrong it stops with an error and changes nothing.
+begin;
+
+create or replace function private.blocked_words(in_names boolean)
+returns text
+language sql immutable set search_path = '' as $$
+  select 'n[i1!]gg+(?:a|ah|az|as|er|ers|uh)|f[a4@]gg[o0]ts?|f[a4@]gs?'
+      || '|k[i1]kes|ch[i1]nks?|sp[i1]cs|g[o0][o0]ks?|pakis|jigaboos?'
+      || '|wetbacks?|ragheads?|towelheads?|trann(?:y|ies)|shemales?|retards?|retarded|kys'
+      || case when in_names then
+         '|(?:mother)?fuck(?:er|ers|ing|ed|s)?|shit|bitch(?:es)?|cunts?|whores?|sluts?'
+      || '|porn|rape|rapists?|pedos?|pedophiles?|nazis?|hitler|kkk|penis|vagina|pussy|dildos?'
+         else '' end
+$$;
+
+create or replace function private.star_out(t text)
+returns text
+language sql immutable set search_path = '' as $$
+  select regexp_replace(t, '\m(?:' || private.blocked_words(false) || ')\M', '***', 'gi')
+$$;
+
+create or replace function private.name_allowed(t text)
+returns boolean
+language sql immutable set search_path = '' as $$
+  select not exists (
+    select 1
+    from unnest(array[t, regexp_replace(t, '[_0-9]+', ' ', 'g'), replace(t, '_', ' '), replace(t, '_', '')]) as v(reading)
+    where v.reading ~* ('\m(?:' || private.blocked_words(true) || ')\M')
+  )
+$$;
+
+create or replace function private.name_reserved(t text)
+returns boolean
+language sql immutable set search_path = '' as $$
+  select lower(replace(t, '_', '')) = any (array[
+    'gigl', 'giglapp', 'giglhq', 'giglofficial', 'officialgigl', 'giglsupport', 'giglteam', 'gigladmin', 'giglhelp', 'giglmusic',
+    'admin', 'administrator', 'support', 'help', 'helpdesk', 'staff', 'team', 'official', 'moderator', 'mod', 'mods',
+    'security', 'safety', 'trust', 'contact', 'info', 'billing', 'legal', 'privacy', 'terms', 'root', 'system',
+    'anonymous', 'deleted', 'unknown', 'null', 'undefined', 'everyone', 'you'
+  ])
+$$;
+
+create or replace function private.star_out_review()
+returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.review is not null then new.review := private.star_out(new.review); end if;
+  return new;
+end;
+$$;
+
+create or replace function private.star_out_comment()
+returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.body := private.star_out(new.body);
+  return new;
+end;
+$$;
+
+create or replace function private.check_names()
+returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  letters text := regexp_replace(lower(coalesce(new.display_name, '')), '[^a-z]', '', 'g');
+  had_username text;
+  had_name text;
+begin
+  -- handle_new_user's placeholder.
+  if tg_op = 'INSERT' and new.username_set is false then
+    if private.name_reserved(new.username) or not private.name_allowed(new.username) then
+      new.username := 'user_' || substr(replace(new.id::text, '-', ''), 1, 8);
+    end if;
+    if not private.name_allowed(coalesce(new.display_name, '')) then new.display_name := null; end if;
+    return new;
+  end if;
+
+  -- The SQL editor and the service role.
+  if auth.uid() is null then return new; end if;
+
+  -- What they already have stays theirs. The app's upserts arrive as an
+  -- insert first, so the stored row is read rather than taken from `old`.
+  select p.username, p.display_name into had_username, had_name
+  from public.profiles p where p.id = new.id;
+
+  if new.username is distinct from had_username
+     and (private.name_reserved(new.username) or not private.name_allowed(new.username)) then
+    raise exception 'That username can''t be used. Try another.' using errcode = '23514';
+  end if;
+  if new.display_name is distinct from had_name
+     and (not private.name_allowed(coalesce(new.display_name, ''))
+          or (letters like 'gigl%' and private.name_reserved(letters))) then
+    raise exception 'That name can''t be used on Gigl. Try another.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists logged_shows_star_out on public.logged_shows;
+create trigger logged_shows_star_out before insert or update of review on public.logged_shows
+  for each row execute function private.star_out_review();
+drop trigger if exists show_comments_star_out on public.show_comments;
+create trigger show_comments_star_out before insert or update of body on public.show_comments
+  for each row execute function private.star_out_comment();
+drop trigger if exists profiles_check_names on public.profiles;
+create trigger profiles_check_names before insert or update of username, display_name on public.profiles
+  for each row execute function private.check_names();
+
+-- The try-out. Temporary tables with the same triggers: no real row is touched.
+create temporary table try_reviews (review text) on commit drop;
+create trigger t before insert or update of review on try_reviews for each row execute function private.star_out_review();
+create temporary table try_comments (body text) on commit drop;
+create trigger t before insert or update of body on try_comments for each row execute function private.star_out_comment();
+create temporary table try_profiles (id uuid, username text, display_name text, username_set boolean) on commit drop;
+create trigger t before insert or update of username, display_name on try_profiles for each row execute function private.check_names();
+
+do $$
+declare
+  someone constant uuid := '00000000-0000-4000-8000-000000000001';
+  refused boolean;
+  try_name text;
+begin
+  insert into try_reviews values ('what a f4ggot show'), ('Fucking great. Van Dyke Parks in Scunthorpe, chinking glasses'), (null);
+  if (select count(*) from try_reviews where review = 'what a *** show') <> 1
+     or (select count(*) from try_reviews where review = 'Fucking great. Van Dyke Parks in Scunthorpe, chinking glasses') <> 1
+     or (select count(*) from try_reviews where review is null) <> 1 then
+    raise exception 'blocked words: the review check is wrong';
+  end if;
+  insert into try_comments values ('Retarded, honestly'), ('loved it');
+  if (select count(*) from try_comments where body in ('***, honestly', 'loved it')) <> 2 then
+    raise exception 'blocked words: the comment check is wrong';
+  end if;
+
+  insert into try_profiles values (someone, 'admin', 'admin', false);
+  if (select username from try_profiles) <> 'user_00000000' then
+    raise exception 'blocked words: the placeholder username is wrong';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', someone::text, true);
+  update try_profiles set username = 'dick_dale_fan', display_name = 'Cassandra Dyke', username_set = true;
+  foreach try_name in array array['admin', 'gigl_support', 'shit_99', 's_h_i_t'] loop
+    refused := false;
+    begin
+      update try_profiles set username = try_name;
+    exception when check_violation then refused := true;
+    end;
+    if not refused then raise exception 'blocked words: the username % was let through', try_name; end if;
+  end loop;
+  refused := false;
+  begin
+    update try_profiles set display_name = 'Gigl Support';
+  exception when check_violation then refused := true;
+  end;
+  if not refused then raise exception 'blocked words: the name Gigl Support was let through'; end if;
+  perform set_config('request.jwt.claim.sub', '', true);
+end;
+$$;
+
+commit;

@@ -5,10 +5,11 @@ import { useSearchParams } from 'next/navigation'
 import { AppHeader } from '@/components/AppHeader'
 import { useAuth } from '@/components/AuthProvider'
 import BottomNav from '@/components/BottomNav'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Logo } from '@/components/Logo'
 import { RatedBoard, type RatedList } from '@/components/RatedBoard'
 import { ReviewerBoard } from '@/components/ReviewerBoard'
-import { ErrorNote, LoadingLabel, Segmented } from '@/components/ui'
+import { LoadingLabel, Segmented } from '@/components/ui'
 import { boardFromParams, loadReviewers, type Board, type ReviewerData } from '@/lib/leaders'
 import { loadRankings, type Rankings } from '@/lib/rankings'
 import { createClient } from '@/lib/supabase/client'
@@ -40,7 +41,7 @@ function leadersUrl(view: LeadersView, board: Board, list: RatedList): string {
 export function LeadersClient({ initialReviewers, initialRankings, artistImages }: {
   // Null when the server couldn't read them.
   initialReviewers: ReviewerData | null
-  initialRankings:  Rankings
+  initialRankings:  Rankings | null
   artistImages:     Record<string, string>
 }) {
   const { user } = useAuth()
@@ -63,12 +64,25 @@ export function LeadersClient({ initialReviewers, initialRankings, artistImages 
   const [reviewers, setReviewers] = useState(initialReviewers)
   const [rankings, setRankings]   = useState(initialRankings)
   const [failed, setFailed]       = useState(false)
+  const [rankingsFailed, setRankingsFailed] = useState(false)
 
   const refreshReviewers = useCallback(async () => {
     const next = await loadReviewers(createClient())
     if (next) setReviewers(next)
     setFailed(!next)
   }, [])
+
+  // One that fails leaves the last good lists up.
+  const refreshRankings = useCallback(async () => {
+    const next = await loadRankings(createClient())
+    if (next) setRankings(next)
+    setRankingsFailed(!next)
+  }, [])
+
+  const missingRankings = initialRankings == null
+  useEffect(() => {
+    if (missingRankings) void refreshRankings()
+  }, [missingRankings, refreshRankings])
 
   // The server doesn't know who's looking. Reading again as the viewer leaves
   // out anyone they've blocked, or who has blocked them.
@@ -85,11 +99,11 @@ export function LeadersClient({ initialReviewers, initialRankings, artistImages 
       .channel('leaders-logged_shows')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'logged_shows' }, async () => {
         void refreshReviewers()
-        setRankings(await loadRankings(supabase))
+        void refreshRankings()
       })
       .subscribe()
     return () => { void supabase.removeChannel(channel) }
-  }, [refreshReviewers])
+  }, [refreshReviewers, refreshRankings])
 
   return (
     <div className="min-h-full bg-paper text-ink pb-6">
@@ -103,12 +117,16 @@ export function LeadersClient({ initialReviewers, initialRankings, artistImages 
       </div>
 
       <main>
-        {view === 'rated' ? (
+        {view === 'rated' && !rankings ? (
+          rankingsFailed
+            ? <div className="px-5 pt-4"><LoadFailed what="the board" onRetry={refreshRankings} /></div>
+            : <LoadingLabel />
+        ) : view === 'rated' && rankings ? (
           <RatedBoard rankings={rankings} list={list} onListChange={next => open('rated', board, next)} images={artistImages} />
         ) : reviewers ? (
           <ReviewerBoard data={reviewers} board={board} onBoardChange={next => open('reviewers', next, list)} />
         ) : failed ? (
-          <div className="px-5 pt-4"><ErrorNote>Couldn&apos;t load the board. Pull down to try again.</ErrorNote></div>
+          <div className="px-5 pt-4"><LoadFailed what="the board" onRetry={refreshReviewers} /></div>
         ) : (
           <LoadingLabel />
         )}

@@ -65,7 +65,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 
 - `/admin` is the owner's control room, for the accounts listed in `lib/adminAuth.ts`: QR scans today and by day, whether texted codes are being entered, latest logs with Remove, open reports, review texts to send, feedback, and the app's switches.
 - `/admin/history` keeps a copy for every Pacific day. `/api/cron/admin-snapshot` (08:10 UTC: just after midnight Pacific in winter, just after 1am in summer) runs the live page's `buildAdminStats()` (`lib/adminStatsBuild.ts`) for the day just ended and saves it to `admin_snapshots` (its own block in `supabase-schema.sql`, run by hand).
-- That table is service role only (RLS, no policies), since it holds usernames and reviews.
+- A saved copy holds ids, never a username or a review: `lib/adminSnapshots.ts` looks those up as they are now, so a deleted account or log comes back as "Deleted". Don't save anyone's words or name in one. Copies from before Dec 30 2026 hold them until the update at the end of `supabase-schema.sql` is run.
 - A day's numbers cover the whole day; totals and latest lists are as of the save. An admin can save or redo a day by calling `/api/cron/admin-snapshot?day=YYYY-MM-DD` with their access token (`/admin/history?day=` only views it), but its lists are then as of the redo, and returning phone sign-ins undercount.
 
 ## Show data
@@ -224,8 +224,9 @@ It finds shows from where and when someone's photos were taken (`components/phot
 ## Moderation and account deletion
 
 - **Reporting, blocking and in-app account deletion are App Store requirements** (Apple guidelines 1.2 and 5.1.1(v)). Don't remove them.
-- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews and profiles files `reports` and `blocks`; `/admin` shows open reports. The `/r/` page and the ratings sheet (artist and venue pages) show reviews without the menu.
+- The ••• menu (`components/ContentMenu.tsx`) on feed cards, comments, artist-page reviews, `/r/`, the ratings sheet and profiles files `reports` and `blocks`; `/admin` shows open reports. Any new place that shows someone's words needs it. Blocked people in the footer on You (`components/BlockedPeople.tsx`) lists them with Unblock.
 - A block hides logs and comments through the read policies on `logged_shows` and `show_comments` (`private.is_blocked_with`), so it applies only to reads made with the viewer's session. Server pages without one (`/u/<name>`, `/artist/<id>`) still show everything.
+- **Blocked words** (`lib/blockedWords.ts`, with a copy in the "Blocked words" SQL block, run by hand: change both). Whole words only. A slur in a review or comment is starred out and the rest posts, because a refused log would sit in the pending queue for good; a name or username is refused. Artist and venue names are never checked.
 - `/delete-account` → `lib/accountDeletion.ts` deletes only files in the user's own storage folders, never paths taken from `media_urls`, which a log's owner can point at anyone's file.
 
 ## Screens and features

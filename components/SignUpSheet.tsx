@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { normalizeUsername, isValidUsername, normalizeFullName, FULL_NAME_MAX, USERNAME_RULES_TEXT } from '@/lib/username'
+import {
+  normalizeUsername, isValidFullName, isValidUsername, normalizeFullName, FULL_NAME_MAX, NAME_RULES_TEXT, USERNAME_RULES_TEXT,
+} from '@/lib/username'
 import { PhoneCodeForm } from '@/components/PhoneCodeForm'
 import { EmailSignUpSheet } from '@/components/EmailSignUpSheet'
 import { useAuth } from '@/components/AuthProvider'
@@ -127,6 +129,7 @@ function PhoneSignUpSheet({
     if (!name) { setError('Add your name so friends can find you.'); return }
     const cleaned = normalizeUsername(username)
     if (!cleaned) { setError('Pick a username.'); return }
+    if (!isValidFullName(name)) { setError(NAME_RULES_TEXT); return }
     if (!isValidUsername(cleaned)) { setError(USERNAME_RULES_TEXT); return }
 
     setLoading(true)
