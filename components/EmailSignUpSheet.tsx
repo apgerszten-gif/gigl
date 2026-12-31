@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { emailRefusal } from '@/lib/emailRefusal'
 import { useAuth } from '@/components/AuthProvider'
 import { USERNAME_SET_EVENT } from '@/lib/usernameSet'
 import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
@@ -104,7 +105,7 @@ export function EmailSignUpSheet({
       email, password, options: { data: signupMetadata() },
     })
     if (signUpError || !data.user) {
-      setError(signUpError?.message ?? 'Could not create the account. Try again.')
+      setError(emailRefusal(signUpError, 'Could not create the account. Try again.', { phone: false }))
       setLoading(false)
       return
     }
@@ -126,7 +127,7 @@ export function EmailSignUpSheet({
     setLoading(true)
     const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password })
     if (signInError || !data.user) {
-      setError(signInError?.message ?? 'Could not sign in. Try again.')
+      setError(emailRefusal(signInError, 'Could not sign in. Try again.', { phone: false }))
       setLoading(false)
       return
     }

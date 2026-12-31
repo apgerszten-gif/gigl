@@ -9,6 +9,7 @@ import { sampleArtistPhoto } from '@/lib/artistImages'
 import { countsOf, hasStash, readStash, type WrappedStash } from '@/lib/wrapped/stash'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { emailRefusal } from '@/lib/emailRefusal'
 import { pathAfterSignIn } from '@/lib/afterSignIn'
 import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
 import { signupMetadata } from '@/lib/visitor'
@@ -85,7 +86,7 @@ function PhoneAuthPage() {
         options: { data: signupMetadata(), emailRedirectTo: `${window.location.origin}/auth/callback` },
       })
       if (signUpError || !data.user) {
-        setError(signUpError?.message ?? 'Sign-up failed. Please try again.')
+        setError(emailRefusal(signUpError, 'Sign-up failed. Please try again.'))
         setLoading(false)
         return
       }
@@ -106,7 +107,7 @@ function PhoneAuthPage() {
     setLoading(true)
     const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password })
     if (signInError || !data.user) {
-      setError(signInError?.message ?? 'Sign-in failed. Please try again.')
+      setError(emailRefusal(signInError, 'Sign-in failed. Please try again.'))
       setLoading(false)
       return
     }

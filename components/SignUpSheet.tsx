@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { emailRefusal } from '@/lib/emailRefusal'
 import {
   normalizeUsername, isValidFullName, isValidUsername, normalizeFullName, FULL_NAME_MAX, NAME_RULES_TEXT, USERNAME_RULES_TEXT,
 } from '@/lib/username'
@@ -115,7 +116,7 @@ function PhoneSignUpSheet({
     setLoading(true)
     const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password })
     if (signInError || !data.user) {
-      setError(signInError?.message ?? 'Could not sign in. Try again.')
+      setError(emailRefusal(signInError, 'Could not sign in. Try again.'))
       setLoading(false)
       return
     }
