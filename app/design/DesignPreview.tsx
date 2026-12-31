@@ -21,6 +21,7 @@ import {
 } from '@/components/FeedbackChat'
 import type { FeedbackThread } from '@/lib/feedback'
 import { RATING_WORDS } from '@/lib/rating'
+import { AiPermission } from '@/components/wrapped/AiPermission'
 import { WrappedCardView } from '@/components/wrapped/WrappedCard'
 import type { SavedWrapped } from '@/lib/wrapped/artists'
 import type { SavedShow } from '@/lib/savedShows'
@@ -615,6 +616,7 @@ const SAMPLE_WRAPPED_SAVED: SavedShow[] = [
 
 function ProfileScreen() {
   const [notificationsHidden, setNotificationsHidden] = useState(false)
+  const [aiAsking, setAiAsking] = useState(false)
   return (
     <div className="pb-28">
       <header className={headerClass}>
@@ -681,6 +683,10 @@ function ProfileScreen() {
           upcoming={SAMPLE_WRAPPED_SAVED}
           followed={new Set(SAMPLE_WRAPPED.artists.map(a => nameKey(a.name)))}
         />
+        <button type="button" onClick={() => setAiAsking(true)} className={`${btnSecondary} w-full py-2.5 text-[11px]`}>
+          Wrapped&apos;s AI permission
+        </button>
+        {aiAsking && <AiPermission onAllow={() => setAiAsking(false)} onDecline={() => setAiAsking(false)} />}
 
         <div className="grid grid-cols-2 gap-2">
           <Card className="p-2.5">

@@ -281,7 +281,7 @@ Before mounting it again:
 - The popup (`app_settings.wrapped_popup`) is meant to be switched on by hand the day Spotify releases Wrapped, and switches itself off after December 31 of that year.
 - It reappears each visit until finished (Share or Done, not dismissing or leaving partway); `?wrapped=1` forces it open, and finishing that counts.
 - "Shown this visit" is `sessionStorage` keyed by season and user id or `guest`, so signing in shows it again. "Finished" is `gigl_wrapped_done` in localStorage plus `wrapped_done` in auth metadata, so it holds across phones with no SQL.
-- Steps: screenshots (or typed names), the reading, then one results screen (Coming up and Were you there?).
+- Steps: screenshots (or typed names), permission to send screenshots to Anthropic (`AiPermission.tsx`, asked once per browser, required by Apple's guideline 5.1.2(i)), the reading, then one results screen (Coming up and Were you there?).
 - Its admin funnel is `site_events` of kind `wrapped`, which needs the constraint in `supabase-schema.sql`.
 - **A Top Songs playlist link can't be read, so it's screenshots** (tried and reverted). Spotify's API won't open its own playlists, anyone but the owner sees it empty, and a site can't borrow their sign-in. Sign in with Spotify caps new apps at five users.
 - Up to four screenshots are read in one request, so a title on one can take its artist from another. `/api/wrapped/match` matches names to the catalogue, correcting spellings (`editDistance`). The example images have their blur baked in, because iPhones draw CSS `blur()` at low resolution.

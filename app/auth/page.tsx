@@ -13,6 +13,7 @@ import { emailRefusal } from '@/lib/emailRefusal'
 import { pathAfterSignIn } from '@/lib/afterSignIn'
 import { normalizeUsername, isValidUsername, USERNAME_RULES_TEXT } from '@/lib/username'
 import { signupMetadata } from '@/lib/visitor'
+import { AgreeLine } from '@/components/AgreeLine'
 import { Logo } from '@/components/Logo'
 import { PhoneCodeForm, type PhoneStep } from '@/components/PhoneCodeForm'
 import { EmailAuthPage } from '@/components/EmailAuthPage'
@@ -186,6 +187,8 @@ function PhoneAuthPage() {
               onVerified={async userId => router.replace(await pathAfterSignIn(supabase, userId))}
             />
           </Card>
+          {/* Here, not at the foot of the page: that's off the bottom of a phone. */}
+          <AgreeLine className="mt-3" />
           {step === 'phone' && (
             <>
               <OrDivider />
@@ -262,6 +265,7 @@ function PhoneAuthPage() {
               </button>
             </form>
           </Card>
+          <AgreeLine className="mt-3" />
           <OrDivider />
           <GoogleSignInButton onError={setError} />
           <button type="button" onClick={() => switchStep('phone')} className="mt-4 self-center text-[12px] font-semibold text-accent">
@@ -274,10 +278,6 @@ function PhoneAuthPage() {
       <footer className="pt-6 flex flex-col items-center gap-2 text-center">
         <p className="text-[10px] uppercase tracking-[0.1em] text-ink-faint">
           Rate every set<span className="text-accent">.</span> Rank every moment<span className="text-accent">.</span>
-        </p>
-        <p className="flex gap-3 text-[11px] text-ink-faint">
-          <Link href="/privacy" className="underline underline-offset-[3px]">Privacy</Link>
-          <Link href="/terms" className="underline underline-offset-[3px]">Terms</Link>
         </p>
       </footer>
     </div>
