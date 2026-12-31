@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Lock, Play, Plus, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { getFestival, hasDayOccurred, formatSetTime, LOCAL_STORAGE_KEY } from '@/lib/festivals'
+import { festivalOfArtist, hasDayOccurred, formatSetTime } from '@/lib/festivals'
 import { formatShowDate } from '@/lib/dates'
 import { RATING_WORDS, computeShowScore, deriveLegacyEmoji } from '@/lib/rating'
 import { resolveMediaUrls } from '@/lib/media'
@@ -118,11 +118,10 @@ function LogShowInner() {
   // re-rating an already-logged show is exempt, since it can only exist if
   // the show already happened. Only applies to the festival-lineup path;
   // a Ticketmaster-sourced show has no `festival` and so is never locked.
-  const [festival, setFestival] = useState<ReturnType<typeof getFestival>>(null)
-  useEffect(() => {
-    const id = localStorage.getItem(LOCAL_STORAGE_KEY)
-    setFestival(id ? getFestival(id) : null)
-  }, [])
+  // Worked out from the artist's own lineup rather than the last show picked on
+  // this phone, which may be another festival: "+ Log this show" on a Feed card
+  // comes straight here.
+  const festival = festivalOfArtist(artistId)
 
   // Set time isn't stored on logged_shows (only stage/day are, via query
   // params / the prefill below) - looked up from the static schedule by
@@ -243,6 +242,19 @@ function LogShowInner() {
     }, 500)
     return () => clearTimeout(timer)
   }, [thoughts, known])
+
+  // Whose Feed card "+ Log this show" was tapped on (logThisShowHref): offered
+  // under "Went with", since they were there, though maybe not together.
+  const withParam = searchParams.get('with')
+  const [suggested, setSuggested] = useState<TaggedPerson | null>(null)
+  useEffect(() => {
+    if (!withParam) return
+    let cancelled = false
+    supabase.from('profiles').select('id, username, display_name, avatar_url').eq('username', withParam).maybeSingle()
+      .then(({ data }) => { if (!cancelled) setSuggested(data) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withParam])
 
   function addWentWith(person: TaggedPerson) {
     remember([person])
@@ -934,7 +946,7 @@ function LogShowInner() {
           />
         )}
 
-        <div data-tour="went"><WentWithField tagged={tagged} graph={graph} onAdd={addWentWith} onRemove={untag} /></div>
+        <div data-tour="went"><WentWithField tagged={tagged} suggested={suggested} graph={graph} onAdd={addWentWith} onRemove={untag} /></div>
 
         <button
           type="button"
