@@ -1632,3 +1632,23 @@ language sql stable security definer set search_path = public as $$
   limit 8
 $$;
 grant execute on function public.get_invite_going(text) to anon, authenticated;
+
+-- ── Names in the saved copies of /admin ──────────────────────────────────────
+-- Deleting an account or a log says it's gone straight away, but each night's
+-- copy in admin_snapshots kept the usernames and reviews in its latest lists.
+-- New copies hold only ids (lib/adminSnapshots.ts), and the app never shows
+-- what older ones hold; this takes the words out of those. Run it once the
+-- change is live in production, not before, or the next night's copy has them
+-- again. Safe to run twice.
+update public.admin_snapshots a
+set snapshot = jsonb_set(
+  jsonb_set(a.snapshot, '{stats,latestLogs}', (
+    select coalesce(jsonb_agg(l.item || '{"username": null, "review": null}'::jsonb order by l.n), '[]'::jsonb)
+    from jsonb_array_elements(a.snapshot #> '{stats,latestLogs}') with ordinality as l(item, n)
+  )),
+  '{stats,latestSignups}', (
+    select coalesce(jsonb_agg(s.item || '{"username": null}'::jsonb order by s.n), '[]'::jsonb)
+    from jsonb_array_elements(a.snapshot #> '{stats,latestSignups}') with ordinality as s(item, n)
+  ))
+where jsonb_typeof(a.snapshot #> '{stats,latestLogs}') = 'array'
+  and jsonb_typeof(a.snapshot #> '{stats,latestSignups}') = 'array';

@@ -65,7 +65,7 @@ A Letterboxd-style app for live music. People log shows they've been to (a festi
 
 - `/admin` is the owner's control room, for the accounts listed in `lib/adminAuth.ts`: QR scans today and by day, whether texted codes are being entered, latest logs with Remove, open reports, review texts to send, feedback, and the app's switches.
 - `/admin/history` keeps a copy for every Pacific day. `/api/cron/admin-snapshot` (08:10 UTC: just after midnight Pacific in winter, just after 1am in summer) runs the live page's `buildAdminStats()` (`lib/adminStatsBuild.ts`) for the day just ended and saves it to `admin_snapshots` (its own block in `supabase-schema.sql`, run by hand).
-- That table is service role only (RLS, no policies), since it holds usernames and reviews.
+- A saved copy holds ids, never a username or a review: `lib/adminSnapshots.ts` looks those up as they are now, so a deleted account or log comes back as "Deleted". Don't save anyone's words or name in one. Copies from before Dec 30 2026 hold them until the update at the end of `supabase-schema.sql` is run.
 - A day's numbers cover the whole day; totals and latest lists are as of the save. An admin can save or redo a day by calling `/api/cron/admin-snapshot?day=YYYY-MM-DD` with their access token (`/admin/history?day=` only views it), but its lists are then as of the redo, and returning phone sign-ins undercount.
 
 ## Show data
