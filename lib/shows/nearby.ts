@@ -19,10 +19,12 @@ export function readNearby(params: URLSearchParams): NearbyFilter | null {
   if (!Number.isFinite(lat) || Math.abs(lat) > 90)  return null
   if (!Number.isFinite(lng) || Math.abs(lng) > 180) return null
 
+  return { centre: { lat, lng }, radiusMiles: readRadius(params) }
+}
+
+export function readRadius(params: URLSearchParams): number {
   const requested = Number(params.get('radius'))
-  const radiusMiles = Number.isFinite(requested) && requested > 0
+  return Number.isFinite(requested) && requested > 0
     ? Math.min(requested, MAX_RADIUS_MILES)
     : DEFAULT_RADIUS_MILES
-
-  return { centre: { lat, lng }, radiusMiles }
 }

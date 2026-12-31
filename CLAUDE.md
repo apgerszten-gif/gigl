@@ -154,7 +154,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 ## Upcoming tab (`/upcoming`)
 
-- It reads the catalogue through `/api/shows/search?when=upcoming`, with `from`/`until` worked out on the phone so "Tonight" is local.
+- It reads the catalogue through `/api/shows/search?when=upcoming`, with `from`/`until` worked out on the phone so "Tonight" is local (`lib/upcomingRange.ts`, which also holds a picked day). Its search sends `from` too, or a US evening's search would skip tonight.
 - The Log screen has no Upcoming view now: `app/log/page.tsx` fixes the view to past, and its upcoming list code is dormant.
 - It shows the consent line under the list and under search results.
 - **Follows** are `artist_venue_follows` (`lib/followedNames.ts`), names rather than ids, because there is no artist or venue table. Owner-only under RLS. Run its SQL by hand, or Follow shows "Couldn't update that" and Following is empty.

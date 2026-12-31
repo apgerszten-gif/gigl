@@ -222,7 +222,7 @@ Rows are unique by id only. Nothing stops the same show existing under two ids.
 - setlist.fm results: hidden when the catalogue's matches for the same search have the same act on that date. Letters and digits only, and one name may be the start of the other. Artist and venue pages also drop any date they already list.
 - Wrapped results: rows with the same act, venue and date are collapsed. Catalogue search lists don't do this.
 - `/artists` and `/venues` match names exactly, ignoring case, so a respelled artist is a different page. Support acts match by exact array value, and names with commas, braces, double quotes or backslashes match only as headliner. (`/artist/<id>` is something else: one show's reviews.)
-- Typed search: each word must match artist, venue, city, state or date, then `nameTermsMatch` tightens it and ignores tribute acts. It tries missing apostrophes. It is not accent-insensitive.
+- Typed search: each word must match artist, venue, city, state or date, then `nameTermsMatch` tightens it and ignores tribute acts. It tries missing apostrophes. It is not accent-insensitive. "LA", "NYC" and "SF" (`CITY_NICKNAMES`) mean those cities, and "New Year's Eve" and "NYE" mean December 31.
 - Support-act search needs `support_text` (SQL in `supabase-schema.sql`, run by hand). Only past search uses it, matching the whole phrase; Upcoming's word search does not.
 
 ## Near me, typed cities and "Elsewhere"
@@ -231,7 +231,8 @@ Rows are unique by id only. Nothing stops the same show existing under two ids.
 - Rows without coordinates never appear, and there is no Ticketmaster fallback.
 - The Log and Upcoming screens round the browser's position to 2 decimals in the search URL; the unmounted Wrapped flow posts it unrounded. The search routes don't store it.
 - `lib/useNearby.ts` remembers the position in localStorage, one answer shared by the pages that use it. `passive: true` never prompts; the Log screen uses it, so Near me is on there if a position was already shared.
-- A typed city (`components/CityPicker.tsx`, `/api/shows/cities`; picked on Upcoming, and artist and venue pages use the remembered city too) is resolved from the catalogue itself (no geocoder), then filtered the same way.
+- A typed city (`components/CityPicker.tsx`, `/api/shows/cities`; picked on Upcoming, and artist and venue pages use the remembered city too) is resolved by `lib/shows/towns.ts` (no geocoder), then filtered the same way: places with shows first, then `townList.json`, every US and Canadian town of over 5,000 people (GeoNames, CC BY 4.0, credited in the Terms; `scripts/build-town-list.mjs` rebuilds it). It is server only, and only centres a search. Placing a log or a hand-added show stays with `findCities`, because a loose match there would be saved.
+- An upcoming search that finds nothing but names a town answers with the shows around it (`around` in `/api/shows/search`), the one nearest the searcher when several share the name.
 - The search routes also return matches outside the radius as `elsewhere` (at most 8 from the catalogue, plus setlist.fm's from pages already read). **No screen shows them now**, so with Near me on, the Log screen hides an out-of-town show.
 
 ## Music only

@@ -229,6 +229,12 @@ body::after {
 .stage-ground { background: linear-gradient(rgb(var(--c-paper) / 0), rgb(var(--c-paper) / 0.55) 30%, rgb(var(--c-paper) / 0.82) 60%, rgb(var(--c-paper)) 92%); }
 /* Dark type can't sit on the dark crowd, so the light look fades out sooner. */
 [data-theme='light'] .stage-ground { background: linear-gradient(rgb(var(--c-paper) / 0), rgb(var(--c-paper) / 0.88) 24%, rgb(var(--c-paper)) 52%); }
+/* The Feed's and Upcoming's search bar: Log's orange edge, softer because it
+   sits over a full list. The light look needs a darker edge to show at all.
+   Focus brightens the glow, since a ring would be lost against the edge. */
+.search-glow { border: 1.8px solid #ffab6a; box-shadow: 0 0 5px rgba(255,150,70,.5), 0 0 12px rgba(255,120,40,.28); transition: box-shadow .15s; }
+.search-glow:focus-within { box-shadow: 0 0 0 2px rgba(255,150,70,.45), 0 0 14px rgba(255,120,40,.5); }
+[data-theme='light'] .search-glow { border-color: rgb(var(--c-accent)); }
 /* The top of the list under a stage stands in the crowd: a halo of the page's
    colour keeps names readable over it. */
 .stage-list { position: relative; margin-top: -84px; text-shadow: 0 0 6px rgb(var(--c-paper)), 0 1px 3px rgb(var(--c-paper)); }

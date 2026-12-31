@@ -5,6 +5,8 @@ import { FEED_SEARCH_MIN, NameMatchSections, type ArtistMatch, type VenueMatch }
 import { ShimmerRows, UpcomingShowRows, type ListedShow } from '@/components/ShowRows'
 import { EmptyState, Label, btnSecondary } from '@/components/ui'
 import { TextReminderNote } from '@/components/TextReminderNote'
+import { placeName } from '@/components/CityPicker'
+import { localTodayIso } from '@/lib/dates'
 import { artistHref } from '@/lib/showLinks'
 
 // The Upcoming tab's search, laid out like the Feed's (components/FeedSearch.tsx):
@@ -18,6 +20,9 @@ import { artistHref } from '@/lib/showLinks'
 // the radius come first whatever their date, then the artist and venue
 // matches, then every other show: "is he playing near me" comes before "when
 // is he next playing anywhere".
+//
+// A town with no shows of its own ("santa monica dec 31") answers with what's
+// on around it, which the route works out and names in `around`.
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -28,28 +33,33 @@ interface Results {
   artists: ArtistMatch[]
   venues:  VenueMatch[]
   near:    ListedShow[]
+  // The town `near` is around, when the search named one.
+  around:  string | null
   shows:   ListedShow[]
   next:    number | null
 }
 
-function showsUrl(query: string, offset = 0, near?: SearchCentre): string {
-  const params = new URLSearchParams({ when: 'upcoming', q: query })
+function showsUrl(query: string, radius: number, { offset = 0, near, home }: { offset?: number; near?: SearchCentre; home?: SearchCentre | null } = {}): string {
+  // From the phone's own today: the server's is UTC, which on a US evening is
+  // already tomorrow and would leave out tonight's shows.
+  const params = new URLSearchParams({ when: 'upcoming', q: query, from: localTodayIso(), radius: String(radius) })
   if (near) {
     params.set('lat', near.lat)
     params.set('lng', near.lng)
-    params.set('radius', String(near.radius))
   }
+  if (home) params.set('home', `${home.lat},${home.lng}`)
   if (offset) params.set('offset', String(offset))
   return `/api/shows/search?${params.toString()}`
 }
 
 // The point and radius the near-you group is worked out from. Coordinates are
 // rounded strings (about a kilometre), as on the page's own list.
-export interface SearchCentre { lat: string; lng: string; radius: number }
+export interface SearchCentre { lat: string; lng: string }
 
-export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onToggleSave, onShare }: {
+export function UpcomingSearchResults({ query, centre, radius, placeLabel, savedIds, onToggleSave, onShare }: {
   query:        string
   centre:       SearchCentre | null
+  radius:       number
   // "you" for a shared location, or the picked city's name.
   placeLabel:   string
   savedIds:     Set<string>
@@ -65,7 +75,7 @@ export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onT
   const [moreLoading, setMoreLoading] = useState(false)
   const [allNear, setAllNear]         = useState(false)
   const latest = useRef(trimmed)
-  const centreKey = centre ? `${centre.lat}|${centre.lng}|${centre.radius}` : ''
+  const centreKey = centre ? `${centre.lat}|${centre.lng}` : ''
 
   useEffect(() => {
     latest.current = trimmed
@@ -79,24 +89,26 @@ export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onT
         // The near-you request is a bonus: if it fails the search still
         // answers, just without that group.
         const nearRequest = centre
-          ? fetch(showsUrl(trimmed, 0, centre), { signal: controller.signal })
+          ? fetch(showsUrl(trimmed, radius, { near: centre }), { signal: controller.signal })
               .then(res => (res.ok ? res.json() : null))
               .catch(err => { if ((err as Error).name === 'AbortError') throw err; return null })
           : Promise.resolve(null)
         const [namesRes, showsRes, nearData] = await Promise.all([
           fetch(`/api/search?${new URLSearchParams({ q: trimmed, only: 'names' }).toString()}`, { signal: controller.signal }),
-          fetch(showsUrl(trimmed), { signal: controller.signal }),
+          fetch(showsUrl(trimmed, radius, { home: centre }), { signal: controller.signal }),
           nearRequest,
         ])
         if (!namesRes.ok || !showsRes.ok) throw new Error(`search failed: ${namesRes.status} / ${showsRes.status}`)
         const [names, shows] = await Promise.all([namesRes.json(), showsRes.json()])
         if (latest.current !== trimmed) return
-        const near: ListedShow[] = nearData?.shows ?? []
+        const around = shows.around ? placeName(shows.around) : null
+        const near: ListedShow[] = (around ? shows.shows : nearData?.shows) ?? []
         const nearIds = new Set(near.map(s => s.id))
         setResults({
           artists: names.artists ?? [],
           venues:  names.venues ?? [],
           near,
+          around,
           shows:   (shows.shows ?? []).filter((s: ListedShow) => !nearIds.has(s.id)),
           next:    shows.next ?? null,
         })
@@ -111,14 +123,14 @@ export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onT
     }, SEARCH_DEBOUNCE_MS)
 
     return () => { clearTimeout(timeoutId); controller.abort() }
-  }, [trimmed, centreKey])
+  }, [trimmed, centreKey, radius])
 
   async function loadMore() {
     if (!results || results.next == null || moreLoading) return
     const forQuery = trimmed
     setMoreLoading(true)
     try {
-      const res = await fetch(showsUrl(forQuery, results.next))
+      const res = await fetch(showsUrl(forQuery, radius, { offset: results.next }))
       const data = res.ok ? await res.json() : null
       if (latest.current !== forQuery || !data) return
       setResults(shown => {
@@ -148,7 +160,7 @@ export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onT
         <div className={`space-y-5 transition-opacity ${settled ? '' : 'opacity-60'}`}>
           {results.near.length > 0 && (
             <section>
-              <Label className="mb-2">Near {placeLabel} · {centre?.radius} mi</Label>
+              <Label className="mb-2">Near {results.around ?? placeLabel} · {radius} mi</Label>
               <UpcomingShowRows
                 shows={allNear ? results.near : results.near.slice(0, NEAR_FIRST)}
                 savedIds={savedIds}
@@ -162,7 +174,7 @@ export function UpcomingSearchResults({ query, centre, placeLabel, savedIds, onT
                   onClick={() => setAllNear(all => !all)}
                   className={`${btnSecondary} w-full py-2.5 text-[11px] mt-3`}
                 >
-                  {allNear ? 'Show fewer' : `Show all ${results.near.length} near you`}
+                  {allNear ? 'Show fewer' : `Show all ${results.near.length} near ${results.around ?? placeLabel}`}
                 </button>
               )}
             </section>

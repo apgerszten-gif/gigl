@@ -12,9 +12,9 @@ export function placeName(place: NamedPlace): string {
   return [place.city, place.state].filter(Boolean).join(', ')
 }
 
-// Type a city, tap a match. It only offers places the catalogue has shows in
-// (lib/shows/repository.ts), so a pick always has coordinates behind it and a
-// typo can't quietly turn into an empty list.
+// Type a city, tap a match. It offers places with shows first, then any
+// US or Canadian town (lib/shows/towns.ts), so a pick always has coordinates
+// behind it and a typo can't quietly turn into an empty list.
 export function CityPicker({ onPick, onClose }: {
   onPick: (city: NamedPlace) => void
   onClose: () => void
@@ -87,7 +87,7 @@ export function CityPicker({ onPick, onClose }: {
 
       {settled && matches.length === 0 && (
         <p className="pt-1.5 text-[11px] leading-snug text-ink-faint">
-          No shows in a city called &ldquo;{trimmed}&rdquo; yet. Try the nearest bigger city.
+          Couldn&apos;t find &ldquo;{trimmed}&rdquo;. Check the spelling, or try a bigger town nearby.
         </p>
       )}
     </div>
