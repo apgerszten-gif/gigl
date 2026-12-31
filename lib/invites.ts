@@ -140,3 +140,16 @@ export async function loadInviteRsvps(userId: string): Promise<Record<string, Cr
 export function firstName(displayName: string | null | undefined, username: string): string {
   return (displayName?.trim() || username).split(/\s+/)[0]
 }
+
+// The invite preview's heading: "Alex, Maya and Theo are going". The card has
+// one line for it, about 32 characters, so a longer one is cut to the first
+// name and a count. `names` is never empty.
+export function whoIsGoing(names: string[]): string {
+  const [first, second, third] = names
+  const count = names.length
+  if (count === 1) return `${first} is going`
+  const all = count === 2 ? `${first} and ${second} are going`
+    : count === 3 ? `${first}, ${second} and ${third} are going`
+    : `${first}, ${second} + ${count - 2} are going`
+  return all.length <= 32 ? all : `${first} + ${count - 1} are going`
+}

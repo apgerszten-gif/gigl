@@ -73,7 +73,7 @@ export interface OgCardContent {
   quote?:    string | null
   // "with @mo and @mei": who the poster went with (lib/tags.ts).
   withLine?: string | null
-  // Photos and first names of everyone going (an invite's preview).
+  // Everyone going (an invite's preview): their photo, or else their initial.
   people?:   { name: string; avatarUrl: string | null }[]
 }
 
@@ -352,25 +352,20 @@ export async function ogCard(content: OgCardContent, options: { theme?: Theme } 
               </div>
             )}
             {content.people && content.people.length > 0 && (
-              // Everyone going: a round photo each, side by side, then first names.
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 24, width: '100%' }}>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {content.people.slice(0, 4).map((person, i) => (
-                    <div key={i} style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', width: 56, height: 56, borderRadius: 28,
-                      overflow: 'hidden', background: c.paper, border: `2px solid ${c.border}`,
-                      fontFamily: DISPLAY, fontWeight: 700, fontSize: 26, color: c.inkMuted,
-                    }}>
-                      {person.avatarUrl
-                        ? <img src={person.avatarUrl} width={56} height={56} style={{ width: 56, height: 56, objectFit: 'cover' }} />
-                        : (person.name.trim().charAt(0) || '?').toUpperCase()}
-                    </div>
-                  ))}
-                </div>
-                <div style={{ display: 'block', flex: 1, minWidth: 0, fontSize: 28, color: c.inkMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {/* One string: a second piece, even an empty one, and next/og fails the whole card. */}
-                  {content.people.slice(0, 3).map(person => person.name).join(', ') + (content.people.length > 3 ? ` +${content.people.length - 3}` : '')}
-                </div>
+              // Everyone going: a round photo each, side by side. The label
+              // says who they are.
+              <div style={{ display: 'flex', gap: 8, marginTop: 24 }}>
+                {content.people.slice(0, 4).map((person, i) => (
+                  <div key={i} style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', width: 56, height: 56, borderRadius: 28,
+                    overflow: 'hidden', background: c.paper, border: `2px solid ${c.border}`,
+                    fontFamily: DISPLAY, fontWeight: 700, fontSize: 26, color: c.inkMuted,
+                  }}>
+                    {person.avatarUrl
+                      ? <img src={person.avatarUrl} width={56} height={56} style={{ width: 56, height: 56, objectFit: 'cover' }} />
+                      : (person.name.trim().charAt(0) || '?').toUpperCase()}
+                  </div>
+                ))}
               </div>
             )}
             {content.stars === 'hidden' && (
