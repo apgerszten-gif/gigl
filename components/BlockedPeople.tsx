@@ -11,15 +11,15 @@ import { createClient } from '@/lib/supabase/client'
 
 interface BlockedPerson { id: string; username: string; display_name: string | null; avatar_url: string | null }
 
-// "Blocked people" in the footer on You: everyone you've blocked, each with
+// "Blocked people" on /settings: everyone you've blocked, each with
 // Unblock. Once someone is blocked their posts are gone from most of Gigl, so
 // the ••• menu that blocked them is hard to find again.
-export function BlockedPeople({ className }: { className: string }) {
+export function BlockedPeople({ className, children = 'Blocked people' }: { className: string; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={className}>Blocked people</button>
+      <button type="button" onClick={() => setOpen(true)} className={className}>{children}</button>
       {open && createPortal(<BlockedPeopleSheet onClose={close} />, document.body)}
     </>
   )

@@ -3,7 +3,7 @@
 import { useCallback, useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Camera, Check, ImagePlus, Loader2, Pencil, Share2 } from 'lucide-react'
+import { Camera, Check, ImagePlus, Loader2, Pencil, Settings, Share2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { countNights } from '@/lib/openers'
 import { showScore } from '@/lib/rating'
@@ -11,7 +11,6 @@ import { CENTRED, framingStyle, readFraming, resolveMediaUrls, withFraming, type
 import { PhotoFramer } from '@/components/PhotoFramer'
 import { waitForPendingFlush } from '@/lib/pendingLogs'
 import { clearFormDraft } from '@/lib/formDraft'
-import { BlockedPeople } from '@/components/BlockedPeople'
 import { LoadFailed } from '@/components/LoadFailed'
 import { MediaGrid } from '@/components/MediaGrid'
 import { UserSearch } from '@/components/UserSearch'
@@ -23,7 +22,6 @@ import { editLogHref } from '@/lib/editLog'
 import { deleteLog } from '@/lib/deleteLog'
 import { useBattleMode } from '@/lib/battleMode'
 import { VideoPlayer } from '@/components/VideoPlayer'
-import { LOCAL_STORAGE_KEY } from '@/lib/festivals'
 import { useAuth } from '@/components/AuthProvider'
 import { AppHeader } from '@/components/AppHeader'
 import BottomNav from '@/components/BottomNav'
@@ -31,7 +29,7 @@ import { Logo } from '@/components/Logo'
 import { MyProfileSong } from '@/components/ProfileSong'
 import {
   ArtistPhoto, Card, Chip, DateTag, EmptyState, ErrorNote, Label, PersonPhoto, Place, PullQuote, Stars, Stat, placeOf,
-  btnPrimary, btnQuiet, btnSecondary, fieldInput, inputBox,
+  btnPrimary, btnQuiet, btnSecondary, fieldInput, inputBox, iconBtn,
 } from '@/components/ui'
 import { timeQuery, timeMark } from '@/lib/queryTiming'
 import { NAME_RULES_TEXT, USERNAME_RULES_TEXT, isValidFullName, isValidUsername, normalizeFullName, normalizeUsername } from '@/lib/username'
@@ -41,7 +39,6 @@ import { uploadAvatar, removeAvatar } from '@/lib/avatar'
 import { uploadFile } from '@/lib/mediaUpload'
 import { updateMyProfile } from '@/lib/useMyProfile'
 import { useArtistImages } from '@/lib/useArtistImages'
-import { SUPPORT_MAILTO } from '@/lib/contact'
 import { TaggedInList } from '@/components/TagDisplay'
 import { ShareReviewSheet, type SharedReview } from '@/components/ShareReviewSheet'
 import { TextBubble } from '@/components/icons/TextBubble'
@@ -301,12 +298,6 @@ export default function ProfilePage() {
     setTimeout(() => setCopied(false), 2500)
   }
 
-  async function signOut() {
-    await supabase.auth.signOut()
-    localStorage.removeItem(LOCAL_STORAGE_KEY)
-    router.push('/')
-  }
-
   function startEdit(show: Show) {
     editorOpened.current += 1
     setEditingId(show.id)
@@ -524,26 +515,21 @@ export default function ProfilePage() {
 
   const name = profile?.display_name || profile?.username || ''
 
-  const footer = (
-    <footer className="pt-2 pb-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] text-ink-faint">
-      <button type="button" onClick={signOut} className="underline underline-offset-[3px]">Sign out</button>
-      <BlockedPeople className="underline underline-offset-[3px]" />
-      <Link href="/privacy" className="underline underline-offset-[3px]">Privacy Policy</Link>
-      <Link href="/terms" className="underline underline-offset-[3px]">Terms of Service</Link>
-      <a href={SUPPORT_MAILTO} className="underline underline-offset-[3px]">Contact us</a>
-      <Link href="/delete-account" className="underline underline-offset-[3px]">Delete account</Link>
-    </footer>
+  const settingsLink = (
+    <Link href="/settings" aria-label="Settings" className={`${iconBtn} shadow-riso flex-shrink-0`}>
+      <Settings className="w-4 h-4" strokeWidth={2} />
+    </Link>
   )
 
-  // Signing out has to work whatever didn't load.
+  // Settings, and so signing out, has to work whatever didn't load.
   if (!profile) return (
     <div className="min-h-full bg-paper text-ink pb-6">
       <AppHeader showProfile={false}>
         <Logo href="/feed" />
+        {settingsLink}
       </AppHeader>
       <div className="px-5 pt-7 space-y-4">
         <LoadFailed what="your profile" note="Nothing's been lost." onRetry={retry} />
-        {footer}
       </div>
       <BottomNav />
     </div>
@@ -554,14 +540,17 @@ export default function ProfilePage() {
       {/* Your own profile, so the header carries an invite button rather than your photo. */}
       <AppHeader showProfile={false}>
         <Logo href="/feed" />
-        <button
-          type="button"
-          onClick={invite}
-          className={`${btnSecondary} shadow-riso px-2.5 py-2 text-[10px] whitespace-nowrap`}
-        >
-          {copied ? <Check className="w-3.5 h-3.5" strokeWidth={2.5} /> : <Share2 className="w-3.5 h-3.5" strokeWidth={2} />}
-          {copied ? 'Link copied' : 'Invite friends to Gigl'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={invite}
+            className={`${btnSecondary} shadow-riso px-2.5 py-2 text-[10px] whitespace-nowrap`}
+          >
+            {copied ? <Check className="w-3.5 h-3.5" strokeWidth={2.5} /> : <Share2 className="w-3.5 h-3.5" strokeWidth={2} />}
+            {copied ? 'Link copied' : 'Invite friends to Gigl'}
+          </button>
+          {settingsLink}
+        </div>
       </AppHeader>
 
       <div className="px-5 pt-7 space-y-4">
@@ -920,8 +909,6 @@ export default function ProfilePage() {
         <TaggedInList logs={taggedIn} artistImage={artistImage} onRemove={untagMe} />
 
         {untagError && <ErrorNote>{untagError}</ErrorNote>}
-
-        {footer}
       </div>
 
       {sharing && <ShareReviewSheet review={sharing} onClose={closeShare} />}

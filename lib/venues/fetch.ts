@@ -4,8 +4,8 @@
 //
 //   - It says who it is (USER_AGENT), and it obeys robots.txt for that name
 //     and for "*".
-//   - One request at a time per site, HOST_SPACING_MS apart, however many
-//     venues share a host. Different sites are fetched in parallel.
+//   - One request at a time per site, HOST_SPACING_MS apart (or the site's own
+//     Crawl-delay, when longer), however many venues share a host. Different sites are fetched in parallel.
 //   - Every request has a time limit and a size limit, so one slow or huge
 //     page can't eat the run.
 
@@ -17,6 +17,9 @@ const ROBOTS_NAME = 'giglbot'
 const TIMEOUT_MS = 12_000
 const MAX_BYTES = 4 * 1024 * 1024
 const HOST_SPACING_MS = 1_000
+// No site gets asked for more than this between requests; one that wants
+// longer is simply read less.
+const MAX_SPACING_MS = 10_000
 
 export class FetchError extends Error {
   constructor(message: string, readonly status: number) {
@@ -30,11 +33,12 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 // start plus HOST_SPACING_MS. Reserved before awaiting, so two workers can't
 // take the same slot.
 const nextSlot = new Map<string, number>()
+const spacing = new Map<string, number>()
 
 async function hostGate(host: string): Promise<void> {
   const now = Date.now()
   const slot = Math.max(now, nextSlot.get(host) ?? 0)
-  nextSlot.set(host, slot + HOST_SPACING_MS)
+  nextSlot.set(host, slot + (spacing.get(host) ?? HOST_SPACING_MS))
   if (slot > now) await sleep(slot - now)
 }
 
@@ -140,6 +144,24 @@ export function parseRobots(text: string): Rule[] {
   return chosen.flatMap(g => g.rules)
 }
 
+// The Crawl-delay for this bot or for everyone, whichever is longer.
+export function crawlDelayMs(text: string): number {
+  let longest = 0
+  let ours = false
+  let lastWasAgent = false
+  for (const rawLine of text.split(/\r?\n/)) {
+    const [field, value] = [rawLine.split(':')[0].trim().toLowerCase(), rawLine.slice(rawLine.indexOf(':') + 1).replace(/#.*$/, '').trim().toLowerCase()]
+    if (field === 'user-agent') {
+      ours = (lastWasAgent && ours) || value === '*' || (!!value && ROBOTS_NAME.indexOf(value) >= 0)
+      lastWasAgent = true
+      continue
+    }
+    if (rawLine.trim()) lastWasAgent = false
+    if (field === 'crawl-delay' && ours) longest = Math.max(longest, (parseFloat(value) || 0) * 1000)
+  }
+  return longest
+}
+
 export function robotsAllows(rules: Rule[], pathAndQuery: string): boolean {
   let best: Rule | null = null
   for (const rule of rules) {
@@ -160,6 +182,7 @@ async function robotsFor(origin: string): Promise<Rule[] | 'unavailable'> {
       .then(res => {
         if (res.status >= 500) return 'unavailable' as const
         if (res.status >= 400) return []
+        spacing.set(new URL(origin).host, Math.min(MAX_SPACING_MS, Math.max(HOST_SPACING_MS, crawlDelayMs(res.body))))
         return parseRobots(res.body)
       })
       .catch(() => [] as Rule[])
@@ -184,4 +207,5 @@ export async function fetchIfAllowed(url: string, accept?: string): Promise<Fetc
 export function resetFetchState(): void {
   robotsCache.clear()
   nextSlot.clear()
+  spacing.clear()
 }

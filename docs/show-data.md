@@ -120,7 +120,7 @@ Why it is built this way:
 - State-query rows get no fallback coordinates and a `metro` of `State sweep XX`.
 - The extra cities' centres are civic centres and their spellings unchecked against Ticketmaster's: watch `emptyProbes`.
 
-It writes (and removes cancelled rows) only when `app_settings.state_sweep_mode` is `"live"` (dry when missing; the SQL is in `lib/shows/sweepSettings.ts`). Every run saves `state_sweep_report`, with how many events are new and a sample. Its timing was not measured when written: check `durationMs` and `deadlineHit` before adding to it. Fetching stops at 200 s, and the extra cities are queued last, so they are what a slow night drops.
+It writes (and removes cancelled rows) only when `app_settings.state_sweep_mode` is `"live"` (dry when missing; the SQL is in `lib/shows/sweepSettings.ts`). Every run saves `state_sweep_report`: how many new events it would add or added (`newToCatalogue`, by state in `newByRegion`), how many it left out as not music (`newNotMusic`) or already read off the venue's own site (`newFromVenues`), and a sample. A dry run on 2026-12-30 took 60 s; check `durationMs` and `deadlineHit` before adding to it. Fetching stops at 200 s, and the extra cities are queued last, so they are what a slow night drops.
 
 ## Run records and health
 
@@ -136,13 +136,16 @@ It writes (and removes cancelled rows) only when `app_settings.state_sweep_mode`
 
 Code: `lib/venues/`. The list (`list.ts`) covers independent rooms and promoters, at least ten per city, in the 20 most populous US cities.
 
-- Reads The Events Calendar's WordPress API, Squarespace event collections, schema.org Event JSON-LD and linked `.ics` feeds.
-- With nothing on the listed page, it tries up to two same-site "Calendar" or "Shows" links, one hop.
+- Reads The Events Calendar's WordPress API, Squarespace event collections, schema.org Event JSON-LD and linked `.ics` feeds. Two more come from page markup: Squarespace's event list (its robots.txt now closes the `?format=json` address) and the `tessera-show-card` ticketing plugin (Lodge Room).
+- With under four events on the listed page, it tries up to two same-site "Calendar" or "Shows" links, one hop, and keeps the fullest page.
+- Still under four, it opens the event pages the calendar links to and reads each one's JSON-LD: at most 30 a night per site (the 12 soonest, then a stretch of the rest that moves on daily), giving up after three with nothing in them or 75 s on one site.
+- **Openers.** A venue marked `lineups: true` (Framework, which books Reframe) has only titles in its calendar, so each upcoming event's page is opened for its lineup. If that page fails, the event is left out for the night, so stored openers aren't blanked. Framework takes pages down after the night, so past shows can't be filled in.
+- A calendar page that fails to load is reported as an error, not "No events". A listed address that doesn't answer is retried with or without `www`.
 - A WordPress site is tried at `/wp-json/tribe/events/v1/` even with no plugin markup, since custom themes can hide it.
 - It can't read calendars a ticketing widget draws in the browser (DICE, See Tickets, Eventbrite embeds). Those venues report "No events".
 - WordPress and Squarespace also answer for the past, so those venues arrive with up to a year of history.
 - **Promoters can stand in for rooms** (`promoter: true`). Some rooms sell only on DICE and have no site, so the promoter's calendar is the only source. Each listing keeps its own venue and city, and is de-duplicated room by room.
-- It obeys robots.txt, names itself `GiglBot`, and makes one request at a time per site, 1 s apart.
+- It obeys robots.txt, names itself `GiglBot`, and makes one request at a time per site, 1 s apart or the site's `Crawl-delay` if longer (10 s at most).
 - A cancelled or postponed listing is skipped, but a row already stored for it is not deleted.
 
 It writes only when `/admin` says Live (`app_settings.venue_sync_mode`, dry when missing). Every run saves a per-venue report, shown at `/admin/venues`. "Run now" on `/admin` runs it on demand. It is a separate job so a slow venue site can't cost the Ticketmaster catalogue a night.

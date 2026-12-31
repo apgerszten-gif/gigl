@@ -1831,3 +1831,25 @@ end;
 $$;
 
 commit;
+
+-- ── Notification settings ────────────────────────────────────────────────────
+-- The switches on /settings (lib/notificationSettings.ts). No row means
+-- everything is on. A table of its own because anyone can read profiles, and
+-- nobody else needs to know what you've turned off. Safe to run any time, and
+-- twice: until it has, the choice is kept in the browser.
+create table if not exists public.notification_settings (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  people boolean not null default true,
+  reactions boolean not null default true,
+  shows boolean not null default true,
+  updated_at timestamp with time zone not null default now()
+);
+alter table public.notification_settings enable row level security;
+revoke all on public.notification_settings from anon;
+grant select, insert, update on public.notification_settings to authenticated;
+drop policy if exists "notification_settings_read" on public.notification_settings;
+create policy "notification_settings_read" on public.notification_settings for select using (auth.uid() = user_id);
+drop policy if exists "notification_settings_insert" on public.notification_settings;
+create policy "notification_settings_insert" on public.notification_settings for insert with check (auth.uid() = user_id);
+drop policy if exists "notification_settings_update" on public.notification_settings;
+create policy "notification_settings_update" on public.notification_settings for update using (auth.uid() = user_id) with check (auth.uid() = user_id);

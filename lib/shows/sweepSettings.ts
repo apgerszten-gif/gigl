@@ -23,10 +23,15 @@ export interface SweepReport {
   group:       number
   regions:     string[]
   extraCities: number
-  // Distinct events found, and in a dry run how many of those the catalogue
-  // does not already have (the answer to "what would this add").
+  // Distinct events found, and how many of those the catalogue does not
+  // already have and would take (the answer to "what would this add").
   fetched:     number
   newToCatalogue: number | null
+  // New too, but left out: not music, or already read off the venue's site.
+  newNotMusic: number
+  newFromVenues: number
+  // The new ones by state or province.
+  newByRegion: Record<string, number>
   cancelled:   number
   upserted:    number
   failed:      number

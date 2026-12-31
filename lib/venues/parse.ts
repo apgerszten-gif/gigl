@@ -3,7 +3,7 @@
 // "headliner + support" bills. Nothing here touches the network or the
 // database, so every rule can be read - and tested - against a string.
 //
-// Four formats are understood, because they are the ones venue sites
+// Four formats are preferred, because they are the ones venue sites
 // actually publish in a machine-readable way:
 //
 //   - schema.org Event JSON-LD, which sites add so Google can show their
@@ -15,6 +15,9 @@
 //   - Squarespace event collections (?format=json), which also carry past
 //     events.
 //   - iCalendar (.ics) feeds a page links to.
+//
+// Plus two read from the page's own markup, because nothing better is left
+// on it: Squarespace's event list and Lodge Room's show cards.
 //
 // What none of them reach: calendars rendered in the browser by a ticketing
 // widget (DICE, See Tickets, Eventbrite embeds). The HTML a plain fetch sees
@@ -40,6 +43,13 @@ export interface VenueEvent {
   types:        string[]         // schema.org @type values; [] when the format has none
   categories:   string[]         // plugin categories and tags, lower-cased
   cancelled:    boolean
+  // Everyone the listing names on the bill, headliner included or not, when
+  // it keeps them apart from the title. Only adds support acts: the title
+  // still says whose show it is, and so what the row's id is.
+  lineup?:      string[]
+  // The event's page on the venue's own site, when eventUrl is the ticket
+  // seller's.
+  detailUrl?:   string | null
 }
 
 // ── Text ─────────────────────────────────────────────────────────────────────
@@ -320,6 +330,7 @@ export function eventsFromTribe(payload: unknown): VenueEvent[] {
       imageUrl:     e.image && typeof e.image === 'object' && typeof e.image.url === 'string' ? e.image.url : null,
       // `website` is the plugin's ticket or external link; `url` the event's page.
       eventUrl:     linkOf(e.website) ?? linkOf(e.url),
+      detailUrl:    linkOf(e.url),
       types:        [],
       categories:   [...(e.categories ?? []), ...(e.tags ?? [])].map(c => cleanText(c?.name).toLowerCase()).filter(Boolean),
       cancelled:    /\b(cancel+ed|postponed)\b/i.test(title),
@@ -377,6 +388,91 @@ export function eventsFromSquarespace(payload: unknown, tz: string, base?: strin
     })
   }
   return out
+}
+
+// Squarespace's robots.txt now shuts bots out of ?format=json, but not out of
+// the page itself, whose event list is the same markup on every site.
+export function eventsFromSquarespaceHtml(html: string, base: string): VenueEvent[] {
+  const out: VenueEvent[] = []
+  for (const block of html.split(/<article\b[^>]*class="[^"]*\beventlist-event\b/).slice(1)) {
+    const item = block.split('</article>')[0]
+    const link = item.match(/<a\b[^>]*href="([^"]+)"[^>]*class="[^"]*eventlist-title-link[^"]*"[^>]*>([\s\S]*?)<\/a>/)
+    const isoDate = item.match(/<time\b[^>]*class="event-date"[^>]*datetime="(\d{4}-\d{2}-\d{2})"/)?.[1]
+    const title = cleanText(link?.[2])
+    if (!link || !isoDate || !title) continue
+    // Some rooms title a night with its date and list the acts underneath, a
+    // paragraph each; everything that isn't an act (presenter, time, price)
+    // is in italics.
+    const excerpt = item.match(/<div class="eventlist-excerpt">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    const acts = isDateTitle(title)
+      ? Array.from(excerpt.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g))
+          .map(p => cleanText(p[1].replace(/<em\b[\s\S]*?<\/em>/g, ' ')).replace(/[\u200b-\u200d\u2060]/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim())
+          .filter(name => name && !/\btb[ac]\b/i.test(name))
+      : []
+    const image = item.match(/data-src="(https?:\/\/[^"]+)"/)?.[1] ?? null
+    out.push({
+      title, isoDate,
+      performers:   acts,
+      locationName: null, city: null, state: null, lat: null, lng: null,
+      imageUrl:     image,
+      eventUrl:     linkOf(link[1], base),
+      types:        [],
+      categories:   [],
+      cancelled:    /\b(cancel+ed|postponed)\b/i.test(cleanText(item)),
+    })
+  }
+  return out
+}
+
+// ── Tessera (Lodge Room) ─────────────────────────────────────────────────────
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+
+// "Thu, Jan 07" names no year: it's the one, from last year to next, where
+// that date is that weekday, nearest to today when two would do.
+export function dateWithoutYear(text: string, todayIso: string): string | null {
+  const m = text.toLowerCase().match(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+([a-z]{3})[a-z]*\.?\s+(\d{1,2})\b/)
+  const month = m ? MONTHS.indexOf(m[2]) : -1
+  if (!m || month < 0) return null
+  const today = Date.parse(todayIso)
+  const year = Number(todayIso.slice(0, 4))
+  return [year - 1, year, year + 1]
+    .map(y => new Date(Date.UTC(y, month, Number(m[3]))))
+    .filter(d => d.getUTCMonth() === month && d.getUTCDay() === WEEKDAYS.indexOf(m[1]))
+    .sort((a, b) => Math.abs(a.getTime() - today) - Math.abs(b.getTime() - today))[0]?.toISOString().slice(0, 10) ?? null
+}
+
+// The WordPress ticketing plugin that draws `tessera-show-card`s: the title,
+// the other acts, the room and the date are each their own element.
+export function eventsFromTessera(html: string, todayIso: string, base: string): VenueEvent[] {
+  const out: VenueEvent[] = []
+  for (const card of html.split(/<div\b[^>]*class="[^"]*\btessera-show-card\b/).slice(1)) {
+    const part = (name: string) => cleanText(card.match(new RegExp(`class="${name}"[^>]*>([\\s\\S]*?)</(?:div|span)>`))?.[1])
+    const title = cleanText(card.match(/<h4\b[^>]*>([\s\S]*?)<\/h4>/)?.[1])
+    const isoDate = dateWithoutYear(part('tessera-date'), todayIso)
+    if (!title || !isoDate) continue
+    out.push({
+      title, isoDate,
+      performers:   [],
+      lineup:       [part('tessera-additionalArtists')].filter(Boolean),
+      locationName: part('tessera-venue') || null,
+      city: null, state: null, lat: null, lng: null,
+      imageUrl:     linkOf(card.match(/<img\b[^>]*src="([^"]+)"/)?.[1], base),
+      eventUrl:     linkOf(card.match(/<a\b[^>]*class="more-info"[^>]*href="([^"]+)"/)?.[1], base),
+      types:        [],
+      categories:   [],
+      cancelled:    /\b(cancel+ed|postponed)\b/i.test(cleanText(card)),
+    })
+  }
+  return out
+}
+
+// The acts on a Framework event page, each in its own artist-block. Its feed
+// has only the title: Jamie Jones's page is the one place his four openers are.
+export function lineupOf(html: string): string[] {
+  return Array.from(html.matchAll(/class="[^"]*\bartist-block-name\b[^"]*"[^>]*>([\s\S]*?)<\/div>/g))
+    .map(m => cleanText(m[1])).filter(Boolean)
 }
 
 // ── iCalendar ────────────────────────────────────────────────────────────────
@@ -462,6 +558,30 @@ function eventFromIcsFields(f: Record<string, { params: string; value: string }>
 
 // ── Finding the calendar ─────────────────────────────────────────────────────
 
+const EVENT_PATH = /\/(?:tm-event|events?|shows?|concerts?|gigs?|event-details)\/([^/]+)\/?$/i
+const NOT_AN_EVENT_SLUG = /^(?:\d{4}(?:-\d{2}){0,2}|page|list|month|week|day|today|all|past|upcoming|calendar|archive|feed|categor(?:y|ies)|tags?|venues?|private(?:-events?)?|rentals?|tickets|index\.\w+)$/i
+
+// "/events/some-band-2026-11-03": one event's page, not the list of them.
+export function isEventPath(path: string): boolean {
+  const slug = path.match(EVENT_PATH)?.[1]
+  return !!slug && !NOT_AN_EVENT_SLUG.test(slug)
+}
+
+// Each event's own page, in the order a calendar lists them.
+export function findEventLinks(html: string, pageUrl: string): string[] {
+  const base = new URL(pageUrl)
+  const found = new Map<string, string>()
+  for (const [, href] of Array.from(html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']?([^"'#\s>]+)/gi))) {
+    let url: URL
+    try { url = new URL(decodeEntities(href), base) } catch { continue }
+    if (!/^https?:$/.test(url.protocol) || url.hostname.replace(/^www\./, '') !== base.hostname.replace(/^www\./, '')) continue
+    if (!isEventPath(url.pathname) || url.pathname === base.pathname) continue
+    const key = url.pathname.replace(/\/$/, '')
+    if (!found.has(key)) found.set(key, url.origin + url.pathname)
+  }
+  return Array.from(found.values())
+}
+
 // Same-site links that look like the page listing shows, best first. Used
 // when the URL on file is a home page with no events on it: one hop to
 // "Calendar" or "Shows" finds most of them.
@@ -481,7 +601,7 @@ export function findCalendarLinks(html: string, pageUrl: string, limit = 2): str
     const hit = /\b(calendar|events|shows|schedule|upcoming|concerts|lineup|listings|music)\b/
     if (!hit.test(text) && !hit.test(path.replace(/[-_/]/g, ' '))) continue
     // A single event's page ("/events/some-band-2026-11-03") is not the list.
-    if (/\d{4}-\d{2}-\d{2}|\/(event|show)\/[^/]+\/?$/.test(path)) continue
+    if (/\d{4}-\d{2}-\d{2}/.test(path) || isEventPath(path)) continue
     const key = url.origin + url.pathname
     if (seen.has(key)) continue
     seen.add(key)
@@ -506,9 +626,13 @@ const NOT_MUSIC_TYPES = new Set([
 // MusicEvent, or a listing filed under a music category, skips this check.
 const NOT_MUSIC_WORDS = /\b(comedy|comedian|stand[- ]?up|improv|trivia|karaoke|bingo|open mic|drag (?:brunch|show|bingo)|brunch|yoga|workshop|flea market|private event|closed for|screening|watch party|viewing party|podcast|book (?:signing|launch|club)|poetry slam|burlesque|wrestling|magic show|pub quiz|quiz night|game night|networking|craft fair|spelling bee|storytime|skate night|holiday market|art market|season (?:\d+ )?pass(?:es)?|(?:vip |weekend |festival |multi-day |season )?passes|gift cards?|memberships?|parking)\b/i
 
+const NEVER_MUSIC = /\b(wrestling|comedy|comedian|spoken word|swap meet|ticket pack|drag revue|movie series)\b/i
+
 const MUSIC_CATEGORIES = /\b(music|concert|live|band|dj|club night|dance|festival|tour|show)\b/
 
 export function isMusic(event: VenueEvent): boolean {
+  // Some sites file everything as a MusicEvent, wrestling and swap meets too.
+  if (NEVER_MUSIC.test(event.title)) return false
   if (event.types.indexOf('MusicEvent') >= 0) return true
   if (event.types.some(t => NOT_MUSIC_TYPES.has(t))) return false
   const categories = event.categories.join(' ')
@@ -532,9 +656,19 @@ const BRACKET_NOTE = /\s*[(\[][^)\]]*(?:sold out|tickets?|\d{2}\+|all ages|early
 const SUPPORT_SPLIT = /\s+(?:w\/|with special guests?|and special guests?|& special guests?|special guests?:?|with guests?|with|plus|support(?:ed)? by|featuring special guests?)\s+|\s+w\/\s*/i
 
 // After the headliner, a subtitle is a tour or an occasion, not a name.
-const SUBTITLE = /\b(?:tour|release|album|anniversary|celebrat\w*|residency|benefit|tribute|in concert|edition|record|vinyl|night \w+|live (?:at|in|from)|farewell|reunion|(?:19|20)\d{2})\b/i
+const SUBTITLE = /\b(?:tour|release|album|anniversary|celebrat\w*|residency|benefit|tribute|in concert|edition|record|vinyl|night \w+|live (?:at|in|from)|farewell|reunion|broadcast|(?:19|20)\d{2})\b/i
 
-const PLACEHOLDER = /^(?:tba|tbd|tbc|various artists|special guests?|guests?|more|and more|friends|local support|support|doors|closed|private event)$/i
+// A ticketing plugin can print the schema.org type where the name belongs.
+const TYPE_AS_NAME = /^(?:organization|person|performing ?group|music ?group)$/i
+
+const PLACEHOLDER = /^(?:t\.?b\.?[adc]\.?|various artists|special guests?|guests?|more|more for kids|and more|friends|local support|support|doors|closed|private event)$/i
+
+// A night titled only with its date ("Friday, January 1, 2027") names nobody.
+const DATE_TITLE = /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day)?[\s,]*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:[\s,]+\d{4})?$/i
+
+function isDateTitle(title: string): boolean {
+  return DATE_TITLE.test(title.trim())
+}
 
 export interface Bill {
   artist:  string
@@ -553,9 +687,12 @@ function tidy(name: string): string {
 const GUEST_PREFIX = /^(?:(?:very )?special guests?|guests?|with|w\/|featuring|feat\.?|support:?)\s*:?\s+/i
 
 function splitList(text: string): string[] {
+  // A comma inside brackets is part of the note, not the next act: "LA Dead
+  // Night Allstars (ft. members of Grateful Shred, Sunstroke Serenaders)".
   return text
+    .replace(/\([^)]*\)/g, note => note.replace(/,/g, '\u0001'))
     .split(/\s*(?:,|\s\/\s|\s\+\s|;|\s\|\s|\s&\s(?=special|friends)|\s+and more\b)\s*/i)
-    .map(name => tidy(name.replace(GUEST_PREFIX, '')))
+    .map(name => tidy(name.replace(/\u0001/g, ',').replace(GUEST_PREFIX, '').replace(/^(?:&|and)\s+/i, '')))
     .filter(name => name.length > 1 && !PLACEHOLDER.test(name))
 }
 
@@ -567,19 +704,27 @@ export function billFor(event: VenueEvent, venueName: string): Bill | null {
 
   // Structured billing wins when it looks like real names: it is what the
   // venue typed into its ticketing system, act by act.
-  const performers = event.performers.map(tidy).filter(usable)
+  const performers = event.performers.map(tidy).filter(name => usable(name) && !TYPE_AS_NAME.test(name))
   if (performers.length > 0) {
-    return { artist: performers[0], support: performers.slice(1).filter(p => nameKey(p) !== nameKey(performers[0])) }
+    // They aren't always in billing order: an opener can be typed in first
+    // on a night titled with the headliner's name.
+    const artist = performers.find(p => nameKey(p) === nameKey(event.title)) ?? performers[0]
+    return { artist, support: performers.filter(p => nameKey(p) !== nameKey(artist)) }
   }
 
-  let title = event.title
+  // Some sites leave the escaping in: "Mo\\' Jam Mondays".
+  let title = event.title.replace(/\\+(?=['"])/g, '')
+  if (isDateTitle(title)) return null
   for (let i = 0; i < 4; i++) {
     const before = title
     title = title.replace(LEADING_NOISE, '').replace(EVENING_WITH, '')
     if (title === before) break
   }
   if (PRESENTER.test(title)) title = title.replace(PRESENTER, '')
-  title = title.replace(BRACKET_NOTE, '').trim()
+  title = title.replace(BRACKET_NOTE, '').replace(/\s+[-–—|]\s+(?:early|late) show\s*$/i, '').trim()
+  // "Cumbia Night — The Whistler": Squarespace adds the site's name.
+  const suffix = title.match(/^(.+\S)\s+[—–|]\s+([^—–|]+)$/)
+  if (suffix && nameKey(suffix[2]) === venueKey) title = suffix[1]
 
   const [headPart, ...rest] = title.split(SUPPORT_SPLIT)
   const supportPart = rest.join(', ')
@@ -602,7 +747,13 @@ export function billFor(event: VenueEvent, venueName: string): Bill | null {
   const support = [...heads.slice(1).map(tidy), ...splitList(supportPart)]
     .filter(usable)
     .filter(name => nameKey(name) !== nameKey(artist))
-  return { artist, support }
+  // A separate lineup repeats whoever the title already names ("Sasha & John
+  // Digweed", "Duke Dumont NYE").
+  const named = nameKey(event.title)
+  const lineup = (event.lineup ?? []).flatMap(splitList)
+    .filter(name => usable(name) && !named.includes(nameKey(name)))
+  const seen = new Set<string>()
+  return { artist, support: [...support, ...lineup].filter(name => !seen.has(nameKey(name)) && !!seen.add(nameKey(name))) }
 }
 
 // Same act, allowing for how differently two listings spell one bill:

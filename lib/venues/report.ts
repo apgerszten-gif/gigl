@@ -12,7 +12,7 @@ export type VenueSyncMode = 'dry' | 'live'
 // not-reached the run hit its time limit before getting to this venue
 export type VenueStatus = 'ok' | 'no-events' | 'blocked' | 'robots' | 'error' | 'not-reached'
 
-export type VenueMethod = 'jsonld' | 'wordpress' | 'squarespace' | 'ical'
+export type VenueMethod = 'jsonld' | 'wordpress' | 'squarespace' | 'ical' | 'cards'
 
 export interface VenueResult {
   id:     string
