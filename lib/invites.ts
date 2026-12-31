@@ -84,6 +84,15 @@ export async function getInvite(token: string): Promise<ShowInvite | null> {
   return ((data ?? []) as ShowInvite[])[0] ?? null
 }
 
+// Whether this invite is the signed-in person's own. An anonymous invite is
+// sent out without its owner_id, so this asks for the row itself, which only
+// its owner can read.
+export async function ownsInvite(token: string, userId: string): Promise<boolean> {
+  const { data, error } = await createClient().from('show_invites').select('token').eq('token', token).eq('owner_id', userId).limit(1)
+  if (error) throw new Error(error.message)
+  return (data ?? []).length > 0
+}
+
 export async function hasRsvped(token: string, userId: string): Promise<boolean> {
   const { data } = await createClient().from('invite_rsvps').select('token').eq('token', token).eq('user_id', userId).limit(1)
   return (data ?? []).length > 0
@@ -106,7 +115,8 @@ export async function loadInviteRsvps(userId: string): Promise<Record<string, Cr
   if (error || !invites || invites.length === 0) return {}
   const showOf = new Map(invites.map(i => [i.token as string, i.show_id as string]))
 
-  const { data: rsvps } = await supabase.from('invite_rsvps').select('token, user_id').in('token', Array.from(showOf.keys()))
+  // Not their own: a yes to your own invite isn't someone to go with.
+  const { data: rsvps } = await supabase.from('invite_rsvps').select('token, user_id').in('token', Array.from(showOf.keys())).neq('user_id', userId)
   if (!rsvps || rsvps.length === 0) return {}
 
   const ids = Array.from(new Set(rsvps.map(r => r.user_id as string)))

@@ -1584,3 +1584,51 @@ create policy "comment_likes_delete" on public.comment_likes for delete using (a
 alter table public.profiles add column if not exists discoverable_by_phone boolean not null default true;
 alter table public.profiles drop column if exists phone_number;
 alter table public.profiles drop column if exists phone_verified;
+
+-- ── The sender's own "I'm in" ────────────────────────────────────────────────
+-- An anonymous invite doesn't say whose it is, so its sender could tap "I'm
+-- going too" on it and be listed as someone going, by name. These two replace
+-- the definitions further up.
+
+-- 1. join_show_invite(): the sender's yes is accepted and records nothing.
+create or replace function public.join_show_invite(invite_token text)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  sender uuid;
+begin
+  if auth.uid() is null then return false; end if;
+  select owner_id into sender from public.show_invites
+   where token = invite_token and revoked_at is null and show_date >= current_date - 1;
+  if not found then return false; end if;
+  if sender = auth.uid() then return true; end if;
+  insert into public.invite_rsvps (token, user_id) values (invite_token, auth.uid())
+  on conflict do nothing;
+  return true;
+end
+$$;
+
+-- 2. get_invite_going(): a sender's earlier yes is left out. It had never been
+-- run by 2026-12-29, so invite previews show nobody: running this one turns on
+-- names and photos of everyone going. Deploy the app first, since lib/ogCard.tsx
+-- failed on any preview with someone to draw until this same change.
+create or replace function public.get_invite_going(invite_token text)
+returns table (username text, display_name text, avatar_url text)
+language sql stable security definer set search_path = public as $$
+  select p.username, p.display_name, p.avatar_url
+  from (
+    select i.owner_id as uid, 0 as ord, i.created_at as at
+    from public.show_invites i
+    where i.token = invite_token and not i.anonymous and i.revoked_at is null and i.show_date >= current_date - 1
+    union all
+    select r.user_id, 1, r.created_at
+    from public.invite_rsvps r
+    join public.show_invites i on i.token = r.token
+    where r.token = invite_token and r.user_id <> i.owner_id
+      and i.revoked_at is null and i.show_date >= current_date - 1
+  ) g
+  join public.profiles p on p.id = g.uid
+  order by g.ord, g.at
+  limit 8
+$$;
+grant execute on function public.get_invite_going(text) to anon, authenticated;

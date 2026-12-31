@@ -11,7 +11,7 @@ import { TicketPill } from '@/components/TicketPill'
 import { fetchTicketUrls } from '@/lib/ticketLinks'
 import { ArtistPhoto, EmptyState, ErrorNote, LoadingLabel, PersonPhoto, Place, TopBar, btnPrimary } from '@/components/ui'
 import { formatShowDate } from '@/lib/dates'
-import { getInvite, hasRsvped, rsvp, type ShowInvite } from '@/lib/invites'
+import { getInvite, hasRsvped, ownsInvite, rsvp, type ShowInvite } from '@/lib/invites'
 import { saveShow } from '@/lib/savedShows'
 import { venueHref } from '@/lib/showLinks'
 import { TextReminderNote } from '@/components/TextReminderNote'
@@ -28,6 +28,8 @@ export function InviteLanding({ token }: { token: string }) {
   const [failed, setFailed]   = useState(false)
   const [asking, setAsking]   = useState(false)
   const [ticketUrl, setTicketUrl] = useState<string | null>(null)
+  // Whether this person made an anonymous invite, and who that answer is for.
+  const [owns, setOwns]       = useState<{ userId: string; yes: boolean } | null>(null)
 
   useEffect(() => {
     getInvite(token).then(setInvite).catch(err => { console.error('invite lookup failed:', err); setInvite(null) })
@@ -49,6 +51,16 @@ export function InviteLanding({ token }: { token: string }) {
     hasRsvped(token, user.id).then(yes => { if (yes) setGoing(true) }).catch(() => {})
   }, [user?.id, invite, token])
 
+  // A named invite says whose it is. An anonymous one doesn't, so ask.
+  useEffect(() => {
+    if (!user || !invite || invite.owner_id) return
+    const userId = user.id
+    ownsInvite(token, userId)
+      .then(yes => setOwns({ userId, yes }))
+      // join() asks again before it records anything.
+      .catch(err => { console.error('invite owner check failed:', err); setOwns({ userId, yes: false }) })
+  }, [user?.id, invite, token])
+
   async function join(userId: string) {
     if (!invite) return
     setBusy(true)
@@ -56,6 +68,14 @@ export function InviteLanding({ token }: { token: string }) {
     // The save is what matters to them; the "I'm in" the inviter sees is
     // extra, so its failing is logged rather than shown.
     try {
+      // The owner can get here by signing in from the button. Their yes would
+      // put their name on an anonymous invite, so if it can't be checked,
+      // nothing is recorded.
+      if (!invite.owner_id && await ownsInvite(token, userId)) {
+        setOwns({ userId, yes: true })
+        setBusy(false)
+        return
+      }
       await saveShow(userId, {
         id: invite.show_id, artist: invite.artist, venue: invite.venue, city: invite.city, state: invite.state,
         isoDate: invite.show_date, imageUrl: invite.image_url,
@@ -78,7 +98,8 @@ export function InviteLanding({ token }: { token: string }) {
 
   const who = invite?.owner_name ?? 'A friend'
   const tickets = invite ? <TicketPill block showId={invite.show_id} artist={invite.artist} url={ticketUrl} /> : null
-  const isOwner = !!user && !!invite && user.id === invite.owner_id
+  const isOwner = !!user && !!invite && (user.id === invite.owner_id || (owns?.userId === user.id && owns.yes))
+  const checkingOwner = !!user && !!invite && !invite.owner_id && owns?.userId !== user.id
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -121,7 +142,7 @@ export function InviteLanding({ token }: { token: string }) {
 
             {isOwner ? (
               <div className="space-y-3">
-                <p className="text-[13px] text-ink-muted leading-snug">This is your invite. Friends who open it can tap &ldquo;I&apos;m going too&rdquo;, and you&apos;ll see them on your saved show.</p>
+                <p className="text-[13px] text-ink-muted leading-snug">This is your invite{invite.owner_id ? '' : <>, and your name isn&apos;t on it</>}. Friends who open it can tap &ldquo;I&apos;m going too&rdquo;, and you&apos;ll see them on your saved show.</p>
                 {tickets}
               </div>
             ) : going ? (
@@ -140,7 +161,7 @@ export function InviteLanding({ token }: { token: string }) {
               <div className="space-y-2.5 pt-2">
                 <button
                   type="button"
-                  disabled={busy || authLoading}
+                  disabled={busy || authLoading || checkingOwner}
                   onClick={() => { if (user) void join(user.id); else setAsking(true) }}
                   className={`${btnPrimary} w-full py-3.5 text-xs`}
                 >
