@@ -278,7 +278,8 @@ export function NotificationsView({ items, username, followed, onFollowBack, onO
 
       {hidden ? null : items.length === 0 ? (
         <p className="text-[13px] leading-snug text-ink-faint">
-          Nothing yet. New followers, likes and comments on your logs, and reminders for shows you&apos;ve saved will show up here.
+          Nothing yet. New followers, likes and comments on your logs, and reminders for shows you&apos;ve saved show up here, unless you turn them off in{' '}
+          <Link href="/settings" className="underline underline-offset-[3px]">Settings</Link>.
         </p>
       ) : recent.length > 0 && (
         <NotificationRows

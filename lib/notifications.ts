@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from './supabase/client'
 import { localIso } from './dates'
+import { ALL_ON, loadNotificationSettings, type NotificationSettings } from './notificationSettings'
 import { mentionedUsernames } from './tags'
 import { fetchTicketUrls } from './ticketLinks'
 
@@ -26,6 +27,8 @@ import { fetchTicketUrls } from './ticketLinks'
 // on You and counts toward the badge. Until that column exists (end of
 // supabase-schema.sql), the time is kept in this browser instead, and the
 // later of the two wins either way.
+//
+// Kinds turned off on /settings are left out (lib/notificationSettings.ts).
 
 // How far back the list reaches.
 const WINDOW_DAYS = 30
@@ -73,6 +76,13 @@ export type Notification =
   | (Base & { kind: 'mention'; actor: NotificationPerson; body: string; log: NotificationLog })
   | (Base & { kind: 'tag';     actor: NotificationPerson; log: NotificationLog })
   | (Base & { kind: 'show';    show: NotificationShow; when: 'tonight' | 'tomorrow' })
+
+// Which switch on /settings each kind answers to.
+const SWITCH: Record<Notification['kind'], keyof NotificationSettings> = {
+  follow: 'people', tag: 'people',
+  like: 'reactions', commentLike: 'reactions', comment: 'reactions', mention: 'reactions',
+  show: 'shows',
+}
 
 interface LogRow { id: string; user_id: string; artist_id: string; artist_name: string }
 
@@ -137,7 +147,9 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
   const tomorrowIso = localIso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1))
   const logJoin = 'logged_shows!inner(id, user_id, artist_id, artist_name)'
 
-  const [seenAt, me, blocks, follows, likes, commentLikes, comments, tags, saved] = await Promise.all([
+  const [wanted, seenAt, me, blocks, follows, likes, commentLikes, comments, tags, saved] = await Promise.all([
+    // If the switches can't be read, show everything rather than miss something.
+    loadNotificationSettings(userId).catch(() => ALL_ON),
     readSeenAt(userId),
     supabase.from('profiles').select('username').eq('id', userId).maybeSingle(),
     supabase.from('blocks').select('blocked_id').eq('blocker_id', userId),
@@ -301,7 +313,7 @@ export async function loadNotifications(userId: string): Promise<Notification[]>
 
   items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   // Reminders first: they're the only ones with a deadline.
-  return [...reminders, ...items]
+  return [...reminders, ...items].filter(item => wanted[SWITCH[item.kind]])
 }
 
 // ── The badge ────────────────────────────────────────────────────────────
@@ -322,6 +334,12 @@ declare global {
 export function publishNotificationCount(userId: string, count: number) {
   globalThis.__giglNotificationCount = { userId, count, at: Date.now() }
   window.dispatchEvent(new CustomEvent(COUNT_EVENT, { detail: { userId, count } }))
+}
+
+// Counted afresh, for when a switch on /settings changes what counts.
+export function recountNotifications(userId: string) {
+  globalThis.__giglNotificationCount = undefined
+  refreshCount(userId)
 }
 
 function refreshCount(userId: string) {

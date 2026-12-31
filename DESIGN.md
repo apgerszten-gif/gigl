@@ -214,7 +214,7 @@ Where the photos come from:
 - After the results, the dashed "Can't find your show?" tile, linking to **Add a show**. Clearing the search brings back the card and the two rows.
 
 ### You (`/profile`)
-- `AppHeader` with the logo and an "Invite friends to Gigl" button (`btnSecondary`, with the share icon), which shares or copies your public profile link. There's no profile photo in the header, since this page is your profile.
+- `AppHeader` with the logo, an "Invite friends to Gigl" button (`btnSecondary`, with the share icon), which shares or copies your public profile link, and a gear (`iconBtn`) that opens Settings. There's no profile photo in the header, since this page is your profile.
 - Profile card:
   - one row: your photo (`w-12 h-12`) with an accent camera badge (tapping it adds or changes the photo); your name over "@handle · Edit profile"; and your profile song in a tile a third of the row wide (`MyProfileSong`, compact: a 30-second preview, or "Add a song"). "Edit profile" opens "+ Add a photo" or "Remove photo", and "Edit username" (a full name and username form)
   - a four-across stats row (Gigs, Rating, Followers, Following) between `border-ink/10` rules
@@ -228,7 +228,7 @@ Where the photos come from:
   - **Timeline**: a heading per year (the year in 30px `font-slab`, "7 shows · 5 venues" in 12px `ink-muted`, a 1.5px ink rule under it, and an accent "Top 5 →" when the year has more than one show), then a `Card` per show, newest first: the artist photo, the full date with the weekday and year as a sienna `Label` ("Sat, Oct 11, 2026"), the artist, stars and place line, the review as a compact pull quote, up to three 72px photo and video thumbnails (videos with a `Play` mark, the third saying "+N" when there are more), then the "with" line of people tagged and up to two tag chips. Tapping the top of a card opens that show's reviews, and on You a pencil there edits the log. Logs with no date go last under "Undated".
   - **Ranked**: ranked cards, each with a rank number, with any media, the review and tags, numbered within the year if one is picked. Each card's edit button opens an inline editor for the photo, review and tags, with options to update the ratings or delete the show (a red text button, then a Keep it / Delete confirm). The Update log screen has the same "Delete this show" under Save log, and so do the Wrapped and photo-finder log sheets when you edit a log; deleting takes the show's photos and videos with it.
 - "Tagged in" (`TaggedInList`), when anyone has tagged you: a card per log with the artist photo and date sticker, the artist, the place and "Tagged by @them", and an × that untags you. Public profiles show the same list without the ×.
-- Footer links: Sign out, Privacy Policy, Terms of Service, Contact us, Delete account.
+- **Settings** (`/settings`): a `BackHeader` and three `Label`led `Card`s of 15px semibold rows with no rules between them. Notifications: a row per switch (`Switch` in `components/Sheet.tsx`), its name over a 13px `ink-muted` line. Account: Blocked people, Sign out (with the number or address you signed in with), Delete account in `danger`. About: Contact us, Privacy Policy, Terms of Service.
 - The style guide also shows live streak, soundprint and yearly goal cards *(mockup)*.
 
 ### Artist and venue pages (`/artists?name=…`, `/venues?name=…&city=…&state=…`)

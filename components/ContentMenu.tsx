@@ -289,7 +289,7 @@ function ContentMenuSheet({
           <div className="mt-2 space-y-3">
             <p className="text-[13px] leading-snug text-ink-muted">
               {step === 'blocked'
-                ? `Their logs and comments are hidden from you. You can unblock ${ownerName ? `@${ownerName}` : 'them'} under Blocked people on You.`
+                ? `Their logs and comments are hidden from you. You can unblock ${ownerName ? `@${ownerName}` : 'them'} under Blocked people in Settings.`
                 : 'You can see each other’s logs and comments again. Neither of you is following the other any more.'}
             </p>
             <button type="button" onClick={close} className={`${btnQuiet} w-full py-3 text-xs`}>Done</button>

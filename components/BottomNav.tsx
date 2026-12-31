@@ -50,7 +50,7 @@ export default function BottomNav(props: Props) {
   if (pathname.startsWith('/feed')) active = 'feed'
   else if (pathname.startsWith('/upcoming')) active = 'upcoming'
   else if (pathname.startsWith('/leaders')) active = 'leaders'
-  else if (pathname.startsWith('/profile')) active = 'profile'
+  else if (pathname.startsWith('/profile') || pathname.startsWith('/settings')) active = 'profile'
   // /log and /log-show are both caught by the /log prefix.
   else if (pathname.startsWith('/log')) active = 'log'
 
@@ -65,8 +65,9 @@ export default function BottomNav(props: Props) {
   // the dock's right end on Feed, Upcoming and You, never in the log flow, and
   // only signed in (an answer needs somewhere to go). The spacer lets the end
   // of the page scroll clear of the bubble, so it never sits on a page's
-  // last line (You's footer links).
-  const showFeedback = !loading && !!user && !!active && FEEDBACK_TABS.includes(active)
+  // last line.
+  // Nor on /settings, where it would sit on the rows and Contact us is one of them.
+  const showFeedback = !loading && !!user && !!active && FEEDBACK_TABS.includes(active) && !pathname.startsWith('/settings')
 
   return (
     <>
