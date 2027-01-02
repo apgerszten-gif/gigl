@@ -13,7 +13,7 @@ const Email = () => <a href={SUPPORT_MAILTO} className={linkClass}>{SUPPORT_EMAI
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="Privacy Policy" updated="Last updated: December 30, 2026">
+    <LegalPageShell title="Privacy Policy" updated="Last updated: January 1, 2027">
       <P>This Privacy Policy explains what Gigl (&quot;Gigl,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) collects when you use the Gigl website and app (the &quot;Service&quot;), how we use it, who we share it with, and the choices you have.</P>
 
       <H2>1. Information You Give Us</H2>
@@ -30,7 +30,7 @@ export default function PrivacyPage() {
       <Ul>
         <li><strong>Visit counts.</strong> When you open Gigl, your browser stores a random ID, and we record that a visit happened and whether you arrived from a Gigl QR code, a shared profile link, or directly. Scanning a Gigl QR code also sets a cookie holding a random ID for one year, so a repeat scan isn&apos;t counted twice. When you sign up, we note on your account which of those three ways you first arrived. When you tap Get tickets, we record which show it was for, with the same random ID.</li>
         <li><strong>Your location, if you allow it.</strong> The &quot;Near me&quot; filters in show search and the feed ask your browser for your location. The feed uses it only on your device. For show search, your device rounds it to about a kilometer before sending it with a search, and we use it only to find shows near you. We don&apos;t store it in our database. Your device remembers your most recent location so the filter loads quickly, and our hosting provider&apos;s request logs may hold the rounded location briefly.</li>
-        <li><strong>Photos you pick to find shows.</strong> If you use Find shows from photos, your device reads the date and location saved in each photo you pick. Only each night&apos;s date, a place rounded to about a kilometer, and how many photos were taken there are sent to find shows. The photos themselves never leave your device, and we don&apos;t store what&apos;s sent.</li>
+        <li><strong>Photos, if you use them to find shows.</strong> Gigl can find shows you&apos;ve been to from when and where your photos were taken. On the website, your device reads the date and location saved in each photo you pick. In the iPhone app, it reads them from the photos and videos you let Gigl see: your whole library, or only the ones you choose. The app asks us for the shows in the months and general areas, about 60 miles across, where you have photos, and matches them on your phone. To look up a particular night, which the website does for every night and the app does only for older ones when you tap to check them, your device sends that night&apos;s date, a place rounded to about a kilometer, and how many photos were taken there. The photos themselves never leave your device unless you add them to a log. We don&apos;t store what&apos;s sent in our database, though our providers&apos; request logs may hold it briefly.</li>
         <li><strong>Technical information.</strong> Like any website, our hosting provider receives your IP address, browser type, and the pages you request, and keeps them in logs for a short time for security and troubleshooting.</li>
         <li><strong>Storage on your device.</strong> Gigl keeps some things in your browser&apos;s local storage: settings like your search city and festival, a copy of the feed so it opens quickly, and logs that haven&apos;t finished sending, so a bad connection can&apos;t lose them.</li>
       </Ul>
@@ -80,6 +80,7 @@ export default function PrivacyPage() {
         <li>Edit or delete your logs, reviews, photos, and profile photo in the app, and untag yourself from &quot;Tagged in&quot;.</li>
         <li>Block anyone, and report content that breaks our Terms, from the &bull;&bull;&bull; menu beside it. To see who you&apos;ve blocked or unblock them, tap the gear on your profile, then Blocked people.</li>
         <li>Turn off &quot;Near me&quot; in search, or deny location access in your browser or device settings.</li>
+        <li>Choose which photos the iPhone app can see, or none, in your phone&apos;s settings.</li>
         <li>Turn kinds of notification off, and the review texts, in Settings: tap the gear on your profile. Replying STOP to a review text stops those too.</li>
         <li>Remove a saved show to take it off your public profile.</li>
         <li>Choose not to use Find friends; we never read your contacts unless you pick them.</li>
