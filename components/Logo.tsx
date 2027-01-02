@@ -43,5 +43,5 @@ export function Logo({ size = 'md', className = '', href }: {
     </span>
   )
 
-  return href ? <Link href={href} aria-label="Go to Discovery" className={size === 'hero' ? undefined : 'flex items-center'}>{mark}</Link> : mark
+  return href ? <Link href={href} aria-label="Go to Discover" className={size === 'hero' ? undefined : 'flex items-center'}>{mark}</Link> : mark
 }

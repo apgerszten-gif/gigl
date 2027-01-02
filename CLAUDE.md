@@ -167,7 +167,7 @@ It finds shows from where and when someone's photos were taken (`components/phot
 
 ## Feed
 
-- **The tab reads "Discovery"** (Dec 2026); the address, the code and these notes keep `feed`. In the app, say Discovery for the place and "the feed" only for the stream of reviews on it.
+- **The tab reads "Discover"** (Dec 2026); the address, the code and these notes keep `feed`. In the app, say Discover for the place and "the feed" only for the stream of reviews on it.
 - **Six sorts** behind the Sort button (`components/FeedSort.tsx`, `readLogs()` in `app/feed/page.tsx`). Each reads its own logs (up to 200; 100 for tagged), except "Closest to me", which re-orders the newest 200 in the browser; a log with no place goes last.
 - "Highest/Lowest rated" order by `show_score`, a SQL function PostgREST can sort on. It is a function, not a column, because `retire_email_accounts()` copies rows with `select l.*` and would break on a new column. Without it the sort falls back to Performance then Venue, which is close, not exact.
 - "Shows I'm tagged in" reads `show_tags` for your id, then those logs. There is no Near me filter on the Feed.
