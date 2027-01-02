@@ -24,11 +24,11 @@ export type DockTab = 'feed' | 'upcoming' | 'log' | 'leaders' | 'profile'
 // (Dec 2026): the top reviewers, with the artists and
 // venues one tap inside it.
 //
-// Feed reads "Discovery" since Dec 2026: the tab is the stream and the search
+// Feed reads "Discover" since Dec 2026: the tab is the stream and the search
 // for every artist, venue and show. Its address and its name in the code are
 // still feed.
 const TABS: { id: DockTab; label: string; href: string; Icon: LucideIcon; nudge?: string }[] = [
-  { id: 'feed',     label: 'Discovery', href: '/feed',           Icon: Newspaper },
+  { id: 'feed',     label: 'Discover', href: '/feed',           Icon: Newspaper },
   { id: 'upcoming', label: 'Upcoming', href: '/upcoming',        Icon: CalendarDays },
   { id: 'log',      label: 'Log',      href: '/log', Icon: Plus },
   { id: 'leaders',  label: 'Leaders',  href: '/leaders',         Icon: Trophy },

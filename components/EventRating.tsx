@@ -92,7 +92,7 @@ export function EventRating({ prompt, shows }: { prompt: EventPrompt; shows: Lis
       {posted ? (
         <p role="status" className="flex items-start gap-2 text-[15px] font-semibold leading-snug">
           <Check className="w-4 h-4 mt-[3px] flex-shrink-0 text-accent" strokeWidth={3} aria-hidden="true" />
-          <span>Posted. {posted} is on your profile and Discovery. Rate another set below.</span>
+          <span>Posted. {posted} is on your profile and Discover. Rate another set below.</span>
         </p>
       ) : (
         <p className="text-[15px] font-semibold leading-snug">Tap the stars to rate each set you saw.</p>

@@ -1079,7 +1079,7 @@ function LogShowInner() {
       {signUpOpen && (
         <SignUpSheet
           title="Post your log"
-          blurb="It's saved on this phone. Make an account and it goes up on Discovery."
+          blurb="It's saved on this phone. Make an account and it goes up on Discover."
           signInLabel="Sign in & post"
           finishLabel="Post"
           onClose={() => setSignUpOpen(false)}
@@ -1103,7 +1103,7 @@ function LogShowInner() {
       )}
 
       {logged && !sharing && (
-        <Sheet title="Logged" blurb={`${artistName} is on your profile and Discovery.`} onClose={leave}>
+        <Sheet title="Logged" blurb={`${artistName} is on your profile and Discover.`} onClose={leave}>
           <div className="space-y-2.5">
             {night && !night.festival && !stage && (
               <div className="pb-1.5">
@@ -1121,7 +1121,7 @@ function LogShowInner() {
             <button type="button" onClick={logAnother} className={`${btnSecondary} w-full py-3 text-[11px]`}>
               <Plus className="w-3.5 h-3.5" strokeWidth={2.5} /> Log another show
             </button>
-            <button type="button" onClick={leave} className={`${btnSecondary} w-full py-3 text-[11px]`}>Back to Discovery</button>
+            <button type="button" onClick={leave} className={`${btnSecondary} w-full py-3 text-[11px]`}>Back to Discover</button>
           </div>
         </Sheet>
       )}
